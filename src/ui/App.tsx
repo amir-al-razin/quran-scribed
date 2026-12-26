@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 import { BarChart3, BookOpen, Home, Keyboard, Settings } from 'lucide-react';
 import type { Attempt, AyahRange, SurahMeta } from '../types';
 import {
@@ -31,6 +32,8 @@ import {
   type OfflineDataStatus,
 } from './utils/offlinePrefetch';
 import { withBase } from './utils/base';
+import { isNativeAndroid, isNativeApp } from './utils/platform';
+import { syncDailyReminder } from './utils/reminders';
 
 type TabId = 'home' | 'practice' | 'mushaf' | 'progress' | 'settings';
 
@@ -135,7 +138,7 @@ export function App() {
   }, [offlineData.state]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || isNativeApp()) return;
     let idleId: number | null = null;
     let timerId: number | null = null;
     const start = () => {
@@ -184,6 +187,41 @@ export function App() {
   }, [settings.theme]);
 
   useEffect(() => {
+    if (!ready || !isNativeAndroid() || !settings.notificationsEnabled) return;
+    void syncDailyReminder(true, settings.reminderTime);
+  }, [ready, settings.notificationsEnabled, settings.reminderTime]);
+
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+      if (document.querySelector('.sheet-backdrop')) {
+        window.history.back();
+        return;
+      }
+      if (tab === 'practice') {
+        if (window.history.state?.qsPractice || canGoBack) {
+          window.history.back();
+        } else {
+          setTab('home');
+        }
+        return;
+      }
+      if (tab !== 'home') {
+        setTab('home');
+        return;
+      }
+      void CapacitorApp.exitApp();
+    }).then((h) => {
+      handle = h;
+    });
+    return () => {
+      if (handle) void handle.remove();
+    };
+  }, [tab]);
+
+  useEffect(() => {
+    if (isNativeAndroid()) return;
     if (!settings.notificationsEnabled || typeof Notification === 'undefined') return;
     if (Notification.permission !== 'granted') return;
     const due = dueCards(cards, Date.now());
@@ -352,7 +390,7 @@ export function App() {
   const hasHistory = cards.length > 0 || attempts.length > 0;
   const offlineReady = showOfflineReady;
   const showInstallOffer =
-    ready && attempts.length > 0 && !installInfo.installed && !installDismissed;
+    ready && !isNativeApp() && attempts.length > 0 && !installInfo.installed && !installDismissed;
 
   return (
     <div className="app-shell">

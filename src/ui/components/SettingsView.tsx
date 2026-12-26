@@ -36,6 +36,9 @@ import type { InstallInfo } from '../utils/install';
 import type { OfflineDataStatus } from '../utils/offlinePrefetch';
 import { InstallAppActions } from './InstallApp';
 import { getRecognitionCacheStatus, removeRecognitionDownload } from '../utils/recognition';
+import { isNativeAndroid, isNativeApp } from '../utils/platform';
+import { cancelDailyReminder, enableDailyReminder, syncDailyReminder } from '../utils/reminders';
+import { openFileWithPicker, saveFileWithPicker } from '../utils/systemBars';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -195,6 +198,24 @@ export function SettingsView({
   };
 
   const handleToggleNotifications = async () => {
+    if (isNativeAndroid()) {
+      if (settings.notificationsEnabled) {
+        await cancelDailyReminder();
+        await onUpdateSettings({ notificationsEnabled: false });
+        setNotifStatus('Daily reminder turned off.');
+        return;
+      }
+      const res = await enableDailyReminder(settings.reminderTime);
+      if (res === 'enabled') {
+        await onUpdateSettings({ notificationsEnabled: true });
+        setNotifStatus(`Daily reminder scheduled for ${settings.reminderTime}.`);
+      } else if (res === 'denied') {
+        setNotifStatus('Notification permission was not granted. You can still use the calendar file.');
+      } else {
+        setNotifStatus('Could not schedule the daily reminder. You can still use the calendar file.');
+      }
+      return;
+    }
     if (settings.notificationsEnabled) {
       await onUpdateSettings({ notificationsEnabled: false });
       setNotifStatus(null);
@@ -237,23 +258,25 @@ export function SettingsView({
         extras,
       });
       const date = new Date().toISOString().slice(0, 10);
-      downloadTextFile(`quran-scribed-backup-${date}.json`, json, 'application/json;charset=utf-8');
+      const filename = `quran-scribed-backup-${date}.json`;
+      if (isNativeAndroid()) {
+        const res = await saveFileWithPicker(filename, json, 'application/json');
+        if (res === 'saved') setBackupMessage('Backup exported.');
+        else if (res === 'cancelled') setBackupMessage('Export cancelled.');
+        return;
+      }
+      downloadTextFile(filename, json, 'application/json;charset=utf-8');
       setBackupMessage('Backup exported.');
     } catch (err) {
       setBackupError(err instanceof Error ? err.message : 'Could not export backup.');
     }
   };
 
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const parseAndStageBackup = async (text: string) => {
     setBackupMessage(null);
     setBackupError(null);
     setPendingImport(null);
-
     try {
-      const text = await file.text();
       const parsed = parseBackup(text);
       const [existingCards, existingAttempts] = await Promise.all([
         db.cards.count(),
@@ -278,6 +301,30 @@ export function SettingsView({
     } catch (err) {
       setBackupError(err instanceof Error ? err.message : 'Invalid backup file. Nothing was changed.');
     }
+  };
+
+  const handleImportClick = async () => {
+    if (isNativeAndroid()) {
+      setBackupMessage(null);
+      setBackupError(null);
+      try {
+        const picked = await openFileWithPicker('application/json');
+        if (picked.status === 'picked') {
+          await parseAndStageBackup(picked.content);
+        }
+      } catch (err) {
+        setBackupError(err instanceof Error ? err.message : 'Could not open backup file.');
+      }
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await parseAndStageBackup(await file.text());
   };
 
   const handleConfirmImport = async () => {
@@ -433,13 +480,17 @@ export function SettingsView({
           <div className="setting-info">
             <span className="setting-name">Automatic handwriting check</span>
             <span className="setting-desc">
-              {recognition.cached
-                ? `On-device model saved${recognition.bytes ? ` (${formatBytes(recognition.bytes)})` : ''}. ${
-                    settings.handwritingAutoCheck === 'on'
-                      ? 'Checks words it is sure about and asks you about the rest. Paper photos are marked by you.'
-                      : 'Turned off - handwriting is marked by you.'
-                  }`
-                : 'Optional one-time 23 MB download (8 MB model + 15 MB runtime), then works offline. Checks words it is sure about and asks you about the rest. Paper photos are marked by you.'}
+              {isNativeAndroid()
+                ? settings.handwritingAutoCheck === 'off'
+                  ? 'Built into this app - nothing to download. Turned off; handwriting is marked by you.'
+                  : 'Built into this app - nothing to download. Works offline. Checks words it is sure about and asks you about the rest. Paper photos are marked by you.'
+                : recognition.cached
+                  ? `On-device model saved${recognition.bytes ? ` (${formatBytes(recognition.bytes)})` : ''}. ${
+                      settings.handwritingAutoCheck === 'on'
+                        ? 'Checks words it is sure about and asks you about the rest. Paper photos are marked by you.'
+                        : 'Turned off - handwriting is marked by you.'
+                    }`
+                  : 'Optional one-time 23 MB download (8 MB model + 15 MB runtime), then works offline. Checks words it is sure about and asks you about the rest. Paper photos are marked by you.'}
             </span>
             {recognitionNotice && (
               <span className="setting-desc" role="status" data-testid="recognition-status">
@@ -448,7 +499,7 @@ export function SettingsView({
             )}
           </div>
           <div className="row-wrap">
-            {settings.handwritingAutoCheck === 'on' ? (
+            {settings.handwritingAutoCheck === 'on' || (isNativeAndroid() && settings.handwritingAutoCheck === 'ask') ? (
               <button
                 type="button"
                 className="btn btn-sm"
@@ -465,7 +516,7 @@ export function SettingsView({
                 Turn on
               </button>
             )}
-            {recognition.cached && (
+            {recognition.cached && !isNativeAndroid() && (
               <button
                 type="button"
                 className="btn btn-sm btn-quiet"
@@ -579,7 +630,7 @@ export function SettingsView({
         </div>
       </section>
 
-      {!installInfo.installed && (
+      {!installInfo.installed && !isNativeApp() && (
         <section className="settings-group" aria-label="Install app">
           <h2 className="settings-group-title">Install app</h2>
           <div className="setting-row">
@@ -600,13 +651,15 @@ export function SettingsView({
           <div className="setting-info">
             <span className="setting-name">Quran data for offline use</span>
             <span className="setting-desc tabular" data-testid="offline-data-status">
-              {offlineData.state === 'ready'
-                ? 'Ready for offline use'
-                : offlineData.state === 'partial'
-                  ? `Partly saved (${offlineData.done} / ${offlineData.total} files) - will retry when online`
-                  : offlineData.total > 0
-                    ? `Saving for offline use… ${offlineData.done} / ${offlineData.total} files`
-                    : 'Preparing to save Quran data in the background'}
+              {isNativeApp()
+                ? 'All Quran data and 604 mushaf pages are included in this app.'
+                : offlineData.state === 'ready'
+                  ? 'Ready for offline use'
+                  : offlineData.state === 'partial'
+                    ? `Partly saved (${offlineData.done} / ${offlineData.total} files) - will retry when online`
+                    : offlineData.total > 0
+                      ? `Saving for offline use… ${offlineData.done} / ${offlineData.total} files`
+                      : 'Preparing to save Quran data in the background'}
             </span>
           </div>
           {offlineData.state === 'ready' && (
@@ -615,6 +668,7 @@ export function SettingsView({
         </div>
       </section>
 
+      {!isNativeApp() && (
       <section className="settings-group" aria-label="Offline mushaf">
         <h2 className="settings-group-title">Mushaf offline</h2>
         <div className="setting-row">
@@ -658,6 +712,7 @@ export function SettingsView({
           </div>
         )}
       </section>
+      )}
 
       <section className="settings-group" aria-label="Daily reminders">
         <h2 className="settings-group-title">Reminders</h2>
@@ -669,7 +724,14 @@ export function SettingsView({
             type="time"
             className="input tabular"
             value={settings.reminderTime}
-            onChange={(e) => void onUpdateSettings({ reminderTime: e.target.value || '07:00' })}
+            onChange={(e) => {
+              const nextTime = e.target.value || '07:00';
+              void onUpdateSettings({ reminderTime: nextTime });
+              if (isNativeAndroid() && settings.notificationsEnabled) {
+                void syncDailyReminder(true, nextTime);
+                setNotifStatus(`Daily reminder scheduled for ${nextTime}.`);
+              }
+            }}
             style={{ width: 132 }}
             aria-label="Daily reminder time"
           />
@@ -679,8 +741,16 @@ export function SettingsView({
             <Calendar size={15} strokeWidth={1.6} aria-hidden="true" />
             <span>Calendar file (.ics)</span>
           </button>
-          <button type="button" className="btn btn-sm" onClick={handleToggleNotifications}>
-            <span>{settings.notificationsEnabled ? 'Disable alert' : 'Open-tab alert'}</span>
+          <button type="button" className="btn btn-sm" onClick={handleToggleNotifications} data-testid="toggle-reminder-btn">
+            <span>
+              {isNativeAndroid()
+                ? settings.notificationsEnabled
+                  ? 'Turn off daily reminder'
+                  : 'Turn on daily reminder'
+                : settings.notificationsEnabled
+                  ? 'Disable alert'
+                  : 'Open-tab alert'}
+            </span>
           </button>
         </div>
         {notifStatus && <div className="notice" role="status" style={{ marginTop: 8 }}>{notifStatus}</div>}
@@ -745,7 +815,7 @@ export function SettingsView({
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => void handleImportClick()}
               data-testid="import-backup-btn"
             >
               <Upload size={15} strokeWidth={1.6} aria-hidden="true" />

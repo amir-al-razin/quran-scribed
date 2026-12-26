@@ -1,6 +1,7 @@
 import type { Recognizer } from '../../types';
 import { getRecognizer } from '../services';
 import { absoluteAppUrl } from './base';
+import { isNativeAndroid } from './platform';
 
 export const RECOGNITION_CACHE_NAME = 'quran-scribed-recognition-v1';
 export const RECOGNITION_MODEL_URL = '/models/arabic-ppocrv5-rec.onnx';
@@ -16,8 +17,11 @@ function absoluteUrl(path: string): string {
   return absoluteAppUrl(path);
 }
 
-/** True once both the model and ORT WASM bytes are in the on-device cache. */
+/** True once the on-device recognition model is available (always true on Android: bundled in APK). */
 export async function getRecognitionCacheStatus(): Promise<RecognitionCacheStatus> {
+  if (isNativeAndroid()) {
+    return { cached: true, bytes: null };
+  }
   if (typeof caches === 'undefined') return { cached: false, bytes: null };
   try {
     if (!(await caches.has(RECOGNITION_CACHE_NAME))) return { cached: false, bytes: null };
@@ -52,8 +56,9 @@ const RUNTIME_MODULES = [
   '/models/ort/ort-wasm-simd-threaded.mjs',
 ];
 
-/** Keep the tiny ORT ES-module wrappers in the same offline cache as model bytes. */
+/** Keep the tiny ORT ES-module wrappers in the same offline cache as model bytes (web only). */
 export async function cacheRecognitionRuntimeModules(): Promise<void> {
+  if (isNativeAndroid()) return;
   if (typeof caches === 'undefined') return;
   try {
     const cache = await caches.open(RECOGNITION_CACHE_NAME);
@@ -77,6 +82,7 @@ export function cancelRecognition(): void {
 export async function removeRecognitionDownload(): Promise<void> {
   const rec = await getRecognizer().catch(() => null);
   (rec as CancellableRecognizer | null)?.cancel?.();
+  if (isNativeAndroid()) return;
   if (typeof caches !== 'undefined') {
     await caches.delete(RECOGNITION_CACHE_NAME).catch(() => {});
   }

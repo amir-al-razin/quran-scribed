@@ -1,4 +1,5 @@
 import { registerSW } from 'virtual:pwa-register';
+import { isNativeApp } from './platform';
 
 let initialized = false;
 let updateSW: ((reloadPage?: boolean) => Promise<void>) | null = null;
@@ -10,6 +11,7 @@ export interface PwaCallbacks {
 }
 
 export function initPwa(callbacks: PwaCallbacks): void {
+  if (isNativeApp()) return;
   if (initialized || !import.meta.env.PROD || typeof window === 'undefined') return;
   initialized = true;
   updateSW = registerSW({
@@ -27,6 +29,7 @@ export function initPwa(callbacks: PwaCallbacks): void {
 }
 
 export function applyPwaUpdate(): void {
+  if (isNativeApp()) return;
   if (!updateSW) {
     window.location.reload();
     return;
@@ -35,6 +38,7 @@ export function applyPwaUpdate(): void {
 }
 
 export function checkForPwaUpdate(): void {
+  if (isNativeApp()) return;
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker
       .getRegistration()

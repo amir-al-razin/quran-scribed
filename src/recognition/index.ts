@@ -1,7 +1,19 @@
 import type { Recognizer } from '../types.ts';
 import { getWebRecognizer } from './web.ts';
 
-export { toMlKitStrokes, toMlKitPayload } from './mlkit.ts';
+export {
+  toMlKitStrokes,
+  toMlKitPayload,
+  strokesToMlKit,
+  buildPreContext,
+  buildMlKitWordPayload,
+  evaluateMlKitCandidates,
+  MlKitRecognizer,
+  getMlKitRecognizer,
+  MLKIT_LANGUAGE_TAG,
+  MLKIT_MIN_AUTO_LENGTH,
+  MLKIT_MODEL_APPROX_MB,
+} from './mlkit.ts';
 export type { MlKitStroke, MlKitStrokePoint, MlKitRecognizePayload } from './mlkit.ts';
 
 export {
@@ -24,17 +36,16 @@ export type {
 } from './photo.ts';
 
 /**
- * Return the on-device web Recognizer.
+ * Return the default on-device Recognizer.
  *
- * It runs PP-OCRv5 Arabic single-word recognition (Apache-2.0, 8 MB ONNX) inside a
- * web worker, using ONNX Runtime Web (WASM). Stroke groups are segmented into words
- * by line/right-to-left gap clustering, then each expected word (simple spelling) is
- * scored with exact CTC forward likelihood against the model. Only confidently
- * matching words are marked `correct`; every other word stays `null` (undecided) so
- * the learner decides. The model is fetched on request and cached in Cache Storage.
+ * Both the browser and the Android Capacitor app default to PP-OCRv5 Arabic
+ * single-word recognition (Apache-2.0, 8 MB ONNX) inside a web worker using
+ * ONNX Runtime Web (WASM). On Android, the model and WASM runtime ship inside
+ * the APK so checking works offline from first launch with no download.
  *
- * The Android Capacitor phase can still plug in @capacitor-mlkit/digital-ink-recognition
- * through the same Recognizer interface using `toMlKitStrokes(ink)`.
+ * ML Kit Digital Ink Recognition remains available behind `getMlKitRecognizer()`
+ * for testing, and is not enabled by default unless proven better on held-out
+ * Arabic stroke samples.
  */
 export async function getRecognizer(): Promise<Recognizer | null> {
   return getWebRecognizer();

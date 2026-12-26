@@ -138,3 +138,42 @@ test('M1-M8 UI checks and screenshots at 390x844 and 360x740 light and dark', as
   await expect(page.getByText(/\d+ ayahs? due/)).toBeVisible();
   await shot(page, 'm1-progress-360x740-dark');
 });
+
+test('loading a paper photo while on Handwriting activates Paper photo tab and scopes crop editor', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page);
+  await startPractice(page, { surah: 112, from: 1, to: 1, method: 'canvas' });
+  await expect(page.getByTestId('switch-mode-canvas')).toHaveAttribute('aria-pressed', 'true');
+
+  const pngBase64 = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 400;
+    c.height = 260;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#f8f5ef';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(80, 120, 240, 10);
+    const dataUrl = c.toDataURL('image/png');
+    return dataUrl.split(',')[1];
+  });
+
+  await page.getByTestId('paper-file-input').setInputFiles({
+    name: 'page.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(pngBase64, 'base64'),
+  });
+
+  await expect(page.getByText('Adjust corners if needed')).toBeVisible();
+  await expect(page.getByTestId('switch-mode-paper')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('switch-mode-canvas')).toHaveAttribute('aria-pressed', 'false');
+
+  // Switching back to Handwriting hides the crop editor and shows the canvas.
+  await page.getByTestId('switch-mode-canvas').click();
+  await expect(page.getByText('Adjust corners if needed')).toBeHidden();
+  await expect(page.locator('canvas').first()).toBeVisible();
+
+  // Switching back to Paper photo restores the pending crop editor.
+  await page.getByTestId('switch-mode-paper').click();
+  await expect(page.getByText('Adjust corners if needed')).toBeVisible();
+});

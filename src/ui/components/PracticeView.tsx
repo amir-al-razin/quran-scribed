@@ -75,6 +75,8 @@ import {
   cancelRecognition,
   getRecognitionCacheStatus,
 } from '../utils/recognition';
+import { isNativeAndroid } from '../utils/platform';
+import { pickPaperPhotoNative } from '../utils/media';
 import { BottomSheet } from './BottomSheet';
 import { LawhCanvas } from './LawhCanvas';
 import { LettersPractice } from './LettersPractice';
@@ -386,15 +388,13 @@ export function PracticeView({
     updateCurrentItem({ ink, inputType: 'canvas', results: [] });
   };
 
-  const handlePaperFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const loadPaperFileObject = async (file: File) => {
     setPaperBusy(true);
     setPaperError(null);
     setPaperNotice(null);
     try {
       const loaded = await loadPaperPhoto(file);
+      updateCurrentItem({ inputType: 'paper' });
       setPendingCrop(loaded);
       setStage('write');
     } catch (err) {
@@ -402,6 +402,27 @@ export function PracticeView({
     } finally {
       setPaperBusy(false);
     }
+  };
+
+  const handlePaperFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await loadPaperFileObject(file);
+  };
+
+  const handlePickPaperPhoto = async () => {
+    if (isNativeAndroid()) {
+      setPaperError(null);
+      try {
+        const file = await pickPaperPhotoNative();
+        if (file) await loadPaperFileObject(file);
+      } catch (err) {
+        setPaperError(err instanceof Error ? err.message : 'Could not open camera or photo picker.');
+      }
+      return;
+    }
+    fileInputRef.current?.click();
   };
 
   const handleConfirmCrop = async (corners: CornerPoints, useOriginal: boolean) => {
@@ -1173,7 +1194,7 @@ export function PracticeView({
           </div>
 
           <div className="write-main-col">
-            {pendingCrop ? (
+            {activeInput === 'paper' && pendingCrop ? (
               <PaperCropEditor
                 source={pendingCrop}
                 busy={paperBusy}
@@ -1187,7 +1208,7 @@ export function PracticeView({
                     <Camera size={16} strokeWidth={1.6} aria-hidden="true" />
                     <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>Paper photo ready</span>
                   </div>
-                  <button type="button" className="btn btn-sm" onClick={() => fileInputRef.current?.click()}>
+                  <button type="button" className="btn btn-sm" onClick={() => void handlePickPaperPhoto()}>
                     Replace
                   </button>
                 </div>
@@ -1204,7 +1225,7 @@ export function PracticeView({
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => void handlePickPaperPhoto()}
                   disabled={paperBusy}
                 >
                   <Upload size={15} strokeWidth={1.6} aria-hidden="true" />
@@ -1222,7 +1243,7 @@ export function PracticeView({
               />
             )}
 
-            {!pendingCrop && (
+            {!(activeInput === 'paper' && pendingCrop) && (
               <div className="write-check-bar">
                 <button
                   type="button"
@@ -1683,8 +1704,9 @@ export function PracticeView({
         {autoPhase === 'offer' && (
           <>
             <p style={{ margin: 0, fontSize: '0.9375rem', lineHeight: 1.55 }}>
-              Automatic handwriting check needs a one-time download of about 23 MB (8 MB model + 15 MB runtime), then it works
-              offline. Writing works without it. Your writing stays on this device.
+              {isNativeAndroid()
+                ? 'Automatic handwriting check is built into this app. Nothing needs downloading, it works offline, and your writing stays on this device.'
+                : 'Automatic handwriting check needs a one-time download of about 23 MB (8 MB model + 15 MB runtime), then it works offline. Writing works without it. Your writing stays on this device.'}
             </p>
             <p className="sheet-option-desc" style={{ margin: 0 }}>
               It confirms words it is sure about and asks you to check the rest. Paper photos are
@@ -1720,7 +1742,9 @@ export function PracticeView({
               <div className="progress-fill" style={{ width: `${Math.round(autoProgress * 100)}%` }} />
             </div>
             <p className="sheet-option-desc" style={{ margin: 0 }}>
-              One download of about 23 MB, then it works offline. Your writing stays on this device.
+              {isNativeAndroid()
+                ? 'Built into this app - nothing to download. Works offline and stays on this device.'
+                : 'One download of about 23 MB, then it works offline. Your writing stays on this device.'}
             </p>
             <button
               type="button"

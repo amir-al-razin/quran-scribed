@@ -1,4 +1,5 @@
 import { absoluteAppUrl } from './base';
+import { isNativeApp } from './platform';
 
 export const ASSET_CACHE_NAME = 'quran-scribed-assets';
 
@@ -55,8 +56,12 @@ function dataFiles(): string[] {
   return files;
 }
 
-/** If every data file is already in Cache Storage, mark offline data ready without fetching. */
+/** If every data file is already in Cache Storage (or bundled in the native app), mark ready. */
 export async function detectCachedOfflineData(): Promise<boolean> {
+  if (isNativeApp()) {
+    setStatus({ state: 'ready', done: 0, total: 0 });
+    return true;
+  }
   if (typeof caches === 'undefined') return false;
   try {
     if (!(await caches.has(ASSET_CACHE_NAME))) return false;

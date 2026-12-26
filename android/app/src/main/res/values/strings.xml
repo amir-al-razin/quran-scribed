@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Quran-scribed</string>
+    <string name="title_activity_main">Quran-scribed</string>
+    <string name="package_name">io.github.amiralrazin.quranscribed</string>
+    <string name="custom_url_scheme">io.github.amiralrazin.quranscribed</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Single Android colour palette file.
+  Mirror these values from the CSS custom properties in src/ui/styles.css
+  when changing the app palette.
+-->
+<resources>
+    <!-- accent-fill (light) -->
+    <color name="qs_accent_fill">#1f7b80</color>
+    <!-- accent (light) -->
+    <color name="qs_accent">#2ca4ab</color>
+    <!-- bg (light) -->
+    <color name="qs_bg_light">#ffffff</color>
+    <!-- bg (dark) -->
+    <color name="qs_bg_dark">#1f2125</color>
+    <!-- rule / hairline tint (light) -->
+    <color name="qs_rule_tint">#dceef0</color>
+    <color name="qs_rule_quiet">#ebedf0</color>
+
+    <!-- AppCompat / Capacitor references -->
+    <color name="colorPrimary">@color/qs_accent_fill</color>
+    <color name="colorPrimaryDark">@color/qs_accent_fill</color>
+    <color name="colorAccent">@color/qs_accent</color>
+    <color name="ic_launcher_background">@color/qs_accent_fill</color>
+    <color name="qs_splash_bg">@color/qs_accent_fill</color>
+</resources>

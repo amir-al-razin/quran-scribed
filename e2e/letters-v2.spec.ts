@@ -288,3 +288,26 @@ test('two-word range tracks progress in the top bar', async ({ page }) => {
   await expect(page.locator('.practice-topbar')).toContainText('112:1-2');
   await expect(page.locator('.practice-topbar')).toContainText('1/2');
 });
+
+test('each key is shown once, and the late click some Android WebViews send does not type it twice', async ({ page }) => {
+  await openHome(page);
+  await startPractice(page, { surah: 112, from: 1, to: 1 });
+  await page.getByTestId('practice-options-btn').click();
+  await page.getByTestId('practice-options-sheet').getByText('Letters and marks', { exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-key-kind="mark"]').first()).toBeVisible();
+  const ids = await page.locator('.kb-key').evaluateAll((els) => els.map((e) => e.getAttribute('data-key-id')));
+  expect(new Set(ids).size).toBe(ids.length);
+
+  const tap = (id: string) =>
+    page.locator(`[data-key-id="${id}"]`).evaluate((el) => {
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    });
+  await tap('L:ق');
+  const mark = ids.find((id) => id?.startsWith('M:'))!;
+  await tap(mark);
+  const text = (await page.locator('.compose-word').first().innerText()).trim();
+  expect(Array.from(text.normalize('NFD')).filter((c) => c === 'ق')).toHaveLength(1);
+  expect(Array.from(text.replace(/[ـ\s]/gu, ''))).toHaveLength(2);
+});

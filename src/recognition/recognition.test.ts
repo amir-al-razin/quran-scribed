@@ -10,7 +10,13 @@ import {
   normalizeWordForMatch,
   WebRecognizer,
 } from './index.ts';
-import { toMlKitStrokes, toMlKitPayload } from './mlkit.ts';
+import {
+  toMlKitStrokes,
+  toMlKitPayload,
+  buildPreContext,
+  buildMlKitWordPayload,
+  evaluateMlKitCandidates,
+} from './mlkit.ts';
 import {
   cleanPhoto,
   cleanPhotoWithFallback,
@@ -360,4 +366,77 @@ test('isPlausibleDocumentQuad rejects tiny stroke false-positives and accepts re
     bottomLeft: { x: 100, y: 600 },
   };
   assert.equal(isPlausibleDocumentQuad(realPage, 1000, 700), true);
+});
+
+test('buildPreContext formats up to 20 trailing characters with a trailing space', () => {
+  assert.equal(buildPreContext([]), undefined);
+  const ctx = buildPreContext([
+    { u: 'قُلْ', s: 'قل' },
+    { u: 'هُوَ', s: 'هو' },
+  ]);
+  assert.equal(ctx, 'قل هو ');
+  const longCtx = buildPreContext([
+    { u: 'بِسْمِ', s: 'بسم' },
+    { u: 'اللَّهِ', s: 'الله' },
+    { u: 'الرَّحْمَنِ', s: 'الرحمن' },
+    { u: 'الرَّحِيمِ', s: 'الرحيم' },
+  ], 12);
+  assert.ok(longCtx && longCtx.endsWith(' '));
+  assert.ok(Array.from(longCtx.trimEnd()).length <= 12);
+});
+
+test('buildMlKitWordPayload preserves timestamps, writingArea, and preContext', () => {
+  const payload = buildMlKitWordPayload(
+    [
+      {
+        pointerType: 'pen',
+        points: [
+          { x: 10, y: 20, t: 100.4, p: 0.5 },
+          { x: 15, y: 22, t: 116.8, p: 0.6 },
+        ],
+      },
+    ],
+    360,
+    84,
+    'قل هو '
+  );
+  assert.equal(payload.languageTag, 'ar');
+  assert.deepEqual(payload.writingArea, { width: 360, height: 84 });
+  assert.equal(payload.preContext, 'قل هو ');
+  assert.equal(payload.maxResultCount, 5);
+  assert.deepEqual(payload.strokes, [
+    {
+      points: [
+        { x: 10, y: 20, t: 100 },
+        { x: 15, y: 22, t: 117 },
+      ],
+    },
+  ]);
+});
+
+test('evaluateMlKitCandidates confirms exact normalised matches (3+ letters) and leaves rest undecided', () => {
+  assert.deepEqual(
+    evaluateMlKitCandidates([{ text: 'الله', score: 0.2 }], 'اللَّهِ'),
+    { mark: 'correct', read: 'الله' }
+  );
+  assert.deepEqual(
+    evaluateMlKitCandidates([{ text: 'أحد', score: 0.3 }], 'أَحَدٌ'),
+    { mark: 'correct', read: 'أحد' }
+  );
+  // Short words (< 3 normalised letters) stay undecided even on exact match.
+  assert.deepEqual(
+    evaluateMlKitCandidates([{ text: 'قل', score: 0.1 }], 'قُلْ'),
+    { mark: null }
+  );
+  // Wrong/different top candidate is never marked wrong or right; stays undecided.
+  assert.deepEqual(
+    evaluateMlKitCandidates([{ text: 'كتاب', score: 0.1 }], 'قُلْ'),
+    { mark: null }
+  );
+  assert.deepEqual(
+    evaluateMlKitCandidates([{ text: 'كتاب', score: 0.1 }], 'الله'),
+    { mark: null, read: 'كتاب' }
+  );
+  // Empty candidates stay undecided.
+  assert.deepEqual(evaluateMlKitCandidates([], 'الله'), { mark: null });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Delete, Keyboard } from 'lucide-react';
 import type { ComposeKey } from '../../types';
 import type { CueLanguage } from '../../db';
@@ -45,6 +45,18 @@ export function LetterKeyboard({
   highlightCheck = false,
 }: LetterKeyboardProps) {
   const [pressedId, setPressedId] = useState<string | null>(null);
+  const lastPointerDownAt = useRef<Record<string, number>>({});
+  const markPointerDown = (key: string) => {
+    lastPointerDownAt.current[key] = performance.now();
+  };
+  const consumePointerClick = (key: string): boolean => {
+    const t = lastPointerDownAt.current[key] ?? 0;
+    if (t > 0 && performance.now() - t < 500) {
+      lastPointerDownAt.current[key] = 0;
+      return true;
+    }
+    return false;
+  };
   const [viewportW, setViewportW] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 360
   );
@@ -94,9 +106,11 @@ export function LetterKeyboard({
                   data-guided-next={isGuided ? 'true' : undefined}
                   onPointerDown={(e) => {
                     e.preventDefault();
+                    markPointerDown(k.id);
                     triggerKey(k);
                   }}
                   onClick={(e) => {
+                    if (consumePointerClick(k.id)) return;
                     if (e.detail === 0) triggerKey(k);
                   }}
                 >
@@ -124,9 +138,11 @@ export function LetterKeyboard({
                   data-key-kind="mark"
                   onPointerDown={(e) => {
                     e.preventDefault();
+                    markPointerDown(k.id);
                     triggerKey(k);
                   }}
                   onClick={(e) => {
+                    if (consumePointerClick(k.id)) return;
                     if (e.detail === 0) triggerKey(k);
                   }}
                 >
@@ -146,10 +162,12 @@ export function LetterKeyboard({
             disabled={!canBackspace}
             onPointerDown={(e) => {
               e.preventDefault();
+              markPointerDown('__backspace');
               hapticTick(haptics, 'tap');
               onBackspace();
             }}
             onClick={(e) => {
+              if (consumePointerClick('__backspace')) return;
               if (e.detail === 0) {
                 hapticTick(haptics, 'tap');
                 onBackspace();
@@ -167,10 +185,12 @@ export function LetterKeyboard({
             data-testid="kb-space"
             onPointerDown={(e) => {
               e.preventDefault();
+              markPointerDown('__space');
               hapticTick(haptics, 'space');
               onSpace();
             }}
             onClick={(e) => {
+              if (consumePointerClick('__space')) return;
               if (e.detail === 0) {
                 hapticTick(haptics, 'space');
                 onSpace();
