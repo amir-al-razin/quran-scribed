@@ -946,7 +946,8 @@ export function SettingsView({
             <span className="setting-desc">An illustrated introduction to how it works.</span>
           </div>
           <a
-            href={`${import.meta.env.BASE_URL}welcome/`}
+            // Capacitor's local server only finds this page by its full file name.
+            href={`${import.meta.env.BASE_URL}welcome/${isNativeApp() ? 'index.html' : ''}`}
             className="btn btn-sm"
             style={{ flexShrink: 0, textDecoration: 'none' }}
           >
