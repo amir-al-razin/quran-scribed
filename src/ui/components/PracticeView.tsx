@@ -219,6 +219,15 @@ function buildInitialItems(range: AyahRange, defaultInput: PracticeInputMode): D
   return items;
 }
 
+function isUntouched(item: DraftAyahItem): boolean {
+  return (
+    !item.ink?.strokes.length &&
+    !item.paperImageDataUrl &&
+    item.results.length === 0 &&
+    !item.typedWords?.some((w) => w.keys.length > 0)
+  );
+}
+
 function diffWordUnits(
   aUnits: WordUnit[],
   bUnits: WordUnit[]
@@ -446,7 +455,15 @@ export function PracticeView({
   };
 
   const handleSwitchInputMode = (nextMode: PracticeInputMode) => {
-    updateCurrentItem({ inputType: nextMode });
+    if (nextMode === activeInput) return;
+    // Later ayahs with nothing written yet follow the choice, so Next keeps the same way of writing.
+    setItems((prev) =>
+      prev.map((item, idx) =>
+        idx === currentIndex || (idx > currentIndex && isUntouched(item))
+          ? { ...item, inputType: nextMode }
+          : item
+      )
+    );
     void onUpdateSettings({ practiceMode: nextMode });
   };
 

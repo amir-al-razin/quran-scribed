@@ -637,6 +637,7 @@ if (anim) {
   measure();
   draw();
   addEventListener('scroll', ask, { passive: true });
+  addEventListener('resize', ask, { passive: true });
   new ResizeObserver(() => {
     measure();
     ask();

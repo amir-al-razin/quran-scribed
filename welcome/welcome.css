@@ -1131,6 +1131,8 @@ html:not(.anim) .s-memory .pin {
   position: sticky;
   top: 0;
   height: 100svh;
+  /* Follows the browser bars, so the bottom is never cut off when they slide away. */
+  height: 100dvh;
   overflow: clip;
 }
 .anim .pb-white {

@@ -53,6 +53,8 @@ export function App() {
   const [activeRange, setActiveRange] = useState<AyahRange | null>(null);
   const [activeMode, setActiveMode] = useState<'practice' | 'joining'>('practice');
   const [activeInputMethod, setActiveInputMethod] = useState<PracticeInputMode | undefined>(undefined);
+  // Counts practice starts, so changing a setting never restarts the open practice.
+  const [practiceSession, setPracticeSession] = useState(0);
   const [resumeDraft, setResumeDraft] = useState<PracticeDraft | null>(null);
   const [retryQueue, setRetryQueue] = useState<AyahRange[]>([]);
   const [retriedKeys, setRetriedKeys] = useState<Set<string>>(new Set());
@@ -246,6 +248,7 @@ export function App() {
     setActiveRange(range);
     setActiveMode(mode);
     setActiveInputMethod(inputMethod);
+    setPracticeSession((n) => n + 1);
     if (inputMethod && inputMethod !== settings.practiceMode) {
       void handleUpdateSettings({ practiceMode: inputMethod });
     }
@@ -257,6 +260,7 @@ export function App() {
     setResumeDraft(draft);
     setActiveRange(draft.range);
     setActiveMode(draft.mode);
+    setPracticeSession((n) => n + 1);
     setTab('practice');
   };
 
@@ -302,12 +306,14 @@ export function App() {
   };
 
   const openPracticeTab = () => {
-    if (activeRange) {
-      setTab('practice');
-      return;
-    }
+    if (tab === 'practice' && activeRange) return;
+    // Unfinished work comes first: opening the range afresh would overwrite it.
     if (draft) {
       handleResumeDraft();
+      return;
+    }
+    if (activeRange) {
+      handleStartPractice(activeRange, activeMode);
       return;
     }
     const due = dueCards(cards, Date.now());
@@ -462,7 +468,7 @@ export function App() {
 
             {tab === 'practice' && activeRange && (
               <PracticeView
-                key={`${activeRange.surah}:${activeRange.from}-${activeRange.to}:${activeMode}:${activeInputMethod ?? settings.practiceMode}:${resumeDraft ? 'resume' : 'fresh'}`}
+                key={practiceSession}
                 range={activeRange}
                 mode={activeMode}
                 initialInputMethod={activeInputMethod}
