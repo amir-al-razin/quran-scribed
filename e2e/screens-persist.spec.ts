@@ -28,7 +28,6 @@ test('Home keeps the search and every screen keeps its scroll place', async ({ p
   await page.getByTestId('surah-row-60').scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   expect(await scrollY(page)).toBeGreaterThan(1000);
-  // Compare what is on screen: the short "Ready for offline use" line may come or go above the list.
   const rowTop = async () => Math.round((await page.getByTestId('surah-row-60').boundingBox())!.y);
   const row = await rowTop();
   await go(page, 'Settings');
@@ -38,7 +37,7 @@ test('Home keeps the search and every screen keeps its scroll place', async ({ p
   await page.waitForTimeout(200);
   await go(page, 'Home');
   await page.waitForTimeout(500);
-  expect(Math.abs((await rowTop()) - row)).toBeLessThanOrEqual(40);
+  expect(Math.abs((await rowTop()) - row)).toBeLessThanOrEqual(2);
   await go(page, 'Settings');
   await expect.poll(() => scrollY(page)).toBe(500);
 
@@ -85,4 +84,14 @@ test('the mushaf download carries on after leaving Settings', async ({ page, con
   await expect.poll(count).toBeGreaterThan(first);
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(label).toBeHidden();
+});
+
+test('the offline note never moves the surah list', async ({ page }) => {
+  await openHome(page);
+  const note = page.getByTestId('offline-ready');
+  await expect(note).toBeVisible({ timeout: 30_000 });
+  const top = async () => (await page.getByTestId('surah-row-1').boundingBox())!.y;
+  const before = await top();
+  await expect(note).toBeHidden({ timeout: 8000 });
+  expect(await top()).toBe(before);
 });

@@ -3259,10 +3259,29 @@ a:hover {
 
 /* ---------------- Install, offline status, updates ---------------- */
 
+/* Floats over the page: in the page it moved the surah list under your finger as it came and went. */
 .offline-ready-line {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--nav-height) + var(--s-3) + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
   margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
   font-size: 0.8125rem;
   color: var(--accent-deep);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (min-width: 900px) {
+  .offline-ready-line {
+    bottom: var(--s-4);
+  }
 }
 
 .install-offer {
