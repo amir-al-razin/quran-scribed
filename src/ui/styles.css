@@ -9,10 +9,11 @@
  *   - docs/reference/quran-com/src_components_dls_Button_Button.module.scss
  *
  * Principles:
- *   - Calm neutral surfaces (#fff light, #1f2125 dark) with hairlines and space,
+ *   - Calm neutral surfaces with hairlines and space,
  *     no nested boxes, no beige/brown washes, no gradients or glows.
- *   - One accent (#2ca4ab; deepened to #1f7b80 when carrying white text >= 4.5:1).
- *   - 8px spacing grid (with 4px half-steps where needed), two UI weights (400, 500).
+ *   - Three switchable colour themes: Ink (default), Lapis, Plum.
+ *     Each has light and dark variants; semantic correct/close/wrong stay constant.
+ *   - 8px spacing grid (with 4px half-steps where needed), UI weights (400, 500, 600).
  *   - Arabic ayah is always the hero of every practice screen.
  */
 
@@ -51,36 +52,38 @@
   font-display: swap;
 }
 
-/* ---------------- Tokens: Light (default) ---------------- */
+/* ---------------- Tokens: Ink Light (default) ---------------- */
 
-:root {
+:root,
+[data-palette='ink'][data-theme='light'] {
   color-scheme: light;
 
-  /* Surfaces & neutrals (Quran.com light) */
+  /* Surfaces & neutrals */
   --bg: #ffffff;
   --surface: #ffffff;
-  --surface-quiet: #f4f5f6;
-  --surface-active: #e9ecef;
+  --surface-quiet: #f4f4f4;
+  --surface-active: #e8e8e8;
   --surface-elevated: #ffffff;
   --backdrop: rgba(0, 0, 0, 0.45);
 
   /* Text */
-  --text: #272727;
-  --text-secondary: #595f65;
+  --text: #161616;
+  --text-secondary: #555555;
   --text-muted: #666666;
   --text-inverse: #ffffff;
 
   /* Hairlines & borders */
-  --hairline: rgb(235, 238, 240);
-  --border-strong: #cfd6dc;
+  --hairline: #e9e9e9;
+  --border-strong: #cccccc;
 
-  /* Accent (Quran.com teal; --accent-fill passes WCAG AA >= 4.5:1 with white text) */
-  --accent: #2ca4ab;
-  --accent-fill: #1f7b80;
-  --accent-hover: #19666a;
-  --accent-deep: #1b6d72;
-  --accent-tint: #ebf9fa;
-  --accent-tint-border: #b8e3e6;
+  /* Accent: Ink light */
+  --accent: #161616;
+  --accent-fill: #161616;
+  --on-accent: #ffffff;
+  --accent-hover: #333333;
+  --accent-deep: #161616;
+  --accent-tint: #f1f1f1;
+  --accent-tint-border: #bdbdbd;
 
   /* Semantic feedback: green / amber / red from one restrained family */
   --correct-fg: #1d6b42;
@@ -95,8 +98,8 @@
   --wrong-bg: #fdf0f1;
   --wrong-border: #e8b0b4;
 
-  --ink-color: #1f2125;
-  --rule-color: rgb(225, 230, 235);
+  --ink-color: #161616;
+  --rule-color: #e5e5e5;
   --margin-color: rgba(180, 30, 39, 0.16);
 
   /* Type */
@@ -143,32 +146,34 @@
   --t-normal: 180ms;
 }
 
-/* ---------------- Tokens: Dark ---------------- */
+/* ---------------- Tokens: Ink Dark ---------------- */
 
-[data-theme='dark'] {
+[data-theme='dark'],
+[data-palette='ink'][data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #1f2125;
-  --surface: #1f2125;
-  --surface-quiet: #2a2e34;
-  --surface-active: #343a40;
-  --surface-elevated: #26292e;
+  --bg: #121212;
+  --surface: #121212;
+  --surface-quiet: #1e1e1e;
+  --surface-active: #2c2c2c;
+  --surface-elevated: #1c1c1c;
   --backdrop: rgba(0, 0, 0, 0.65);
 
-  --text: #e7e9ea;
-  --text-secondary: #a5abb1;
-  --text-muted: #90979e;
-  --text-inverse: #141619;
+  --text: #ededed;
+  --text-secondary: #b0b0b0;
+  --text-muted: #9a9a9a;
+  --text-inverse: #121212;
 
-  --hairline: rgb(70, 75, 80);
-  --border-strong: #555c63;
+  --hairline: #363636;
+  --border-strong: #525252;
 
-  --accent: #3cb8bf;
-  --accent-fill: #248a90;
-  --accent-hover: #2b9da3;
-  --accent-deep: #62cfd5;
-  --accent-tint: #203134;
-  --accent-tint-border: #2e5b60;
+  --accent: #ededed;
+  --accent-fill: #ededed;
+  --on-accent: #121212;
+  --accent-hover: #ffffff;
+  --accent-deep: #ededed;
+  --accent-tint: #292929;
+  --accent-tint-border: #5c5c5c;
 
   --correct-fg: #6fd39b;
   --correct-bg: #1a2d24;
@@ -182,11 +187,137 @@
   --wrong-bg: #341d20;
   --wrong-border: #6e3138;
 
-  --ink-color: #e7e9ea;
-  --rule-color: rgb(58, 63, 68);
+  --ink-color: #ededed;
+  --rule-color: #303030;
   --margin-color: rgba(243, 136, 142, 0.22);
 
   --shadow-float: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------------- Tokens: Lapis Light ---------------- */
+
+[data-palette='lapis'],
+[data-palette='lapis'][data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-quiet: #f3f4f9;
+  --surface-active: #e6e9f3;
+  --surface-elevated: #ffffff;
+
+  --text: #1b2036;
+  --text-secondary: #535a73;
+  --text-muted: #626983;
+  --text-inverse: #ffffff;
+
+  --hairline: #e8eaf2;
+  --border-strong: #cbd0e0;
+
+  --accent: #4a63d0;
+  --accent-fill: #2c42a3;
+  --on-accent: #ffffff;
+  --accent-hover: #233688;
+  --accent-deep: #2c42a3;
+  --accent-tint: #eef1fc;
+  --accent-tint-border: #c2cbf2;
+
+  --ink-color: #1b2036;
+  --rule-color: #dfe3f0;
+}
+
+/* ---------------- Tokens: Lapis Dark ---------------- */
+
+[data-palette='lapis'][data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #13182b;
+  --surface: #13182b;
+  --surface-quiet: #1c233c;
+  --surface-active: #283150;
+  --surface-elevated: #1b2139;
+
+  --text: #e9ebf5;
+  --text-secondary: #a9b0ca;
+  --text-muted: #959dba;
+  --text-inverse: #13182b;
+
+  --hairline: #323b5c;
+  --border-strong: #4a5479;
+
+  --accent: #8c9ff2;
+  --accent-fill: #4a62cf;
+  --on-accent: #ffffff;
+  --accent-hover: #5a71da;
+  --accent-deep: #a9b8fa;
+  --accent-tint: #212a4e;
+  --accent-tint-border: #41508c;
+
+  --ink-color: #e9ebf5;
+  --rule-color: #2a3250;
+}
+
+/* ---------------- Tokens: Plum Light ---------------- */
+
+[data-palette='plum'],
+[data-palette='plum'][data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-quiet: #f7f4f7;
+  --surface-active: #ede7ed;
+  --surface-elevated: #ffffff;
+
+  --text: #2a2029;
+  --text-secondary: #645762;
+  --text-muted: #6f626d;
+  --text-inverse: #ffffff;
+
+  --hairline: #eee9ee;
+  --border-strong: #d6cbd5;
+
+  --accent: #9a5590;
+  --accent-fill: #6f3167;
+  --on-accent: #ffffff;
+  --accent-hover: #5b2754;
+  --accent-deep: #6f3167;
+  --accent-tint: #f9f0f8;
+  --accent-tint-border: #dfc3db;
+
+  --ink-color: #2a2029;
+  --rule-color: #e8dfe7;
+}
+
+/* ---------------- Tokens: Plum Dark ---------------- */
+
+[data-palette='plum'][data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #1f1a20;
+  --surface: #1f1a20;
+  --surface-quiet: #2b242c;
+  --surface-active: #392f3a;
+  --surface-elevated: #282129;
+
+  --text: #eee8ed;
+  --text-secondary: #b5a9b4;
+  --text-muted: #a296a1;
+  --text-inverse: #1f1a20;
+
+  --hairline: #463b47;
+  --border-strong: #605262;
+
+  --accent: #d192c8;
+  --accent-fill: #91498a;
+  --on-accent: #ffffff;
+  --accent-hover: #a15799;
+  --accent-deep: #e0aad8;
+  --accent-tint: #38263a;
+  --accent-tint-border: #694669;
+
+  --ink-color: #eee8ed;
+  --rule-color: #3d323e;
 }
 
 /* ---------------- Base reset ---------------- */
@@ -592,7 +723,12 @@ a:hover {
 .btn-primary {
   background: var(--accent-fill);
   border-color: var(--accent-fill);
-  color: #ffffff;
+  color: var(--on-accent);
+  font-weight: 500;
+}
+
+.btn-primary:disabled {
+  opacity: 0.3;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -1039,7 +1175,7 @@ a:hover {
 
 .surah-row.is-selected .surah-num {
   background: var(--accent-fill);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .surah-names {
@@ -1546,7 +1682,7 @@ a:hover {
 .kb-key.is-pressed {
   transform: scale(0.95) translateY(1px);
   background: var(--accent-fill);
-  color: #ffffff;
+  color: var(--on-accent);
   border-color: var(--accent-fill);
 }
 
@@ -1556,14 +1692,25 @@ a:hover {
   border-color: var(--border-strong);
   font-size: 1.625rem;
   line-height: 1.5;
-  min-height: 50px;
-  padding: 0 2px 4px;
+  min-height: 52px;
+  padding: 2px 2px 4px;
   color: var(--accent-deep);
+}
+
+.kb-mark-glyph {
+  display: inline-block;
+  font-size: 2.35rem;
+  line-height: 1.25;
+  transform: translateY(-2px);
 }
 
 @media (min-width: 900px) {
   .kb-key.is-mark {
-    min-height: 56px;
+    min-height: 60px;
+  }
+
+  .kb-mark-glyph {
+    font-size: 2.6rem;
   }
 }
 
@@ -1577,7 +1724,7 @@ a:hover {
 .kb-key.is-mark:active,
 .kb-key.is-mark.is-pressed {
   background: var(--accent-fill);
-  color: #ffffff;
+  color: var(--on-accent);
   border-style: solid;
 }
 
@@ -1652,7 +1799,7 @@ a:hover {
   border-radius: var(--r-sm);
   border: 0;
   background: var(--accent-fill);
-  color: #ffffff;
+  color: var(--on-accent);
   font-family: var(--font-ui);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -1668,7 +1815,7 @@ a:hover {
 }
 
 .kb-check-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
@@ -2310,13 +2457,19 @@ a:hover {
   pointer-events: none;
 }
 
+.crop-poly {
+  fill: var(--accent-tint);
+  fill-opacity: 0.32;
+  stroke: var(--accent);
+}
+
 .crop-handle {
   position: absolute;
   width: 28px;
   height: 28px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  border: 2px solid #ffffff;
+  border: 2px solid var(--on-accent);
   background: var(--accent-fill);
   box-shadow: var(--shadow-float);
   touch-action: none;
@@ -2960,6 +3113,11 @@ a:hover {
     font-size: 24px;
   }
 
+  .kb-mark-glyph {
+    font-size: 1.85rem;
+    transform: translateY(-1px);
+  }
+
   .kb-actions-row {
     gap: 4px;
   }
@@ -3580,7 +3738,7 @@ input[type='range'] {
 .onb-method-radio.is-checked {
   background: var(--accent-fill);
   border-color: var(--accent-fill);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 
 .onb-method-title {
@@ -3780,4 +3938,112 @@ input[type='range'] {
   .onb-footer {
     padding: 6px calc(var(--s-3) + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(var(--s-3) + env(safe-area-inset-left, 0px));
   }
+}
+
+/* ---------------- Colour palette picker ---------------- */
+
+.palette-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.palette-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+
+.palette-btn:hover {
+  background: var(--surface-quiet);
+}
+
+.palette-btn.is-active {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
+
+.palette-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.palette-swatch-fill {
+  width: 50%;
+  height: 100%;
+  display: block;
+}
+
+/* ---------------- Ink hierarchy refinements ---------------- */
+
+[data-palette='ink'] .sidebar-nav-btn.is-active,
+[data-palette='ink'] .bottom-nav-btn.is-active {
+  font-weight: 600;
+}
+
+[data-palette='ink'] .seg-btn.is-active,
+[data-palette='ink'] .method-switch-btn.is-active {
+  font-weight: 600;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+[data-palette='ink'] .surah-row.is-selected {
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+[data-palette='ink'] .compose-word.is-active {
+  border-bottom-width: 2.5px;
+  border-bottom-color: var(--accent);
+}
+
+[data-palette='ink'] .kb-key.is-guided-next {
+  border-width: 2px;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-tint-border);
+}
+
+[data-palette='ink'] .onb-method-card.is-active {
+  border-width: 2px;
+  border-color: var(--accent);
+}
+
+[data-palette='ink'] .onb-method-card.is-active .onb-method-title {
+  font-weight: 600;
+}
+
+[data-palette='ink'] a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+[data-palette='ink'] .home-surah-list a,
+[data-palette='ink'] .surah-row,
+[data-palette='ink'] .sidebar-nav-btn,
+[data-palette='ink'] .bottom-nav-btn {
+  text-decoration: none;
+}
+
+[data-palette='ink'] .progress-bar-fill,
+[data-palette='ink'] .surah-progress-fill {
+  background: var(--accent-fill);
 }

@@ -92,8 +92,7 @@ export function PaperCropEditor({
         >
           <polygon
             points={polyPoints}
-            fill="rgba(44, 164, 171, 0.12)"
-            stroke="#2ca4ab"
+            className="crop-poly"
             strokeWidth="0.8"
             vectorEffect="non-scaling-stroke"
           />

@@ -4,6 +4,7 @@ import { newCard, type LearningCard } from '../ui/services';
 
 export type CueLanguage = 'en' | 'bn';
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type PaletteId = 'ink' | 'lapis' | 'plum';
 export type InputMode = 'finger-too' | 'stylus-only';
 export type PracticeInputMode = 'letters' | 'canvas' | 'paper';
 export type FeedbackStyle = 'memory' | 'guided';
@@ -13,6 +14,7 @@ export interface AppSettings {
   id: 'app';
   cueLang: CueLanguage;
   theme: ThemeMode;
+  palette: PaletteId;
   inputMode: InputMode;
   practiceMode: PracticeInputMode;
   composeLevel: ComposeLevel;
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   id: 'app',
   cueLang: 'en',
   theme: 'system',
+  palette: 'ink',
   inputMode: 'finger-too',
   practiceMode: 'letters',
   composeLevel: 'letters',
@@ -221,6 +224,11 @@ export function normalizeCueLanguage(value: unknown): CueLanguage {
   return value === 'bn' ? 'bn' : 'en';
 }
 
+export function normalizePalette(value: unknown): PaletteId {
+  if (value === 'lapis' || value === 'plum') return value;
+  return 'ink';
+}
+
 export async function getSettings(): Promise<AppSettings> {
   const row = await db.settings.get('app');
   if (!row) return { ...DEFAULT_SETTINGS };
@@ -228,6 +236,7 @@ export async function getSettings(): Promise<AppSettings> {
     ...DEFAULT_SETTINGS,
     ...row,
     cueLang: normalizeCueLanguage((row as { cueLang?: unknown }).cueLang),
+    palette: normalizePalette((row as { palette?: unknown }).palette),
     id: 'app',
   };
 }
@@ -247,6 +256,7 @@ export function updateSettings(patch: Partial<Omit<AppSettings, 'id'>>): Promise
           id: 'app',
         };
         next.cueLang = normalizeCueLanguage((next as { cueLang?: unknown }).cueLang);
+        next.palette = normalizePalette((next as { palette?: unknown }).palette);
         await db.settings.put(next);
         return next;
       })

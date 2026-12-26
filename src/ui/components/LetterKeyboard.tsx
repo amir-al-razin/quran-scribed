@@ -146,7 +146,7 @@ export function LetterKeyboard({
                     if (e.detail === 0) triggerKey(k);
                   }}
                 >
-                  {k.label}
+                  <span className="kb-mark-glyph" aria-hidden="true">{k.label}</span>
                 </button>
               );
             })}

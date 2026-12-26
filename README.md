@@ -36,7 +36,7 @@ npm run check
 6. **Rate step**: review the suggested rating (**Again**, **Hard**, **Good**, or **Easy** — Easy is never suggested) and pick one. Rating is unavailable while any word still says **Please check**. If a multi-ayah range has only one weak ayah, you can give it its own card.
 7. **Mushaf**: browse all 604 pages (15-line Madani layout), with surah, juz and page in a quiet line, the app's own searchable surah picker, a cover-for-recall toggle, and weak words softly marked. Tap any word to practise its ayah.
 8. **Progress**: view your last 14 days of revision and per-surah coverage (each ayah counted once even when ranges overlap).
-9. **Settings**: switch translation language (English by default, or Bangla), light/dark/system theme, stylus-only vs finger + stylus, line height, longest revision gap, reminder time and `.ics` calendar file, device storage protection, JSON backup export/import (merge or replace), automatic handwriting check download/removal, and source credits.
+9. **Settings**: switch colour theme (**Ink** default, **Lapis**, or **Plum**), light/dark/system theme, translation language (English by default, or Bangla), stylus-only vs finger + stylus, line height, longest revision gap, reminder time and `.ics` calendar file, device storage protection, JSON backup export/import (merge or replace), automatic handwriting check download/removal, and source credits.
 
 ## Offline use and reminders
 

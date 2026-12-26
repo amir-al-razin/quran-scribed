@@ -7,12 +7,14 @@ import {
   getSettings,
   getStorageStatus,
   normalizeCueLanguage,
+  normalizePalette,
   requestPersistentStorage,
   type AppSettings,
   type CueLanguage,
   type FeedbackStyle,
   type InkSnapshot,
   type InputMode,
+  type PaletteId,
   type StorageStatus,
   type ThemeMode,
   type WordStat,
@@ -336,6 +338,7 @@ export function SettingsView({
             ...DEFAULT_SETTINGS,
             ...(file.settings as Partial<AppSettings>),
             cueLang: normalizeCueLanguage((file.settings as { cueLang?: unknown }).cueLang),
+            palette: normalizePalette((file.settings as { palette?: unknown }).palette),
             id: 'app' as const,
           }
         : null;
@@ -405,6 +408,40 @@ export function SettingsView({
                 {opt.label}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="setting-row">
+          <div className="setting-info">
+            <span className="setting-name">Colour</span>
+          </div>
+          <div className="palette-group" role="radiogroup" aria-label="Colour">
+            {([
+              { id: 'ink', label: 'Ink', fillLight: '#161616', fillDark: '#ededed', bgLight: '#ffffff', bgDark: '#121212' },
+              { id: 'lapis', label: 'Lapis', fillLight: '#2c42a3', fillDark: '#4a62cf', bgLight: '#eef1fc', bgDark: '#13182b' },
+              { id: 'plum', label: 'Plum', fillLight: '#6f3167', fillDark: '#91498a', bgLight: '#f9f0f8', bgDark: '#1f1a20' },
+            ] as Array<{ id: PaletteId; label: string; fillLight: string; fillDark: string; bgLight: string; bgDark: string }>).map((opt) => {
+              const active = settings.palette === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`palette-btn ${active ? 'is-active' : ''}`}
+                  aria-pressed={active}
+                  data-testid={`palette-btn-${opt.id}`}
+                  onClick={() => void onUpdateSettings({ palette: opt.id })}
+                >
+                  <span
+                    className="palette-swatch"
+                    aria-hidden="true"
+                    style={{ borderColor: opt.fillLight, backgroundColor: opt.bgLight }}
+                  >
+                    <span className="palette-swatch-fill" style={{ backgroundColor: opt.fillLight }} />
+                  </span>
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 

@@ -104,7 +104,7 @@ test('letters mode: pointer, physical Arabic keyboard, edit word, backspace, che
   await expect(page.getByTestId('rate-btn-good')).toBeVisible();
   await page.getByTestId('rate-btn-good').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Revision queue' })).toContainText('112:1');
+  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('112:1');
 
   expect(errors).toEqual([]);
 });

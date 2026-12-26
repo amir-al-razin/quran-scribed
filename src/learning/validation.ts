@@ -88,6 +88,7 @@ export function validateRangeValue(value: unknown, path: string): { surah: numbe
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9:_.,-]+$/;
 const VALID_CUE_LANGS = new Set(['en', 'bn']);
 const VALID_THEMES = new Set(['system', 'light', 'dark']);
+const VALID_PALETTES = new Set(['ink', 'lapis', 'plum']);
 const VALID_INPUT_MODES = new Set(['finger-too', 'stylus-only']);
 const VALID_PRACTICE_MODES = new Set(['letters', 'canvas', 'paper']);
 const VALID_COMPOSE_LEVELS = new Set(['letters', 'full']);
@@ -276,6 +277,9 @@ export function validateSettingsObject(value: unknown, path = 'settings'): JsonO
   }
   if (hasOwn(obj, 'theme') && (typeof obj.theme !== 'string' || !VALID_THEMES.has(obj.theme))) {
     throw new Error(`${path}.theme: expected system, light or dark`);
+  }
+  if (hasOwn(obj, 'palette') && (typeof obj.palette !== 'string' || !VALID_PALETTES.has(obj.palette))) {
+    throw new Error(`${path}.palette: expected ink, lapis or plum`);
   }
   if (
     hasOwn(obj, 'inputMode') &&

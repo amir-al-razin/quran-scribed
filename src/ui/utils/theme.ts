@@ -1,7 +1,10 @@
 import { StatusBar, Style } from '@capacitor/status-bar';
-import type { ThemeMode } from '../../db';
+import type { PaletteId, ThemeMode } from '../../db';
 import { isNativeAndroid } from './platform';
 import { applyNativeSystemBars } from './systemBars';
+
+export const THEME_STORAGE_KEY = 'quran-scribed-theme';
+export const PALETTE_STORAGE_KEY = 'quran-scribed-palette';
 
 export function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
   if (mode === 'light' || mode === 'dark') return mode;
@@ -16,12 +19,20 @@ function readBgToken(resolved: 'light' | 'dark'): string {
     const val = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     if (/^#[0-9a-fA-F]{6}$/.test(val)) return val;
   }
-  return resolved === 'dark' ? '#1f2125' : '#ffffff';
+  return resolved === 'dark' ? '#121212' : '#ffffff';
 }
 
-export function applyTheme(mode: ThemeMode): void {
+export function applyTheme(mode: ThemeMode, palette?: PaletteId): void {
   const resolved = resolveTheme(mode);
+  const currentPalette = palette ?? ((document.documentElement.dataset.palette as PaletteId) || 'ink');
+  document.documentElement.dataset.palette = currentPalette;
   document.documentElement.dataset.theme = resolved;
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, mode);
+    window.localStorage.setItem(PALETTE_STORAGE_KEY, currentPalette);
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
   const color = readBgToken(resolved);
   const metas = document.querySelectorAll('meta[name="theme-color"]');
   if (metas.length > 0) {

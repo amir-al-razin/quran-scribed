@@ -10,7 +10,9 @@
         android:scaleX="0.72"
         android:scaleY="0.72">
         <path
-            android:fillColor="@color/qs_bg_light"
+            android:fillColor="@color/qs_icon_page"
+            android:strokeColor="#525252"
+            android:strokeWidth="6"
             android:pathData="M173,121 H339 A28,28 0 0 1 367,149 V363 A28,28 0 0 1 339,391 H173 A28,28 0 0 1 145,363 V149 A28,28 0 0 1 173,121 Z" />
         <path
             android:pathData="M256,131 V381"
@@ -29,7 +31,7 @@
         <path
             android:pathData="M174,317 H225"
             android:strokeWidth="9"
-            android:strokeColor="@color/qs_accent_fill"
+            android:strokeColor="@color/qs_accent"
             android:strokeLineCap="round" />
     </group>
 </vector>

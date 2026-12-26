@@ -5,8 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Write Quran ayahs from memory, check them honestly word by word, and return on a calm spaced schedule." />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#1f2125" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        try {
+          var p = localStorage.getItem('quran-scribed-palette');
+          var t = localStorage.getItem('quran-scribed-theme');
+          document.documentElement.dataset.palette = (p === 'lapis' || p === 'plum') ? p : 'ink';
+          var resolved = (t === 'light' || t === 'dark')
+            ? t
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.dataset.theme = resolved;
+        } catch (e) {
+          document.documentElement.dataset.palette = 'ink';
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Quran-scribed" />

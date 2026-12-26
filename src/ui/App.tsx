@@ -99,7 +99,7 @@ export function App() {
     setCards(loadedCards);
     setAttempts(loadedAttempts);
     setDraft(loadedDraft);
-    applyTheme(loadedSettings.theme);
+    applyTheme(loadedSettings.theme, loadedSettings.palette);
   }, []);
 
   useEffect(() => {
@@ -181,10 +181,10 @@ export function App() {
   useEffect(() => {
     if (settings.theme !== 'system') return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const handler = () => applyTheme('system');
+    const handler = () => applyTheme('system', settings.palette);
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
-  }, [settings.theme]);
+  }, [settings.theme, settings.palette]);
 
   useEffect(() => {
     if (!ready || !isNativeAndroid() || !settings.notificationsEnabled) return;
@@ -242,7 +242,7 @@ export function App() {
   const handleUpdateSettings = async (patch: Partial<Omit<AppSettings, 'id'>>) => {
     const next = await updateSettings(patch);
     setSettings(next);
-    if (patch.theme) applyTheme(next.theme);
+    if (patch.theme || patch.palette) applyTheme(next.theme, next.palette);
   };
 
   const handleStartPractice = (

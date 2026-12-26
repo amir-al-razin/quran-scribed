@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Single Android colour palette file.
-  Mirror these values from the CSS custom properties in src/ui/styles.css
-  when changing the app palette.
+  Single Android colour palette file (Ink default icons & base resources).
+  Runtime system bars follow the chosen palette from the web app.
 -->
 <resources>
-    <!-- accent-fill (light) -->
-    <color name="qs_accent_fill">#1f7b80</color>
-    <!-- accent (light) -->
-    <color name="qs_accent">#2ca4ab</color>
+    <!-- Ink accent-fill (light) / icon background -->
+    <color name="qs_accent_fill">#161616</color>
+    <!-- Ink accent / foreground white lines on near-black icon -->
+    <color name="qs_accent">#ffffff</color>
     <!-- bg (light) -->
     <color name="qs_bg_light">#ffffff</color>
-    <!-- bg (dark) -->
-    <color name="qs_bg_dark">#1f2125</color>
-    <!-- rule / hairline tint (light) -->
-    <color name="qs_rule_tint">#dceef0</color>
-    <color name="qs_rule_quiet">#ebedf0</color>
+    <!-- Ink bg (dark) -->
+    <color name="qs_bg_dark">#121212</color>
+    <!-- Ink icon page surface and rules -->
+    <color name="qs_icon_page">#1c1c1c</color>
+    <color name="qs_rule_tint">#363636</color>
+    <color name="qs_rule_quiet">#8a8a8a</color>
 
     <!-- AppCompat / Capacitor references -->
     <color name="colorPrimary">@color/qs_accent_fill</color>
