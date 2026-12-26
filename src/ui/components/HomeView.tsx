@@ -15,6 +15,7 @@ import { formatNextDate, formatRange } from '../utils/format';
 import { BottomSheet } from './BottomSheet';
 import { InstallAppActions } from './InstallApp';
 import type { InstallInfo } from '../utils/install';
+import { useRemembered } from '../utils/viewState';
 
 function HomePreview() {
   const [words, setWords] = useState<WordUnit[]>([]);
@@ -104,7 +105,7 @@ export function HomeView({
   const [fromText, setFromText] = useState<string>('1');
   const [toText, setToText] = useState<string>(String(Math.min(3, defaultSurah.ayahs)));
   const [sheetMethod, setSheetMethod] = useState<PracticeInputMode>(practiceMode);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useRemembered('home.query', '');
 
   useEffect(() => {
     setSheetMethod(practiceMode);

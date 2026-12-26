@@ -13,6 +13,7 @@ import {
   type MushafV1Page,
 } from '../services';
 import { juzOfPage } from '../utils/juz';
+import { useRemembered } from '../utils/viewState';
 import { SurahPickerSheet } from './SurahPickerSheet';
 
 interface MushafViewProps {
@@ -20,16 +21,28 @@ interface MushafViewProps {
   onPracticeRange: (range: AyahRange) => void;
 }
 
+const LAST_PAGE_KEY = 'quran-scribe-mushaf-page';
+
+/** The page last read, also after closing the app. */
+function lastPage(): number {
+  try {
+    const n = Math.floor(Number(window.localStorage.getItem(LAST_PAGE_KEY)));
+    return n >= 1 && n <= 604 ? n : 1;
+  } catch {
+    return 1;
+  }
+}
+
 /** Quran.com code_v1 line width / font size ratio: 67vh / 4.5vh ≈ 14.8889 */
 const V1_WIDTH_RATIO = 14.9;
 const V1_LINE_HEIGHT_RATIO = 1.52;
 
 export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
-  const [pageNum, setPageNum] = useState(1);
+  const [pageNum, setPageNum] = useState(lastPage);
   const [pageData, setPageData] = useState<MushafV1Page | null>(null);
   const [weakMap, setWeakMap] = useState<Map<string, 'weak' | 'close'>>(new Map());
   const [fontReady, setFontReady] = useState(false);
-  const [covered, setCovered] = useState(false);
+  const [covered, setCovered] = useRemembered('mushaf.covered', false);
   const [selectedAyah, setSelectedAyah] = useState<{ surah: number; ayah: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -40,6 +53,14 @@ export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
 
   const shellRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LAST_PAGE_KEY, String(pageNum));
+    } catch {
+      // Storage may be unavailable; the page is then only kept while reading.
+    }
+  }, [pageNum]);
 
   useEffect(() => {
     let active = true;
@@ -281,7 +302,7 @@ export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
         <button
           type="button"
           className={`btn btn-sm ${covered ? 'btn-primary' : ''}`}
-          onClick={() => setCovered((c) => !c)}
+          onClick={() => setCovered(!covered)}
           aria-pressed={covered}
           aria-label={covered ? 'Uncover page' : 'Cover page for recall'}
           title={covered ? 'Uncover page' : 'Cover for recall'}

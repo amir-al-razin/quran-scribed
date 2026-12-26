@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { BarChart3, BookOpen, Home, Keyboard, Settings } from 'lucide-react';
 import type { Attempt, AyahRange, SurahMeta } from '../types';
@@ -33,10 +33,18 @@ import {
   type OfflineDataStatus,
 } from './utils/offlinePrefetch';
 import { withBase } from './utils/base';
+import { recall, remember } from './utils/viewState';
 import { isNativeAndroid, isNativeApp } from './utils/platform';
 import { syncDailyReminder } from './utils/reminders';
 
 type TabId = 'home' | 'practice' | 'mushaf' | 'progress' | 'settings';
+
+/** The screen to open first: the same one after a reload or coming back from the About page. */
+function initialTab(): TabId {
+  const last = recall<TabId>('tab', 'home');
+  // Practice reopens from its saved work on Home.
+  return last === 'mushaf' || last === 'progress' || last === 'settings' ? last : 'home';
+}
 
 function rangeKey(r: AyahRange): string {
   return `${r.surah}:${r.from}-${r.to}`;
@@ -44,7 +52,7 @@ function rangeKey(r: AyahRange): string {
 
 export function App() {
   const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
-  const [tab, setTab] = useState<TabId>('home');
+  const [tab, setTab] = useState<TabId>(initialTab);
   const [surahs, setSurahs] = useState<SurahMeta[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [cards, setCards] = useState<LearningCard[]>([]);
@@ -169,8 +177,48 @@ export function App() {
   }, [installInfo.installed]);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [tab]);
+    window.history.scrollRestoration = 'manual';
+  }, []);
+
+  // Each screen comes back at the place it was scrolled to. Practice always starts at the top.
+  useLayoutEffect(() => {
+    if (!ready) return;
+    remember('tab', tab);
+    const goTo = (top: number) => window.scrollTo({ top, behavior: 'instant' });
+    if (tab === 'practice') {
+      goTo(0);
+      return;
+    }
+    const key = `scroll.${tab}`;
+    const target = recall(key, 0);
+    const start = performance.now();
+    let restoring = true;
+    let frame = 0;
+    // Some content loads a moment later and changes the height, so hold the place until it settles.
+    const restore = () => {
+      if (!restoring) return;
+      if (Math.abs(window.scrollY - target) > 1) goTo(target);
+      const waited = performance.now() - start;
+      const there = Math.abs(window.scrollY - target) <= 1;
+      if (target === 0 || waited > 1500 || (there && waited > 600)) restoring = false;
+      else frame = requestAnimationFrame(restore);
+    };
+    const letGo = () => {
+      restoring = false;
+    };
+    const onScroll = () => {
+      if (!restoring) remember(key, Math.round(window.scrollY));
+    };
+    restore();
+    const touches = ['pointerdown', 'wheel', 'keydown'] as const;
+    touches.forEach((t) => window.addEventListener(t, letGo, { passive: true }));
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      touches.forEach((t) => window.removeEventListener(t, letGo));
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [tab, ready]);
 
   useEffect(() => {
     if (settings.theme !== 'system') return;
@@ -244,6 +292,11 @@ export function App() {
     mode: 'practice' | 'joining',
     inputMethod?: PracticeInputMode
   ) => {
+    if (tab === 'home') {
+      // The search has done its job; Home opens at the top after practice.
+      remember('home.query', '');
+      remember('scroll.home', 0);
+    }
     setResumeDraft(null);
     setActiveRange(range);
     setActiveMode(mode);

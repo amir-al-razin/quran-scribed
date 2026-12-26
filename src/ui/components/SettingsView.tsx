@@ -29,10 +29,10 @@ import {
 } from '../services';
 import {
   clearOfflineMushafFonts,
-  downloadAllMushafFonts,
   getOfflineMushafStatus,
   type OfflineMushafStatus,
 } from '../utils/mushafFonts';
+import { startMushafDownload, stopMushafDownload, useMushafDownload } from '../utils/mushafDownload';
 import { downloadTextFile, formatBytes } from '../utils/format';
 import type { InstallInfo } from '../utils/install';
 import type { OfflineDataStatus } from '../utils/offlinePrefetch';
@@ -120,8 +120,8 @@ export function SettingsView({
   const [recognitionBusy, setRecognitionBusy] = useState(false);
   const [recognitionNotice, setRecognitionNotice] = useState<string | null>(null);
   const [mushafStatus, setMushafStatus] = useState<OfflineMushafStatus>({ cached: 0, total: 604, supported: false });
-  const [mushafBusy, setMushafBusy] = useState(false);
-  const [mushafProgress, setMushafProgress] = useState<{ done: number; total: number } | null>(null);
+  const mushafProgress = useMushafDownload();
+  const mushafBusy = mushafProgress !== null;
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
@@ -129,16 +129,16 @@ export function SettingsView({
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const confirmRef = useRef<HTMLDivElement | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    void getStorageStatus().then(setStorage);
     void getRecognitionCacheStatus().then(setRecognition);
-    void getOfflineMushafStatus().then(setMushafStatus);
-    return () => {
-      abortRef.current?.abort();
-    };
   }, []);
+
+  useEffect(() => {
+    if (mushafBusy) return;
+    void getOfflineMushafStatus().then(setMushafStatus);
+    void getStorageStatus().then(setStorage);
+  }, [mushafBusy]);
 
   useEffect(() => {
     if (pendingImport) {
@@ -166,23 +166,9 @@ export function SettingsView({
     }
   };
 
-  const handleDownloadMushaf = async () => {
-    if (mushafBusy) {
-      abortRef.current?.abort();
-      setMushafBusy(false);
-      return;
-    }
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    setMushafBusy(true);
-    setMushafProgress({ done: 0, total: 604 });
-    const res = await downloadAllMushafFonts((done, total) => {
-      setMushafProgress({ done, total });
-    }, ctrl.signal);
-    setMushafBusy(false);
-    setMushafProgress(null);
-    setMushafStatus({ cached: res.cached, total: res.total, supported: true });
-    setStorage(await getStorageStatus());
+  const handleDownloadMushaf = () => {
+    if (mushafBusy) stopMushafDownload();
+    else startMushafDownload();
   };
 
   const handleClearMushaf = async () => {
