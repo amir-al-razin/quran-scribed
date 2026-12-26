@@ -1,5 +1,6 @@
 export { HAFS_ENCODING_MAP, encodeForHafs } from './encoding.ts';
 export {
+  AUTO_ATTACH_CODE_POINTS,
   HIJAI_ORDER,
   LETTER_NAMES,
   MARK_NAMES,
@@ -8,6 +9,7 @@ export {
   MARK_CHARS,
   classifyChar,
   fromKeyboard,
+  hasAutoAttachedSigns,
   isLetterKeyId,
   isMarkKeyId,
   keyIdToChar,

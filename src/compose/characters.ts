@@ -156,7 +156,7 @@ const DOTTED_CIRCLE = '\u25CC';
  * Code points that attach by themselves in Uthmani/Simple text and never need a key.
  * Every code point here is documented in src/compose/CHARACTERS.md.
  */
-const AUTO_ATTACH_CODE_POINTS: ReadonlySet<number> = new Set([
+export const AUTO_ATTACH_CODE_POINTS: ReadonlySet<number> = new Set([
   0x0020, // SPACE (separates pause/sajdah/rub signs or multi-token splits)
   0x0640, // ARABIC TATWEEL (carrier for inline hamza, small high yeh/noon, small waw)
   0x06D6, // PAUSE MARK (salli)
@@ -181,6 +181,18 @@ const AUTO_ATTACH_CODE_POINTS: ReadonlySet<number> = new Set([
   0x06EC, // ROUNDED HIGH STOP WITH FILLED CENTRE (tashil)
   0x06ED, // SMALL LOW MEEM (iqlab)
 ]);
+
+/** True when a Quran display string contains a sign that has no key and attaches by itself. */
+export function hasAutoAttachedSigns(text: string): boolean {
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined || cp === 0x0020) continue;
+    if (AUTO_ATTACH_CODE_POINTS.has(cp) || cp === 0x0671 || cp === 0x0653) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Classify a single Unicode character from Tanzil Uthmani or Simple Clean text.

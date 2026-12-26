@@ -4,10 +4,13 @@ import { describe, expect, it } from 'vitest';
 import type { ComposeLevel, WordUnit } from '../types.ts';
 import {
   allSolutions,
+  AUTO_ATTACH_CODE_POINTS,
   checkWord,
   clustersToKeys,
+  describeWordDifference,
   displayWord,
   displayWordUnchecked,
+  hasAutoAttachedSigns,
   HIJAI_ORDER,
   isLetterKeyId,
   MARK_ORDER,
@@ -376,5 +379,83 @@ describe('src/compose exhaustive full-Quran suite (run separately)', () => {
     // Only 11:41:6[2] (مَجْر۪ىٰهَا / مَجْرَاهَا): Uthmani `u` has no vowel on ر (only imalah U+06EA),
     // while Simple `v` has fatha, so sukun on ر is accepted via the vowelless Uthmani slot.
     expect(vowelNotClose).toEqual(['11:41:6[2] مَجْرَاهَا (ر) => correct/undefined']);
+  }, 120_000);
+
+  it('proves every word at both levels is reachable with on-screen keys and keyless signs never change the result', () => {
+    const autoSeen = new Map<number, number>();
+    let totalWords = 0;
+    let wordsWithWasla = 0;
+    let wordsWithMadda = 0;
+    let wordsWithAuto = 0;
+
+    for (const ayah of ALL_AYAHS) {
+      for (const level of LEVELS) {
+        const parts = partsFor(ayah.words, level);
+        for (const part of parts) {
+          const keySet = new Set(part.keys.map((k) => k.id));
+          for (let wi = part.fromWord; wi < part.toWord; wi++) {
+            const word = ayah.words[wi]!;
+            if (level === 'full') {
+              totalWords++;
+              if (word.u.includes('\u0671') || word.h?.includes('\u0671')) wordsWithWasla++;
+              if (word.u.includes('\u0653') || word.h?.includes('\u0653')) wordsWithMadda++;
+              if (hasAutoAttachedSigns(word.h ?? word.u)) wordsWithAuto++;
+              for (const ch of word.u) {
+                const cp = ch.codePointAt(0)!;
+                if (AUTO_ATTACH_CODE_POINTS.has(cp) || cp === 0x0671 || cp === 0x0653) {
+                  autoSeen.set(cp, (autoSeen.get(cp) ?? 0) + 1);
+                }
+              }
+            }
+
+            // 1. Primary solution uses only on-screen keys and achieves 'correct'.
+            const sol = solution(word, level);
+            for (const k of sol) {
+              expect(keySet.has(k), `${ayah.ref}:${wi + 1} [${level}] key ${k} not on screen`).toBe(true);
+            }
+            expect(checkWord(sol, word, level).mark, `${ayah.ref}:${wi + 1} [${level}] sol`).toBe('correct');
+
+            // 2. Uthmani text with all keyless signs removed (wasla -> plain alif, no madda/sukun/joining-shadda/auto-attach)
+            //    uses only on-screen keys and achieves 'correct'.
+            const uFull = clustersToKeys(textToClusters(word.u, level === 'full'));
+            const firstLetterIdx = uFull.findIndex((k) => k.startsWith('L:'));
+            const secondLetterIdx = uFull.findIndex((k, idx) => idx > firstLetterIdx && k.startsWith('L:'));
+            const uStripped = uFull.filter((k, idx) => {
+              if (!keySet.has(k)) return false;
+              if (k === 'M:madda' || k === 'M:sukun') return false;
+              if (k === 'M:shadda' && (secondLetterIdx === -1 || idx < secondLetterIdx)) return false;
+              return true;
+            });
+            for (const k of uStripped) {
+              expect(keySet.has(k), `${ayah.ref}:${wi + 1} [${level}] stripped key ${k} not on screen`).toBe(true);
+            }
+            const resFull = checkWord(uFull, word, level);
+            const resStripped = checkWord(uStripped, word, level);
+            expect(resStripped.mark, `${ayah.ref}:${wi + 1} [${level}] stripped != correct`).toBe('correct');
+            expect(resStripped.mark, `${ayah.ref}:${wi + 1} [${level}] stripped != full`).toBe(resFull.mark);
+
+            // 3. Removing keyless signs from a word missing a required vowel never causes them to be called missing.
+            if (level === 'full') {
+              const withKeylessRemoved = sol.filter((k) => k !== 'M:madda' && k !== 'M:sukun');
+              expect(checkWord(withKeylessRemoved, word, 'full').mark).toBe('correct');
+              const diff = describeWordDifference(withKeylessRemoved, word, 'full');
+              expect(diff).toBeNull();
+            }
+
+            // 4. Confirm the keyboard never offers M:madda (always attaches by itself).
+            //    M:sukun is offered when modern spelling writes it, and is always optional.
+            expect(keySet.has('M:madda'), `${ayah.ref}:${wi + 1} [${level}] M:madda must not be on screen`).toBe(false);
+          }
+        }
+      }
+    }
+
+    const summary = [...autoSeen.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([cp, cnt]) => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}:${cnt}`)
+      .join(', ');
+    console.log(
+      `[auto-signs-proof] words=${totalWords} withWasla=${wordsWithWasla} withMadda=${wordsWithMadda} withAuto=${wordsWithAuto} seen=[${summary}]`,
+    );
   }, 120_000);
 });

@@ -11,6 +11,7 @@ interface LetterKeyboardProps {
   onKey: (key: ComposeKey) => void;
   onSpace: () => void;
   onBackspace: () => void;
+  onBackspaceRepeat?: () => boolean;
   onCheck: () => void;
   canBackspace: boolean;
   canCheck: boolean;
@@ -148,6 +149,7 @@ export function LetterKeyboard({
   onKey,
   onSpace,
   onBackspace,
+  onBackspaceRepeat,
   onCheck,
   canBackspace,
   canCheck,
@@ -157,6 +159,44 @@ export function LetterKeyboard({
 }: LetterKeyboardProps) {
   const [pressedId, setPressedId] = useState<string | null>(null);
   const lastPointerDownAt = useRef<Record<string, number>>({});
+  const repeatDelayRef = useRef<number | null>(null);
+  const repeatIntervalRef = useRef<number | null>(null);
+  const onBackspaceRef = useRef(onBackspace);
+  onBackspaceRef.current = onBackspace;
+  const onBackspaceRepeatRef = useRef(onBackspaceRepeat);
+  onBackspaceRepeatRef.current = onBackspaceRepeat;
+  const canBackspaceRef = useRef(canBackspace);
+  canBackspaceRef.current = canBackspace;
+
+  const stopBackspaceRepeat = () => {
+    if (repeatDelayRef.current !== null) {
+      window.clearTimeout(repeatDelayRef.current);
+      repeatDelayRef.current = null;
+    }
+    if (repeatIntervalRef.current !== null) {
+      window.clearInterval(repeatIntervalRef.current);
+      repeatIntervalRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!canBackspace) stopBackspaceRepeat();
+  }, [canBackspace]);
+
+  useEffect(() => {
+    const onStop = () => stopBackspaceRepeat();
+    window.addEventListener('pointerup', onStop);
+    window.addEventListener('pointercancel', onStop);
+    window.addEventListener('blur', onStop);
+    document.addEventListener('visibilitychange', onStop);
+    return () => {
+      stopBackspaceRepeat();
+      window.removeEventListener('pointerup', onStop);
+      window.removeEventListener('pointercancel', onStop);
+      window.removeEventListener('blur', onStop);
+      document.removeEventListener('visibilitychange', onStop);
+    };
+  }, []);
   const markPointerDown = (key: string) => {
     lastPointerDownAt.current[key] = performance.now();
   };
@@ -329,7 +369,29 @@ export function LetterKeyboard({
               markPointerDown('__backspace');
               hapticTick(haptics, 'tap');
               onBackspace();
+              // Only repeat on real user holds so synthetic single pointerdown events
+              // never loop indefinitely without a matching pointerup.
+              if (e.isTrusted) {
+                stopBackspaceRepeat();
+                repeatDelayRef.current = window.setTimeout(() => {
+                  repeatDelayRef.current = null;
+                  repeatIntervalRef.current = window.setInterval(() => {
+                    if (!canBackspaceRef.current) {
+                      stopBackspaceRepeat();
+                      return;
+                    }
+                    const keepGoing = onBackspaceRepeatRef.current
+                      ? onBackspaceRepeatRef.current()
+                      : (onBackspaceRef.current(), true);
+                    if (!keepGoing) stopBackspaceRepeat();
+                  }, 75);
+                }, 420);
+              }
             }}
+            onPointerUp={stopBackspaceRepeat}
+            onPointerCancel={stopBackspaceRepeat}
+            onPointerLeave={stopBackspaceRepeat}
+            onContextMenu={(e) => e.preventDefault()}
             onClick={(e) => {
               if (consumePointerClick('__backspace')) return;
               if (e.detail === 0) {

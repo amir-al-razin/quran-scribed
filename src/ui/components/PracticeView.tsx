@@ -42,6 +42,7 @@ import {
 } from '../../db';
 import {
   applyRating,
+  checkWord,
   describeWordDifference,
   diffWords,
   evaluateLettersAnswer,
@@ -49,7 +50,9 @@ import {
   getRecognizer,
   getSurahs,
   getTranslation,
+  hasAutoAttachedSigns,
   newCard,
+  partsFor,
   previewRatings,
   similarAyahs,
   splitDisplayWordClusters,
@@ -139,12 +142,69 @@ function reasonLabel(reason?: string): string {
   return 'Letters differ';
 }
 
+function effectiveHintedWords(item: DraftAyahItem, wordCount: number): number[] {
+  if (Array.isArray(item.hintedWords)) {
+    return [...new Set(item.hintedWords.filter((i) => Number.isInteger(i) && i >= 0 && i < wordCount))].sort(
+      (a, b) => a - b
+    );
+  }
+  const legacy = Math.max(0, Math.min(Math.floor(item.hintsUsed || 0), wordCount));
+  return Array.from({ length: legacy }, (_, i) => i);
+}
+
+function isWordRightGuided(
+  item: DraftAyahItem,
+  idx: number,
+  words: WordUnit[],
+  level: ComposeLevel
+): boolean {
+  const keys = item.typedWords?.[idx]?.keys ?? [];
+  const expected = words[idx];
+  if (!expected || keys.length === 0) return false;
+  return checkWord(keys, expected, level).mark === 'correct';
+}
+
+function resolveHintTarget(
+  item: DraftAyahItem,
+  words: WordUnit[],
+  level: ComposeLevel,
+  feedbackStyle: FeedbackStyle,
+  activeInput: PracticeInputMode
+): number | null {
+  if (words.length === 0) return null;
+  if (activeInput !== 'letters') {
+    const hinted = effectiveHintedWords(item, words.length);
+    for (let i = 0; i < words.length; i += 1) {
+      if (!hinted.includes(i)) return i;
+    }
+    return null;
+  }
+  const typedLen = Math.max(1, item.typedWords?.length ?? 1);
+  const activeIdx = Math.max(0, Math.min(typedLen - 1, item.activeWord ?? 0));
+  if (feedbackStyle === 'guided') {
+    if (activeIdx < words.length && !isWordRightGuided(item, activeIdx, words, level)) {
+      return activeIdx;
+    }
+    for (let i = activeIdx + 1; i < words.length; i += 1) {
+      if (!isWordRightGuided(item, i, words, level)) return i;
+    }
+    for (let i = 0; i < Math.min(activeIdx, words.length); i += 1) {
+      if (!isWordRightGuided(item, i, words, level)) return i;
+    }
+    return null;
+  }
+  // From memory: never skip based on correctness (would leak whether the word is right).
+  if (activeIdx < words.length) return activeIdx;
+  return null;
+}
+
 function buildInitialItems(range: AyahRange, defaultInput: PracticeInputMode): DraftAyahItem[] {
   const items: DraftAyahItem[] = [];
   for (let a = range.from; a <= range.to; a += 1) {
     items.push({
       ayah: a,
       hintsUsed: 0,
+      hintedWords: [],
       inputType: defaultInput,
       ink: null,
       paperImageDataUrl: null,
@@ -202,6 +262,9 @@ export function PracticeView({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [markTarget, setMarkTarget] = useState<number | null>(null);
   const [cueExpanded, setCueExpanded] = useState(false);
+  const [hintOpenTick, setHintOpenTick] = useState(0);
+  // One note at a time: turning on vowel marks from the results does not open the next note there.
+  const [marksJustEnabled, setMarksJustEnabled] = useState(false);
   const [checking, setChecking] = useState(false);
   const [autoSheetOpen, setAutoSheetOpen] = useState(false);
   const [autoPhase, setAutoPhase] = useState<'offer' | 'downloading' | 'ready' | 'cancelled' | 'error'>('offer');
@@ -389,9 +452,54 @@ export function PracticeView({
 
   const handleRevealHint = () => {
     if (!currentBundle) return;
-    if (currentItem.hintsUsed >= currentBundle.words.length) return;
-    updateCurrentItem({ hintsUsed: currentItem.hintsUsed + 1 });
-    if (activeInput !== 'letters') setCueExpanded(true);
+    const words = currentBundle.words;
+    const target = resolveHintTarget(
+      currentItem,
+      words,
+      settings.composeLevel,
+      settings.feedbackStyle,
+      activeInput
+    );
+    if (target === null) return;
+    const existing = effectiveHintedWords(currentItem, words.length);
+    const alreadyHinted = existing.includes(target);
+    const nextHinted = alreadyHinted
+      ? existing
+      : [...existing, target].sort((a, b) => a - b);
+
+    const patch: Partial<DraftAyahItem> = {
+      hintedWords: nextHinted,
+      hintsUsed: nextHinted.length,
+    };
+
+    if (activeInput === 'letters') {
+      const curTyped = currentItem.typedWords && currentItem.typedWords.length > 0
+        ? currentItem.typedWords
+        : [{ keys: [] }];
+      const activeIdx = Math.max(0, Math.min(curTyped.length - 1, currentItem.activeWord ?? 0));
+      if (target !== activeIdx) {
+        const nextTyped = curTyped.map((w) => ({ keys: [...w.keys] }));
+        while (nextTyped.length <= target) {
+          nextTyped.push({ keys: [] });
+        }
+        const parts = partsFor(words, settings.composeLevel);
+        let nextPart = currentItem.activePart ?? 0;
+        for (let p = 0; p < parts.length; p += 1) {
+          if (target >= parts[p]!.fromWord && target < parts[p]!.toWord) {
+            nextPart = p;
+            break;
+          }
+        }
+        patch.typedWords = nextTyped;
+        patch.activeWord = target;
+        patch.activePart = nextPart;
+      }
+      setHintOpenTick((n) => n + 1);
+    } else {
+      setCueExpanded(true);
+    }
+
+    updateCurrentItem(patch);
   };
 
   const handleInkChange = (ink: Ink) => {
@@ -921,7 +1029,19 @@ export function PracticeView({
       ? 'No ayah before 1:1. Practise the opening ayah from memory.'
       : undefined;
 
-  const hintedWords = currentBundle.words.slice(0, currentItem.hintsUsed);
+  const currentHintedIndices = effectiveHintedWords(currentItem, currentBundle.words.length);
+  const currentHintCount = currentHintedIndices.length;
+  const currentHintTarget = resolveHintTarget(
+    currentItem,
+    currentBundle.words,
+    settings.composeLevel,
+    settings.feedbackStyle,
+    activeInput
+  );
+  const hintedWords = currentHintedIndices
+    .map((idx) => currentBundle.words[idx])
+    .filter((w): w is WordUnit => !!w);
+  const ayahHasAutoSigns = currentBundle.words.some((w) => hasAutoAttachedSigns(wordHafs(w)));
   const enDisplay = currentBundle.en ? cleanCueDisplayText(currentBundle.en.text) : '';
   const bnDisplay = currentBundle.bn ? cleanCueDisplayText(currentBundle.bn.text) : '';
 
@@ -1002,15 +1122,21 @@ export function PracticeView({
               type="button"
               className="tool-btn tool-btn-labelled"
               onClick={handleRevealHint}
-              disabled={currentItem.hintsUsed >= currentBundle.words.length}
-              aria-label={`Reveal hint word (${currentItem.hintsUsed} used)`}
+              disabled={currentHintTarget === null}
+              aria-label={
+                currentHintTarget === null
+                  ? `No hint words left (${currentHintCount} used)`
+                  : activeInput === 'letters' && currentHintedIndices.includes(currentHintTarget)
+                    ? `Show hint for word ${currentHintTarget + 1} (${currentHintCount} used)`
+                    : `Reveal hint for word ${currentHintTarget + 1} (${currentHintCount} used)`
+              }
               data-testid="hint-btn"
             >
               <HelpCircle size={16} strokeWidth={1.6} aria-hidden="true" />
               <span>Hint</span>
-              {currentItem.hintsUsed > 0 && (
+              {currentHintCount > 0 && (
                 <span className="tabular" style={{ fontSize: '0.75rem' }}>
-                  {currentItem.hintsUsed}
+                  {currentHintCount}
                 </span>
               )}
             </button>
@@ -1135,11 +1261,20 @@ export function PracticeView({
           level={settings.composeLevel}
           feedbackStyle={settings.feedbackStyle}
           haptics={settings.haptics}
-          hintsUsed={currentItem.hintsUsed}
+          hintsUsed={currentHintCount}
+          hintedWords={currentHintedIndices}
+          hintOpenTick={hintOpenTick}
           typedWords={currentItem.typedWords ?? [{ keys: [] }]}
           activeWord={currentItem.activeWord ?? 0}
           activePart={currentItem.activePart ?? 0}
           guidedWrongWords={currentItem.guidedWrongWords ?? []}
+          hasSeenAutoSignsTip={settings.hasSeenAutoSignsTip}
+          hasSeenFullAutoMarksTip={settings.hasSeenFullAutoMarksTip}
+          onDismissAutoSignsTip={() => void onUpdateSettings({ hasSeenAutoSignsTip: true })}
+          onEnableFullLevel={() =>
+            void onUpdateSettings({ composeLevel: 'full', hasSeenAutoSignsTip: true })
+          }
+          onDismissFullAutoMarksTip={() => void onUpdateSettings({ hasSeenFullAutoMarksTip: true })}
           onChange={(patch) => {
             if (typeof patch === 'function') {
               setItems((prev) =>
@@ -1189,9 +1324,17 @@ export function PracticeView({
               <p className="muted" style={{ margin: 0, fontSize: '0.8125rem' }}>{joiningNote}</p>
             )}
 
-            {cueExpanded && hintedWords.length > 0 && (
-              <div className="ar-text" style={{ fontSize: '1.65rem', textAlign: 'center', color: 'var(--accent-deep)' }}>
-                {hintedWords.map((w) => wordHafs(w)).join(' ')}
+            {hintedWords.length > 0 && (
+              <div
+                className="compose-hint-strip is-inline"
+                role="status"
+                aria-live="polite"
+                data-testid="nonletters-hint-strip"
+              >
+                <span className="compose-hint-label">Hint</span>
+                <span className="compose-hint-text" dir="rtl" lang="ar">
+                  {hintedWords.map((w) => wordHafs(w)).join(' ')}
+                </span>
               </div>
             )}
 
@@ -1375,6 +1518,53 @@ export function PracticeView({
                 );
               })}
             </div>
+
+            {settings.composeLevel === 'letters' && !settings.hasSeenAutoSignsTip && correctCount > 0 && (
+              <div className="context-tip compose-auto-tip" role="status" data-testid="auto-signs-tip">
+                <span>
+                  The small signs are added for you. To write them yourself, turn on vowel marks.
+                </span>
+                <div className="compose-auto-tip-actions">
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    data-testid="auto-signs-enable-btn"
+                    onClick={() => {
+                      setMarksJustEnabled(true);
+                      void onUpdateSettings({ composeLevel: 'full', hasSeenAutoSignsTip: true });
+                    }}
+                  >
+                    Turn on vowel marks
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    data-testid="auto-signs-dismiss-btn"
+                    onClick={() => void onUpdateSettings({ hasSeenAutoSignsTip: true })}
+                  >
+                    Got it
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {settings.composeLevel === 'full' && !settings.hasSeenFullAutoMarksTip && !marksJustEnabled && ayahHasAutoSigns && (
+              <div className="context-tip compose-auto-tip" role="status" data-testid="full-auto-marks-tip">
+                <span>
+                  Marks without a key (like alif wasla, madd, and pause signs) attach by themselves. You never need to type them.
+                </span>
+                <div className="compose-auto-tip-actions">
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    data-testid="full-auto-marks-dismiss-btn"
+                    onClick={() => void onUpdateSettings({ hasSeenFullAutoMarksTip: true })}
+                  >
+                    Got it
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Below: words that were not correct, swapped pairs, and extra words */}
             {(nonCorrectResults.length > 0 || extraWords.length > 0) && (

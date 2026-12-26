@@ -1464,6 +1464,161 @@ a:hover {
   cursor: not-allowed;
 }
 
+/* Dedicated quiet hint slot above the writing line. Fixed height prevents
+ * any layout jump on the keyboard or writing line when hints open or close. */
+.compose-hint-slot {
+  width: 100%;
+  max-width: 680px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.compose-hint-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: 48px;
+  padding: 2px 6px 2px 14px;
+  border-radius: 999px;
+  background: var(--surface-quiet);
+  border: 1px solid var(--border);
+  color: var(--text);
+  overflow: visible;
+  animation: composeHintFadeIn var(--t-fast) var(--ease);
+}
+
+.compose-hint-strip.is-inline {
+  height: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: var(--r-sm);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.compose-hint-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.compose-hint-word-num {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.compose-hint-text {
+  font-family: var(--font-ar-hafs);
+  font-size: 1.375rem;
+  line-height: 1.6;
+  color: var(--accent-deep);
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+
+.compose-hint-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.compose-hint-close:hover {
+  color: var(--text);
+  background: var(--surface-active);
+}
+
+@keyframes composeHintFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes composeWordSettle {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.compose-word.is-settled {
+  animation: composeWordSettle 260ms var(--ease);
+}
+
+.compose-auto-tip {
+  width: 100%;
+  max-width: 680px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.compose-auto-tip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+.compose-auto-tip-actions .btn {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* While writing, the note lies over the cue so the words and keys never move. */
+.compose-hero {
+  position: relative;
+}
+
+.letters-stage .compose-auto-tip {
+  position: absolute;
+  top: var(--s-2);
+  left: 50%;
+  z-index: 5;
+  width: calc(100% - 2 * var(--s-3));
+  transform: translateX(-50%);
+  padding-block-end: 0;
+  background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--bg);
+}
+
+@media (min-width: 768px) {
+  .compose-hint-slot {
+    height: 56px;
+  }
+
+  .compose-hint-strip {
+    height: 56px;
+    padding: 2px 8px 2px 16px;
+  }
+
+  .compose-hint-text {
+    font-size: 1.75rem;
+  }
+}
+
 .compose-words {
   width: 100%;
   max-width: 820px;
@@ -3209,12 +3364,32 @@ a:hover {
 
   .compose-hero {
     min-height: 120px;
-    padding: 10px calc(var(--s-3) + env(safe-area-inset-right, 0px)) 8px calc(var(--s-3) + env(safe-area-inset-left, 0px));
+    gap: 6px;
+    padding: 6px calc(var(--s-3) + env(safe-area-inset-right, 0px)) 4px calc(var(--s-3) + env(safe-area-inset-left, 0px));
   }
 
   .compose-cue-top,
   .compose-answer-bottom {
-    gap: var(--s-2);
+    gap: 4px;
+  }
+
+  .compose-hint-slot {
+    height: 40px;
+  }
+
+  .compose-hint-strip {
+    height: 40px;
+    padding: 2px 4px 2px 12px;
+  }
+
+  .compose-hint-text {
+    font-size: 1.25rem;
+    line-height: 1.45;
+  }
+
+  .compose-hint-close {
+    width: 28px;
+    height: 28px;
   }
 
   .compose-words {
@@ -3222,9 +3397,13 @@ a:hover {
   }
 
   .compose-word {
-    font-size: 2.5rem; /* 40px */
-    line-height: 1.6;
-    min-height: 56px;
+    font-size: 2.375rem; /* 38px */
+    line-height: 1.5;
+    min-height: 46px;
+  }
+
+  .compose-prompt-hint {
+    line-height: 1.25;
   }
 
   .compose-words.is-medium .compose-word {

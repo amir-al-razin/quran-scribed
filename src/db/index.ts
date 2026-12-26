@@ -25,6 +25,8 @@ export interface AppSettings {
   hasCompletedOnboardingV2: boolean;
   hasSeenHandwritingTip: boolean;
   hasSeenPaperTip: boolean;
+  hasSeenAutoSignsTip: boolean;
+  hasSeenFullAutoMarksTip: boolean;
   lineHeight: number;
   maxIntervalDays: number;
   reminderTime: string;
@@ -48,6 +50,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hasCompletedOnboardingV2: false,
   hasSeenHandwritingTip: false,
   hasSeenPaperTip: false,
+  hasSeenAutoSignsTip: false,
+  hasSeenFullAutoMarksTip: false,
   lineHeight: 84,
   maxIntervalDays: 30,
   reminderTime: '07:00',
@@ -78,6 +82,7 @@ export interface DraftExtraWord {
 export interface DraftAyahItem {
   ayah: number;
   hintsUsed: number;
+  hintedWords?: number[];
   inputType: 'letters' | 'canvas' | 'paper';
   ink: Ink | null;
   paperImageDataUrl?: string | null;

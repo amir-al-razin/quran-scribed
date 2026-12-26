@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
 import type { ComposeKey, ComposeLevel, Mark, TypedWord, WordUnit } from '../../types';
 import type { CueLanguage, FeedbackStyle } from '../../db';
 import {
   checkWord,
   displayWordUnchecked,
   fromKeyboard,
+  hasAutoAttachedSigns,
   partsFor,
   wordProgress,
 } from '../services';
@@ -34,10 +35,17 @@ interface LettersPracticeProps {
   feedbackStyle: FeedbackStyle;
   haptics: boolean;
   hintsUsed: number;
+  hintedWords: number[];
+  hintOpenTick?: number;
   typedWords: TypedWord[];
   activeWord: number;
   activePart: number;
   guidedWrongWords: number[];
+  hasSeenAutoSignsTip?: boolean;
+  hasSeenFullAutoMarksTip?: boolean;
+  onDismissAutoSignsTip?: () => void;
+  onEnableFullLevel?: () => void;
+  onDismissFullAutoMarksTip?: () => void;
   onChange: (
     patch:
       | {
@@ -73,10 +81,17 @@ export function LettersPractice({
   feedbackStyle,
   haptics,
   hintsUsed,
+  hintedWords,
+  hintOpenTick = 0,
   typedWords,
   activeWord,
   activePart,
   guidedWrongWords,
+  hasSeenAutoSignsTip = true,
+  hasSeenFullAutoMarksTip = true,
+  onDismissAutoSignsTip,
+  onEnableFullLevel,
+  onDismissFullAutoMarksTip,
   onChange,
   onCheck,
   prevLabel,
@@ -84,6 +99,7 @@ export function LettersPractice({
   joiningNote,
 }: LettersPracticeProps) {
   const [cueExpanded, setCueExpanded] = useState(false);
+  const [dismissedHintWord, setDismissedHintWord] = useState<number | null>(null);
 
   const parts = useMemo(() => partsFor(words, level), [words, level]);
   const safePartIdx = Math.max(0, Math.min(parts.length - 1, activePart));
@@ -92,8 +108,25 @@ export function LettersPractice({
   const safeTyped: TypedWord[] = typedWords.length > 0 ? typedWords : [{ keys: [] }];
   const safeActiveIdx = Math.max(0, Math.min(safeTyped.length - 1, activeWord));
 
+  // Reset per-visit dismissal when moving to another word or when Hint is tapped again.
+  const prevActiveRef = useRef(safeActiveIdx);
+  useEffect(() => {
+    if (prevActiveRef.current !== safeActiveIdx) {
+      prevActiveRef.current = safeActiveIdx;
+      setDismissedHintWord(null);
+    }
+  }, [safeActiveIdx]);
+
+  const prevOpenTickRef = useRef(hintOpenTick);
+  useEffect(() => {
+    if (prevOpenTickRef.current !== hintOpenTick) {
+      prevOpenTickRef.current = hintOpenTick;
+      setDismissedHintWord(null);
+    }
+  }, [hintOpenTick]);
+
   const hasTyped = safeTyped.some((w) => w.keys.length > 0);
-  const canCheck = hasTyped || hintsUsed > 0;
+  const canCheck = hasTyped || hintedWords.length > 0 || hintsUsed > 0;
   const canBackspace =
     (safeTyped[safeActiveIdx]?.keys.length ?? 0) > 0 || safeActiveIdx > 0;
 
@@ -171,6 +204,16 @@ export function LettersPractice({
     });
   }, [safeTyped, safeActiveIdx, feedbackStyle, words, level, guidedWrongWords, haptics, parts, onChange]);
 
+  const partForWord = useCallback(
+    (wordIdx: number): number => {
+      for (let p = 0; p < parts.length; p += 1) {
+        if (wordIdx >= parts[p]!.fromWord && wordIdx < parts[p]!.toWord) return p;
+      }
+      return Math.max(0, parts.length - 1);
+    },
+    [parts]
+  );
+
   const handleBackspace = useCallback(() => {
     onChange((prev) => {
       const next = (prev.typedWords.length > 0 ? prev.typedWords : [{ keys: [] }]).map((w) => ({
@@ -184,21 +227,37 @@ export function LettersPractice({
       }
       if (idx === 0) return {};
       if (idx === next.length - 1) next.pop();
-      const part = Math.max(0, Math.min(parts.length - 1, prev.activePart));
-      const goesBack = part > 0 && idx - 1 < parts[part]!.fromWord;
-      return { typedWords: next, activeWord: idx - 1, activePart: goesBack ? part - 1 : part };
+      const targetWord = idx - 1;
+      return { typedWords: next, activeWord: targetWord, activePart: partForWord(targetWord) };
     });
-  }, [onChange, parts]);
+  }, [onChange, partForWord]);
+
+  // Hold-to-repeat stops at the start of the active word so a long press never
+  // races backward across earlier words unexpectedly.
+  const typedRef = useRef(safeTyped);
+  typedRef.current = safeTyped;
+  const activeIdxRef = useRef(safeActiveIdx);
+  activeIdxRef.current = safeActiveIdx;
+
+  const handleBackspaceRepeat = useCallback((): boolean => {
+    const idx = activeIdxRef.current;
+    const len = typedRef.current[idx]?.keys.length ?? 0;
+    if (len <= 0) return false;
+    onChange((prev) => {
+      const next = (prev.typedWords.length > 0 ? prev.typedWords : [{ keys: [] }]).map((w) => ({
+        keys: [...w.keys],
+      }));
+      const curIdx = Math.max(0, Math.min(next.length - 1, prev.activeWord));
+      const cur = next[curIdx]!;
+      if (cur.keys.length <= 0) return {};
+      cur.keys.pop();
+      return { typedWords: next, activeWord: curIdx };
+    });
+    return len - 1 > 0;
+  }, [onChange]);
 
   const handleSelectWord = (idx: number) => {
-    let targetPart = safePartIdx;
-    for (let p = 0; p < parts.length; p += 1) {
-      if (idx >= parts[p].fromWord && idx < parts[p].toWord) {
-        targetPart = p;
-        break;
-      }
-    }
-    onChange({ activeWord: idx, activePart: targetPart });
+    onChange({ activeWord: idx, activePart: partForWord(idx) });
   };
 
   useEffect(() => {
@@ -245,7 +304,39 @@ export function LettersPractice({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [currentPart.keys, handleBackspace, handleKeyPress, handleSpace, haptics, canCheck, onCheck]);
 
-  const displayCount = Math.max(safeTyped.length, hintsUsed);
+  const displayCount = safeTyped.length;
+  const activeWordExpected = safeActiveIdx < words.length ? words[safeActiveIdx] : undefined;
+  const isActiveInCurrentPart =
+    safeActiveIdx >= currentPart.fromWord && safeActiveIdx < currentPart.toWord;
+  const isActiveHintVisible =
+    !!activeWordExpected &&
+    isActiveInCurrentPart &&
+    hintedWords.includes(safeActiveIdx) &&
+    dismissedHintWord !== safeActiveIdx;
+
+  const hasSettledWord = useMemo(() => {
+    if (feedbackStyle !== 'guided') return false;
+    for (const [idx, mark] of guidedMarks.entries()) {
+      if (mark === 'correct' && words[idx]) return true;
+    }
+    return false;
+  }, [feedbackStyle, guidedMarks, words]);
+
+  const hasSettledAutoSignWord = useMemo(() => {
+    if (feedbackStyle !== 'guided' || level !== 'full') return false;
+    for (const [idx, mark] of guidedMarks.entries()) {
+      if (mark === 'correct' && words[idx] && hasAutoAttachedSigns(wordHafs(words[idx]))) {
+        return true;
+      }
+    }
+    return false;
+  }, [feedbackStyle, level, guidedMarks, words]);
+
+  const showAutoSignsTip =
+    level === 'letters' && !hasSeenAutoSignsTip && hasSettledWord;
+  const showFullAutoMarksTip =
+    level === 'full' && !hasSeenFullAutoMarksTip && hasSettledAutoSignWord;
+
   const cueIsLong = ((enCue?.length ?? 0) + (bnCue?.length ?? 0)) > 160;
   const partPct = parts.length > 0 ? Math.round(((safePartIdx + 1) / parts.length) * 100) : 100;
 
@@ -299,24 +390,54 @@ export function LettersPractice({
         </div>
 
         <div className="compose-answer-bottom">
+          {/* Dedicated quiet hint area above the writing line. Always reserves its height
+              so the keyboard and writing line never jump when a hint opens or closes. */}
           <div
-            className={`compose-words ${sizeClass} ${!hasTyped && hintsUsed === 0 ? 'is-start' : ''}`}
+            className="compose-hint-slot"
+            aria-live="polite"
+            aria-atomic="true"
+            data-testid="compose-hint-slot"
+          >
+            {isActiveHintVisible && activeWordExpected && (
+              <div className="compose-hint-strip" data-testid="compose-hint-strip">
+                <span className="compose-hint-label">
+                  Hint
+                  <span className="compose-hint-word-num tabular">Word {safeActiveIdx + 1}</span>
+                </span>
+                <span className="compose-hint-text" dir="rtl" lang="ar" data-testid="compose-hint-text">
+                  {wordHafs(activeWordExpected)}
+                </span>
+                <button
+                  type="button"
+                  className="compose-hint-close"
+                  aria-label="Hide hint"
+                  data-testid="hint-close-btn"
+                  onClick={() => setDismissedHintWord(safeActiveIdx)}
+                >
+                  <X size={15} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div
+            className={`compose-words ${sizeClass} ${!hasTyped ? 'is-start' : ''}`}
             data-testid="compose-words"
             dir="rtl"
             lang="ar"
           >
             {Array.from({ length: displayCount }, (_, idx) => {
               const tw = safeTyped[idx];
-              const isHinted = idx < hintsUsed;
               const isActive = idx === safeActiveIdx;
               const gMark = guidedMarks.get(idx);
               const wasWrongBefore = feedbackStyle === 'guided' && guidedWrongWords.includes(idx);
+              const isSettled = feedbackStyle === 'guided' && gMark === 'correct' && !!words[idx];
 
+              // The writing line only ever holds what the person typed, or a finished right
+              // word settled gently into its mushaf form in Guided style.
               // Never call displayWord or wordProgress before Check in From memory style.
               let text = '';
-              if (isHinted && words[idx] && (!tw || tw.keys.length === 0)) {
-                text = wordHafs(words[idx]);
-              } else if (feedbackStyle === 'guided' && gMark === 'correct' && words[idx]) {
+              if (isSettled && words[idx]) {
                 text = wordHafs(words[idx]);
               } else if (tw) {
                 text = displayWordUnchecked(tw.keys);
@@ -327,7 +448,7 @@ export function LettersPractice({
                 'compose-word',
                 !text ? 'is-empty' : '',
                 isActive ? 'is-active' : '',
-                isHinted && !gMark ? 'is-hint' : '',
+                isSettled ? 'is-settled' : '',
                 gMark === 'correct' && !wasWrongBefore ? 'is-correct' : '',
                 gMark === 'correct' && wasWrongBefore ? 'is-close' : '',
                 gMark === 'close' ? 'is-close' : '',
@@ -345,6 +466,7 @@ export function LettersPractice({
                   onClick={() => handleSelectWord(idx)}
                   data-testid={`compose-word-${idx}`}
                   data-guided-mark={gMark ?? undefined}
+                  data-settled={isSettled ? 'true' : undefined}
                   data-extra={isExtraWord ? 'true' : undefined}
                   aria-current={isActive ? 'true' : undefined}
                   aria-label={
@@ -355,7 +477,7 @@ export function LettersPractice({
                         : `Word ${idx + 1}, empty`
                   }
                 >
-                  {text || (isActive && !hasTyped && hintsUsed === 0 ? (
+                  {text || (isActive && !hasTyped ? (
                     <span className="compose-empty-label" dir="ltr">Word 1 appears here</span>
                   ) : '\u00a0')}
                 </button>
@@ -410,9 +532,53 @@ export function LettersPractice({
             </div>
           )}
 
-          {!hasTyped && hintsUsed === 0 && (
+          {!hasTyped && (
             <div className="compose-prompt-hint">
               Tap the letters for each word, then Space
+            </div>
+          )}
+
+          {showAutoSignsTip && (
+            <div className="context-tip compose-auto-tip" role="status" data-testid="auto-signs-tip">
+              <span>
+                The small signs are added for you. To write them yourself, turn on vowel marks.
+              </span>
+              <div className="compose-auto-tip-actions">
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  data-testid="auto-signs-enable-btn"
+                  onClick={() => onEnableFullLevel?.()}
+                >
+                  Turn on vowel marks
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  data-testid="auto-signs-dismiss-btn"
+                  onClick={() => onDismissAutoSignsTip?.()}
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
+          )}
+
+          {showFullAutoMarksTip && (
+            <div className="context-tip compose-auto-tip" role="status" data-testid="full-auto-marks-tip">
+              <span>
+                Marks without a key (like alif wasla, madd, and pause signs) attach by themselves. You never need to type them.
+              </span>
+              <div className="compose-auto-tip-actions">
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm"
+                  data-testid="full-auto-marks-dismiss-btn"
+                  onClick={() => onDismissFullAutoMarksTip?.()}
+                >
+                  Got it
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -426,6 +592,7 @@ export function LettersPractice({
         onKey={handleKeyPress}
         onSpace={handleSpace}
         onBackspace={handleBackspace}
+        onBackspaceRepeat={handleBackspaceRepeat}
         onCheck={onCheck}
         canBackspace={canBackspace}
         canCheck={canCheck}

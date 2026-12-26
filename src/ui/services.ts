@@ -60,6 +60,7 @@ export const {
   wordProgress,
   typedToText,
   fromKeyboard,
+  hasAutoAttachedSigns,
   MAX_LETTER_KEYS,
 } = realCompose;
 
