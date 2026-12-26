@@ -1,0 +1,56 @@
+export { HAFS_ENCODING_MAP, encodeForHafs } from './encoding.ts';
+export {
+  HIJAI_ORDER,
+  MARK_ORDER,
+  MARK_UNICODE_ORDER,
+  MARK_CHARS,
+  classifyChar,
+  fromKeyboard,
+  isLetterKeyId,
+  isMarkKeyId,
+  keyIdToChar,
+  makeComposeKey,
+  sortKeyIds,
+  type CharClass,
+  type MarkId,
+} from './characters.ts';
+export {
+  allSolutions,
+  clustersToKeys,
+  isPrefixOfWordSlots,
+  marksAreValidPrefix,
+  marksMatch,
+  matchWordSlots,
+  OPTIONAL_MARKS,
+  parseClusters,
+  solution,
+  textToClusters,
+  wordKeyIds,
+  wordSlots,
+  type Cluster,
+  type WordSlot,
+} from './decompose.ts';
+export { MAX_LETTER_KEYS, partsFor } from './parts.ts';
+export {
+  checkAyah,
+  checkWord,
+  displayWord,
+  displayWordUnchecked,
+  evaluateLettersAnswer,
+  typedToText,
+  wordProgress,
+  type ExtraWordInfo,
+  type LettersEvaluation,
+  type WordProgressState,
+} from './check.ts';
+export {
+  clearCompose,
+  createComposeState,
+  pressBackspace,
+  pressKey,
+  pressSpace,
+  selectWord,
+  undoCompose,
+  type ComposeSnapshot,
+  type ComposeState,
+} from './state.ts';

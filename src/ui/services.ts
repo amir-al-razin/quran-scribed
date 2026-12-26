@@ -1,0 +1,98 @@
+/**
+ * Single seam importing the real Data, Compare, Recognition, Learning and Compose modules.
+ */
+import * as realData from '../data/index';
+import * as realCompare from '../compare/index';
+import * as realRecognition from '../recognition/index';
+import * as realLearning from '../learning/index';
+import * as realCompose from '../compose/index';
+
+export const moduleStatus = {
+  data: 'real' as const,
+  compare: 'real' as const,
+  recognition: 'real' as const,
+  learning: 'real' as const,
+  compose: 'real' as const,
+};
+
+export const {
+  getSurahs,
+  getAyah,
+  getTranslation,
+  getPage,
+  getMushafPage,
+  pageFontFamily,
+  pageFontUrl,
+  isPageFontReady,
+  loadPageFont,
+  pageFontUrls,
+  surahNameGlyph,
+  pageOf,
+  BASMALA,
+  BASMALA_HAFS,
+  SOURCES,
+} = realData;
+
+export type {
+  MushafPage,
+  MushafLine,
+  MushafWordPlacement,
+  MushafV1Page,
+  MushafV1Line,
+  MushafV1Glyph,
+  PageFontEntry,
+  TranslationEntry,
+  DataSourceInfo,
+} from '../data/index';
+
+export const { compareText } = realCompare;
+export const { getRecognizer } = realRecognition;
+
+export const {
+  partsFor,
+  checkAyah,
+  checkWord,
+  displayWord,
+  displayWordUnchecked,
+  evaluateLettersAnswer,
+  wordProgress,
+  typedToText,
+  fromKeyboard,
+  MAX_LETTER_KEYS,
+} = realCompose;
+
+export type { ExtraWordInfo, LettersEvaluation } from '../compose/index';
+
+export const {
+  suggestRating,
+  newCard,
+  previewRatings,
+  applyRating,
+  dueCards,
+  splitWeakAyahs,
+  surahProgress,
+  last14Days,
+  currentStreak,
+  weakWords,
+  buildIcs,
+  similarAyahs,
+  diffWords,
+  exportBackup,
+  parseBackup,
+} = realLearning;
+
+export type {
+  LearningCard,
+  RatingSuggestion,
+  WeakAyahSuggestion,
+  SurahProgress,
+  DayStat,
+  StreakInfo,
+  WeakWord,
+  BackupFile,
+  BackupData,
+  SimilarAyah,
+  WordDiff,
+  DiffToken,
+  JsonObject,
+} from '../learning/types';

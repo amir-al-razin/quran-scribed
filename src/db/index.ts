@@ -1,0 +1,357 @@
+import Dexie, { type Table } from 'dexie';
+import type { Attempt, AyahRange, ComposeLevel, Ink, TypedWord, WordResult } from '../types';
+import { newCard, type LearningCard } from '../ui/services';
+
+export type CueLanguage = 'en' | 'bn';
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type InputMode = 'finger-too' | 'stylus-only';
+export type PracticeInputMode = 'letters' | 'canvas' | 'paper';
+export type FeedbackStyle = 'memory' | 'guided';
+export type HandwritingAutoCheck = 'ask' | 'off' | 'on';
+
+export interface AppSettings {
+  id: 'app';
+  cueLang: CueLanguage;
+  theme: ThemeMode;
+  inputMode: InputMode;
+  practiceMode: PracticeInputMode;
+  composeLevel: ComposeLevel;
+  feedbackStyle: FeedbackStyle;
+  handwritingAutoCheck: HandwritingAutoCheck;
+  haptics: boolean;
+  hasCompletedOnboarding: boolean;
+  hasCompletedOnboardingV2: boolean;
+  hasSeenHandwritingTip: boolean;
+  hasSeenPaperTip: boolean;
+  lineHeight: number;
+  maxIntervalDays: number;
+  reminderTime: string;
+  notificationsEnabled: boolean;
+  includeInkInBackup: boolean;
+  hasSeenPersistencePrompt: boolean;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  id: 'app',
+  cueLang: 'en',
+  theme: 'system',
+  inputMode: 'finger-too',
+  practiceMode: 'letters',
+  composeLevel: 'letters',
+  feedbackStyle: 'memory',
+  handwritingAutoCheck: 'ask',
+  haptics: true,
+  hasCompletedOnboarding: false,
+  hasCompletedOnboardingV2: false,
+  hasSeenHandwritingTip: false,
+  hasSeenPaperTip: false,
+  lineHeight: 84,
+  maxIntervalDays: 30,
+  reminderTime: '07:00',
+  notificationsEnabled: false,
+  includeInkInBackup: false,
+  hasSeenPersistencePrompt: false,
+};
+
+export interface WordStat {
+  id: string; // `${surah}:${ayah}:${wordIndex}`
+  surah: number;
+  ayah: number;
+  wordIndex: number;
+  correctCount: number;
+  closeCount: number;
+  wrongCount: number;
+  lastSeen: number;
+}
+
+export type PracticeStage = 'cue' | 'write' | 'check' | 'rate';
+
+export interface DraftExtraWord {
+  typedIndex: number;
+  text: string;
+  afterWord: number;
+}
+
+export interface DraftAyahItem {
+  ayah: number;
+  hintsUsed: number;
+  inputType: 'letters' | 'canvas' | 'paper';
+  ink: Ink | null;
+  paperImageDataUrl?: string | null;
+  typedWords?: TypedWord[];
+  activeWord?: number;
+  activePart?: number;
+  guidedWrongWords?: number[];
+  results: WordResult[];
+  extraWords?: DraftExtraWord[];
+}
+
+export interface PracticeDraft {
+  id: 'active';
+  updatedAt: number;
+  mode: 'practice' | 'joining';
+  range: AyahRange;
+  currentIndex: number;
+  stage: PracticeStage;
+  items: DraftAyahItem[];
+}
+
+export interface InkSnapshot {
+  id: string;
+  attemptId: string;
+  surah: number;
+  ayah: number;
+  at: number;
+  ink: Ink;
+}
+
+function isLegacyStubCard(card: unknown): boolean {
+  if (!card || typeof card !== 'object') return false;
+  const c = card as Record<string, unknown>;
+  return (
+    typeof c.state !== 'number' ||
+    typeof c.stabilityFast !== 'number' ||
+    typeof c.learningStep !== 'number' ||
+    typeof c.scheduleStatus !== 'string'
+  );
+}
+
+function migrateLegacyCard(raw: Record<string, unknown>): LearningCard | null {
+  const range = raw.range as AyahRange | undefined;
+  if (
+    !range ||
+    !Number.isInteger(range.surah) ||
+    range.surah < 1 ||
+    range.surah > 114 ||
+    !Number.isInteger(range.from) ||
+    !Number.isInteger(range.to) ||
+    range.from < 1 ||
+    range.to < range.from
+  ) {
+    return null;
+  }
+  const createdAt =
+    typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt)
+      ? raw.createdAt
+      : Date.now();
+  const id = typeof raw.id === 'string' && raw.id.length > 0 ? raw.id : undefined;
+  const migrated = newCard(range, createdAt, { id });
+  if (typeof raw.due === 'number' && Number.isFinite(raw.due)) {
+    migrated.due = raw.due;
+  }
+  if (typeof raw.reps === 'number' && Number.isInteger(raw.reps) && raw.reps >= 0) {
+    migrated.reps = raw.reps;
+  }
+  if (typeof raw.lapses === 'number' && Number.isInteger(raw.lapses) && raw.lapses >= 0) {
+    migrated.lapses = raw.lapses;
+  }
+  if (typeof raw.lastReview === 'number' && Number.isFinite(raw.lastReview)) {
+    migrated.lastReviewAt = raw.lastReview;
+  }
+  return migrated;
+}
+
+class QuranScribedDB extends Dexie {
+  settings!: Table<AppSettings, 'app'>;
+  cards!: Table<LearningCard, string>;
+  attempts!: Table<Attempt, string>;
+  wordStats!: Table<WordStat, string>;
+  drafts!: Table<PracticeDraft, 'active'>;
+  inkSnapshots!: Table<InkSnapshot, string>;
+
+  constructor() {
+    super('quran-scribed');
+    this.version(1).stores({
+      settings: 'id',
+      cards: 'id, due, [range.surah+range.from]',
+      attempts: 'id, at, range.surah',
+      wordStats: 'id, [surah+ayah], wrongCount',
+      drafts: 'id, updatedAt',
+      inkSnapshots: 'id, attemptId, [surah+ayah], at',
+    });
+
+    // Version 2: migrate dev-stub card records to LearningCard (FSRS-7 shape).
+    this.version(2)
+      .stores({
+        settings: 'id',
+        cards: 'id, due, [range.surah+range.from]',
+        attempts: 'id, at, range.surah',
+        wordStats: 'id, [surah+ayah], wrongCount',
+        drafts: 'id, updatedAt',
+        inkSnapshots: 'id, attemptId, [surah+ayah], at',
+      })
+      .upgrade(async (tx) => {
+        const table = tx.table<Record<string, unknown>, string>('cards');
+        const all = await table.toArray();
+        for (const row of all) {
+          if (!isLegacyStubCard(row)) continue;
+          const id = typeof row.id === 'string' ? row.id : '';
+          const converted = migrateLegacyCard(row);
+          if (converted) {
+            await table.put(converted as unknown as Record<string, unknown>);
+          } else if (id) {
+            await table.delete(id);
+          }
+        }
+      });
+
+    // Version 3: remove deprecated 'both' cueLang; migrate saved 'both' to 'en'.
+    this.version(3)
+      .stores({
+        settings: 'id',
+        cards: 'id, due, [range.surah+range.from]',
+        attempts: 'id, at, range.surah',
+        wordStats: 'id, [surah+ayah], wrongCount',
+        drafts: 'id, updatedAt',
+        inkSnapshots: 'id, attemptId, [surah+ayah], at',
+      })
+      .upgrade(async (tx) => {
+        const table = tx.table<Record<string, unknown>, string>('settings');
+        const row = await table.get('app');
+        if (row && row.cueLang !== 'en' && row.cueLang !== 'bn') {
+          await table.put({ ...row, cueLang: 'en' });
+        }
+      });
+  }
+}
+
+export const db = new QuranScribedDB();
+
+export function normalizeCueLanguage(value: unknown): CueLanguage {
+  return value === 'bn' ? 'bn' : 'en';
+}
+
+export async function getSettings(): Promise<AppSettings> {
+  const row = await db.settings.get('app');
+  if (!row) return { ...DEFAULT_SETTINGS };
+  return {
+    ...DEFAULT_SETTINGS,
+    ...row,
+    cueLang: normalizeCueLanguage((row as { cueLang?: unknown }).cueLang),
+    id: 'app',
+  };
+}
+
+let settingsWriteQueue: Promise<AppSettings> = Promise.resolve({ ...DEFAULT_SETTINGS });
+
+export function updateSettings(patch: Partial<Omit<AppSettings, 'id'>>): Promise<AppSettings> {
+  const run = settingsWriteQueue
+    .catch(() => ({ ...DEFAULT_SETTINGS }))
+    .then(() =>
+      db.transaction('rw', db.settings, async () => {
+        const current = await db.settings.get('app');
+        const next: AppSettings = {
+          ...DEFAULT_SETTINGS,
+          ...current,
+          ...patch,
+          id: 'app',
+        };
+        next.cueLang = normalizeCueLanguage((next as { cueLang?: unknown }).cueLang);
+        await db.settings.put(next);
+        return next;
+      })
+    );
+  settingsWriteQueue = run;
+  return run;
+}
+
+export async function saveDraft(draft: Omit<PracticeDraft, 'id' | 'updatedAt'>): Promise<void> {
+  await db.drafts.put({
+    ...draft,
+    id: 'active',
+    updatedAt: Date.now(),
+  });
+}
+
+export async function loadDraft(): Promise<PracticeDraft | null> {
+  return (await db.drafts.get('active')) ?? null;
+}
+
+export async function clearDraft(): Promise<void> {
+  await db.drafts.delete('active');
+}
+
+export async function recordWordStats(
+  surah: number,
+  ayah: number,
+  results: WordResult[],
+  now: number = Date.now()
+): Promise<void> {
+  await db.transaction('rw', db.wordStats, async () => {
+    for (const r of results) {
+      if (!r.mark) continue;
+      const id = `${surah}:${ayah}:${r.index}`;
+      const existing = await db.wordStats.get(id);
+      const next: WordStat = existing ?? {
+        id,
+        surah,
+        ayah,
+        wordIndex: r.index,
+        correctCount: 0,
+        closeCount: 0,
+        wrongCount: 0,
+        lastSeen: now,
+      };
+      if (r.mark === 'correct') next.correctCount += 1;
+      else if (r.mark === 'close') next.closeCount += 1;
+      else if (r.mark === 'wrong') next.wrongCount += 1;
+      next.lastSeen = now;
+      await db.wordStats.put(next);
+    }
+  });
+}
+
+export async function getWeakWordsForPage(
+  words: Array<{ surah: number; ayah: number; index: number }>
+): Promise<Map<string, 'weak' | 'close'>> {
+  const keys = words.map((w) => `${w.surah}:${w.ayah}:${w.index}`);
+  const rows = await db.wordStats.bulkGet(keys);
+  const map = new Map<string, 'weak' | 'close'>();
+  for (const row of rows) {
+    if (!row) continue;
+    // "Often miss": require at least 2 misses before marking a word as weak on the mushaf page.
+    if (row.wrongCount >= 2) {
+      map.set(row.id, 'weak');
+    } else if (row.closeCount >= 2 && row.closeCount >= row.correctCount) {
+      map.set(row.id, 'close');
+    }
+  }
+  return map;
+}
+
+export interface StorageStatus {
+  persisted: boolean;
+  supported: boolean;
+  usageBytes: number | null;
+  quotaBytes: number | null;
+}
+
+export async function getStorageStatus(): Promise<StorageStatus> {
+  const supported = typeof navigator !== 'undefined' && !!navigator.storage;
+  if (!supported) {
+    return { persisted: false, supported: false, usageBytes: null, quotaBytes: null };
+  }
+  let persisted = false;
+  let usageBytes: number | null = null;
+  let quotaBytes: number | null = null;
+  try {
+    if (navigator.storage.persisted) persisted = await navigator.storage.persisted();
+    if (navigator.storage.estimate) {
+      const est = await navigator.storage.estimate();
+      usageBytes = typeof est.usage === 'number' ? est.usage : null;
+      quotaBytes = typeof est.quota === 'number' ? est.quota : null;
+    }
+  } catch {
+    // Ignore storage estimate failures in restricted contexts.
+  }
+  return { persisted, supported, usageBytes, quotaBytes };
+}
+
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
+  try {
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,499 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BarChart3, BookOpen, Home, Keyboard, Settings } from 'lucide-react';
+import type { Attempt, AyahRange, SurahMeta } from '../types';
+import {
+  clearDraft,
+  db,
+  DEFAULT_SETTINGS,
+  getSettings,
+  loadDraft,
+  requestPersistentStorage,
+  updateSettings,
+  type AppSettings,
+  type PracticeDraft,
+  type PracticeInputMode,
+} from '../db';
+import { dueCards, getSurahs, type LearningCard } from './services';
+import { applyTheme } from './utils/theme';
+import { HomeView } from './components/HomeView';
+import { PracticeView } from './components/PracticeView';
+import { MushafView } from './components/MushafView';
+import { ProgressView } from './components/ProgressView';
+import { SettingsView } from './components/SettingsView';
+import { OnboardingFlow } from './components/OnboardingFlow';
+import { useInstallInfo } from './utils/install';
+import { applyPwaUpdate, initPwa } from './utils/pwa';
+import {
+  detectCachedOfflineData,
+  getOfflineDataStatus,
+  prefetchQuranData,
+  subscribeOfflineDataStatus,
+  type OfflineDataStatus,
+} from './utils/offlinePrefetch';
+import { withBase } from './utils/base';
+
+type TabId = 'home' | 'practice' | 'mushaf' | 'progress' | 'settings';
+
+function rangeKey(r: AyahRange): string {
+  return `${r.surah}:${r.from}-${r.to}`;
+}
+
+function BrandMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+      <rect x="4" y="3" width="20" height="22" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <line x1="8" y1="9.5" x2="20" y2="9.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.6" />
+      <line x1="8" y1="14" x2="20" y2="14" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.6" />
+      <line x1="8" y1="18.5" x2="15" y2="18.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function App() {
+  const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
+  const [tab, setTab] = useState<TabId>('home');
+  const [surahs, setSurahs] = useState<SurahMeta[]>([]);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [cards, setCards] = useState<LearningCard[]>([]);
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [draft, setDraft] = useState<PracticeDraft | null>(null);
+  const [activeRange, setActiveRange] = useState<AyahRange | null>(null);
+  const [activeMode, setActiveMode] = useState<'practice' | 'joining'>('practice');
+  const [activeInputMethod, setActiveInputMethod] = useState<PracticeInputMode | undefined>(undefined);
+  const [resumeDraft, setResumeDraft] = useState<PracticeDraft | null>(null);
+  const [retryQueue, setRetryQueue] = useState<AyahRange[]>([]);
+  const [retriedKeys, setRetriedKeys] = useState<Set<string>>(new Set());
+  const [ready, setReady] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
+  const [offlineData, setOfflineData] = useState<OfflineDataStatus>(() => getOfflineDataStatus());
+  const [showOfflineReady, setShowOfflineReady] = useState(false);
+  const offlineNotifiedRef = useRef(false);
+  const [installDismissed, setInstallDismissed] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('quran-scribed-install-offer-dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const installInfo = useInstallInfo();
+  const shortcutHandledRef = useRef(false);
+
+  useEffect(() => {
+    const onHash = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const reloadDbState = useCallback(async () => {
+    const [loadedSettings, loadedCards, loadedAttempts, loadedDraft] = await Promise.all([
+      getSettings(),
+      db.cards.toArray(),
+      db.attempts.toArray(),
+      loadDraft(),
+    ]);
+    setSettings(loadedSettings);
+    setCards(loadedCards);
+    setAttempts(loadedAttempts);
+    setDraft(loadedDraft);
+    applyTheme(loadedSettings.theme);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const [loadedSurahs] = await Promise.all([getSurahs(), reloadDbState()]);
+      if (!active) return;
+      setSurahs(loadedSurahs);
+      setReady(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [reloadDbState]);
+
+  useEffect(() => {
+    initPwa({
+      onNeedRefresh: () => setUpdateReady(true),
+      onOfflineReady: () => {},
+
+    });
+  }, []);
+
+  useEffect(() => subscribeOfflineDataStatus(setOfflineData), []);
+
+  useEffect(() => {
+    if (offlineData.state !== 'ready') {
+      offlineNotifiedRef.current = false;
+      return;
+    }
+    if (offlineNotifiedRef.current) return;
+    offlineNotifiedRef.current = true;
+    setShowOfflineReady(true);
+    const timer = window.setTimeout(() => setShowOfflineReady(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [offlineData.state]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+    const start = () => {
+      void (async () => {
+        if (await detectCachedOfflineData()) return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        await prefetchQuranData().catch(() => {});
+      })();
+    };
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    if (typeof ric === 'function') {
+      idleId = ric(start, { timeout: 1500 });
+    } else {
+      timerId = window.setTimeout(start, 800);
+    }
+    return () => {
+      if (idleId !== null) {
+        const cic = (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+        cic?.(idleId);
+      }
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [ready]);
+
+  useEffect(() => {
+    if (!installInfo.installed || typeof window === 'undefined') return;
+    try {
+      if (window.localStorage.getItem('quran-scribed-persist-requested') === '1') return;
+      window.localStorage.setItem('quran-scribed-persist-requested', '1');
+    } catch {
+      // storage might be unavailable; still ask once this session
+    }
+    void requestPersistentStorage().catch(() => {});
+  }, [installInfo.installed]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
+
+  useEffect(() => {
+    if (settings.theme !== 'system') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = () => applyTheme('system');
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, [settings.theme]);
+
+  useEffect(() => {
+    if (!settings.notificationsEnabled || typeof Notification === 'undefined') return;
+    if (Notification.permission !== 'granted') return;
+    const due = dueCards(cards, Date.now());
+    if (due.length === 0) return;
+
+    const timer = window.setInterval(() => {
+      const now = new Date();
+      const [hh, mm] = settings.reminderTime.split(':').map(Number);
+      if (now.getHours() === hh && now.getMinutes() === mm) {
+        new Notification('Quran-scribed', {
+          body: `${due.length} ${due.length === 1 ? 'portion is' : 'portions are'} due for revision.`,
+        });
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [settings.notificationsEnabled, settings.reminderTime, cards]);
+
+  const handleUpdateSettings = async (patch: Partial<Omit<AppSettings, 'id'>>) => {
+    const next = await updateSettings(patch);
+    setSettings(next);
+    if (patch.theme) applyTheme(next.theme);
+  };
+
+  const handleStartPractice = (
+    range: AyahRange,
+    mode: 'practice' | 'joining',
+    inputMethod?: PracticeInputMode
+  ) => {
+    setResumeDraft(null);
+    setActiveRange(range);
+    setActiveMode(mode);
+    setActiveInputMethod(inputMethod);
+    if (inputMethod && inputMethod !== settings.practiceMode) {
+      void handleUpdateSettings({ practiceMode: inputMethod });
+    }
+    setTab('practice');
+  };
+
+  const handleResumeDraft = () => {
+    if (!draft) return;
+    setResumeDraft(draft);
+    setActiveRange(draft.range);
+    setActiveMode(draft.mode);
+    setTab('practice');
+  };
+
+  const handleDismissInstall = () => {
+    try {
+      window.localStorage.setItem('quran-scribed-install-offer-dismissed', '1');
+    } catch {
+      // ignore storage errors
+    }
+    setInstallDismissed(true);
+  };
+
+  const handleDiscardDraft = async () => {
+    await clearDraft();
+    setDraft(null);
+    setResumeDraft(null);
+  };
+
+  const handlePracticeExit = async () => {
+    await reloadDbState();
+    setTab('home');
+  };
+
+  const handlePracticeComplete = async (completedRange: AyahRange, ratedAgain: boolean) => {
+    const key = rangeKey(completedRange);
+    setResumeDraft(null);
+    setActiveRange(null);
+
+    if (ratedAgain && !retriedKeys.has(key)) {
+      setRetriedKeys((prev) => new Set(prev).add(key));
+      setRetryQueue((prev) => (prev.some((r) => rangeKey(r) === key) ? prev : [...prev, completedRange]));
+    } else {
+      setRetryQueue((prev) => prev.filter((r) => rangeKey(r) !== key));
+    }
+
+    await reloadDbState();
+    setTab('home');
+  };
+
+  const openPracticeTab = () => {
+    if (activeRange) {
+      setTab('practice');
+      return;
+    }
+    if (draft) {
+      handleResumeDraft();
+      return;
+    }
+    const due = dueCards(cards, Date.now());
+    const retryKeys = new Set(retryQueue.map(rangeKey));
+    const nonRetryDue = due.filter((c) => !retryKeys.has(rangeKey(c.range)));
+    if (nonRetryDue.length > 0) {
+      handleStartPractice(nonRetryDue[0].range, 'practice');
+      return;
+    }
+    if (retryQueue.length > 0) {
+      handleStartPractice(retryQueue[0], 'practice');
+      return;
+    }
+    handleStartPractice({ surah: 112, from: 1, to: 1 }, 'practice');
+  };
+
+  useEffect(() => {
+    if (!ready || shortcutHandledRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get('action');
+    if (!action) return;
+    shortcutHandledRef.current = true;
+    if (action === 'mushaf') {
+      setTab('mushaf');
+    } else if (action === 'revise') {
+      openPracticeTab();
+    }
+    const clean = `${withBase('')}${window.location.hash}`;
+    window.history.replaceState(window.history.state, '', clean);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
+  const showOnboarding =
+    ready &&
+    !settings.hasCompletedOnboardingV2 &&
+    !draft &&
+    hash !== '#skip-onboarding';
+
+  if (showOnboarding) {
+    return (
+      <OnboardingFlow
+        cueLang={settings.cueLang}
+        haptics={settings.haptics}
+        defaultMethod={settings.practiceMode}
+        onSkip={() =>
+          void handleUpdateSettings({
+            hasCompletedOnboarding: true,
+            hasCompletedOnboardingV2: true,
+          })
+        }
+        onStart={(method) => {
+          void handleUpdateSettings({
+            hasCompletedOnboarding: true,
+            hasCompletedOnboardingV2: true,
+            practiceMode: method,
+          });
+          setResumeDraft(null);
+          setActiveRange({ surah: 112, from: 1, to: surahs.find((s) => s.n === 112)?.ayahs ?? 4 });
+          setActiveMode('practice');
+          setActiveInputMethod(method);
+          setTab('practice');
+        }}
+      />
+    );
+  }
+
+  const navItems: Array<{ id: TabId; label: string; icon: typeof Home; onClick: () => void }> = [
+    { id: 'home', label: 'Home', icon: Home, onClick: () => setTab('home') },
+    { id: 'practice', label: 'Practise', icon: Keyboard, onClick: openPracticeTab },
+    { id: 'mushaf', label: 'Mushaf', icon: BookOpen, onClick: () => setTab('mushaf') },
+    { id: 'progress', label: 'Progress', icon: BarChart3, onClick: () => setTab('progress') },
+    { id: 'settings', label: 'Settings', icon: Settings, onClick: () => setTab('settings') },
+  ];
+
+  const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+  const dueCount = dueCards(cards, Date.now()).length;
+  const hasHistory = cards.length > 0 || attempts.length > 0;
+  const offlineReady = showOfflineReady;
+  const showInstallOffer =
+    ready && attempts.length > 0 && !installInfo.installed && !installDismissed;
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="Primary navigation">
+        <div className="sidebar-brand">
+          <button type="button" className="brand" onClick={() => setTab('home')}>
+            <BrandMark />
+            <span>Quran-scribed</span>
+          </button>
+        </div>
+
+        <nav className="sidebar-nav">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`sidebar-nav-btn ${tab === item.id ? 'is-active' : ''}`}
+                aria-current={tab === item.id ? 'page' : undefined}
+                onClick={item.onClick}
+              >
+                <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-footer">
+          {isOffline && <span>Offline</span>}
+          {hasHistory && <span className="tabular">{dueCount} due</span>}
+        </div>
+      </aside>
+
+      <header className={`mobile-topbar ${tab === 'practice' ? 'is-hidden' : ''}`}>
+        <button type="button" className="brand" onClick={() => setTab('home')}>
+          <BrandMark />
+          <span>Quran-scribed</span>
+        </button>
+        {(isOffline || hasHistory) && (
+          <span className="muted tabular" style={{ fontSize: '0.75rem' }}>
+            {isOffline ? 'Offline' : `${dueCount} due`}
+          </span>
+        )}
+      </header>
+
+      <main className={`main-area ${tab === 'practice' ? 'is-practicing' : ''}`}>
+        {!ready ? (
+          <p className="muted" style={{ margin: '24px 0', fontSize: '0.875rem' }}>
+            Loading...
+          </p>
+        ) : (
+          <>
+            {tab === 'home' && (
+              <HomeView
+                surahs={surahs}
+                cards={cards}
+                attempts={attempts}
+                draft={draft}
+                retryQueue={retryQueue}
+                practiceMode={settings.practiceMode}
+                onStartPractice={handleStartPractice}
+                onResumeDraft={handleResumeDraft}
+                onDiscardDraft={handleDiscardDraft}
+                offlineReady={offlineReady}
+                installInfo={installInfo}
+                showInstallOffer={showInstallOffer}
+                onDismissInstall={handleDismissInstall}
+              />
+            )}
+
+            {tab === 'practice' && activeRange && (
+              <PracticeView
+                key={`${activeRange.surah}:${activeRange.from}-${activeRange.to}:${activeMode}:${activeInputMethod ?? settings.practiceMode}:${resumeDraft ? 'resume' : 'fresh'}`}
+                range={activeRange}
+                mode={activeMode}
+                initialInputMethod={activeInputMethod}
+                settings={settings}
+                initialDraft={resumeDraft}
+                onUpdateSettings={handleUpdateSettings}
+                onExit={handlePracticeExit}
+                onComplete={handlePracticeComplete}
+              />
+            )}
+
+            {tab === 'mushaf' && (
+              <MushafView
+                surahs={surahs}
+                onPracticeRange={(range) => handleStartPractice(range, 'practice')}
+              />
+            )}
+
+            {tab === 'progress' && (
+              <ProgressView surahs={surahs} attempts={attempts} cards={cards} />
+            )}
+
+            {tab === 'settings' && (
+              <SettingsView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onDataRestored={reloadDbState}
+                installInfo={installInfo}
+                offlineData={offlineData}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      {updateReady && tab !== 'practice' && !showOnboarding && (
+        <div className="update-banner" role="status" data-testid="update-banner">
+          <span>New version ready</span>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            data-testid="update-reload-btn"
+            onClick={() => applyPwaUpdate()}
+          >
+            Reload
+          </button>
+        </div>
+      )}
+
+      <nav className={`bottom-nav ${tab === 'practice' ? 'is-hidden' : ''}`} aria-label="Bottom navigation">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`bottom-nav-btn ${tab === item.id ? 'is-active' : ''}`}
+              aria-current={tab === item.id ? 'page' : undefined}
+              onClick={item.onClick}
+            >
+              <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
