@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "check": "npm run typecheck && npm test && npm run build && npx playwright test",
+    "welcome:screens": "node welcome/tools/screens.mjs",
     "test:subfolder": "playwright test -c playwright.subfolder.config.ts --project=subfolder"
   },
   "dependencies": {

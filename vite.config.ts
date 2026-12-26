@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { welcomeDataPlugin } from './scripts/welcome-data-plugin.mjs';
 
 // Single place for the deployed subfolder path (currently /quran-scribed/ on GitHub Pages).
 const rawBase = process.env.APP_BASE || process.env.VITE_BASE || '/';
@@ -36,6 +37,7 @@ export default defineConfig({
   base,
   plugins: [
     react(),
+    welcomeDataPlugin(resolve(__dirname)),
     omitUnusedAmiriFont(),
     VitePWA({
       registerType: 'prompt',
@@ -122,11 +124,19 @@ export default defineConfig({
         ],
       },
       workbox: {
+        navigateFallbackDenylist: [/\/welcome(?:\/|$)/, /\/welcome\/index\.html$/],
         globPatterns: [
           '**/*.{js,css,html,svg,png,woff2,ttf,otf,wasm}',
           'data/surahs.json',
         ],
-        globIgnores: ['**/fonts/quran/hafs/v1/**', '**/models/**', '**/screenshots/**'],
+        globIgnores: [
+          '**/fonts/quran/hafs/v1/**',
+          '**/models/**',
+          '**/screenshots/**',
+          '**/welcome/**',
+          '**/assets/welcome*',
+          '**/welcome-og.png',
+        ],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         runtimeCaching: [
@@ -188,5 +198,11 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        welcome: resolve(__dirname, 'welcome/index.html'),
+      },
+    },
   },
 });

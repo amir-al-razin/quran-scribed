@@ -940,6 +940,19 @@ export function SettingsView({
             </li>
           ))}
         </ul>
+        <div className="setting-row" style={{ marginTop: 8 }}>
+          <div className="setting-info">
+            <span className="setting-name">About Quran Scribe</span>
+            <span className="setting-desc">An illustrated introduction to how it works.</span>
+          </div>
+          <a
+            href={`${import.meta.env.BASE_URL}welcome/`}
+            className="btn btn-sm"
+            style={{ flexShrink: 0, textDecoration: 'none' }}
+          >
+            Open
+          </a>
+        </div>
       </section>
     </div>
   );

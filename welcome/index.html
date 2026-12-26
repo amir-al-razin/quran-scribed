@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Quran Scribe - Write the Quran from memory</title>
+    <meta
+      name="description"
+      content="Pick an ayah, write it without looking, and see which words you really know. It comes back just before you forget. Free, no account."
+    />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:title" content="Quran Scribe - Write the Quran from memory" />
+    <meta
+      property="og:description"
+      content="Pick an ayah, write it without looking, and see which words you really know. Free, no account."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="canonical" href="__PAGE_URL__" />
+    <meta property="og:url" content="__PAGE_URL__" />
+    <meta property="og:image" content="__SITE_URL__welcome-og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png" />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="../fonts/lang/figtree/figtree-latin-wght-normal.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="./welcome-rakkas.woff2"
+      crossorigin
+    />
+    <script>
+      (function () {
+        try {
+          var p = localStorage.getItem('quran-scribed-palette');
+          var t = localStorage.getItem('quran-scribed-theme');
+          document.documentElement.dataset.palette = (p === 'lapis' || p === 'plum') ? p : 'ink';
+          var resolved = (t === 'light' || t === 'dark')
+            ? t
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.classList.add('js');
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('anim');
+        } catch (e) {
+          document.documentElement.dataset.palette = 'ink';
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="./welcome.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <svg class="defs" width="0" height="0" aria-hidden="true"><defs>__DEFS__</defs></svg>
+
+    <header class="top">
+      <a class="brand" href="../" aria-label="Quran Scribe, open the app">
+        <svg viewBox="0 0 256 256" width="26" height="26" aria-hidden="true">__BRAND_Q_SMALL_PATH__</svg>
+        <span>Quran Scribe</span>
+      </a>
+    </header>
+
+    <main id="main">
+      <!-- 1. A hand writes the ayah -->
+      <section class="scene s-opening" id="scene-opening" aria-labelledby="h-opening">
+        <div class="op-copy">
+          <h1 id="h-opening"><span>Write the Quran</span> <span>from memory</span></h1>
+          <p class="go"><a class="btn" href="../">Start writing</a> <span class="quiet">Free, no account, works in your browser</span></p>
+        </div>
+        <div class="op-stage" id="op-stage">
+          <p class="sr" id="opening-ayah" lang="ar" dir="rtl">__AYAH_TEXT__</p>
+          __AYAH_BOTH__
+          <canvas id="op-canvas" aria-hidden="true"></canvas>
+          <div class="hand" id="op-hand"><i class="art a-hand-pen " aria-hidden="true"></i></div>
+        </div>
+      </section>
+
+      <!-- 2. The ink pours, and the page turns black -->
+      <section class="scene s-problem" id="scene-problem" aria-labelledby="h-problem">
+        <div class="pin">
+          <div class="pb-white">
+            <div class="well"><i class="art a-inkwell " aria-hidden="true"></i><span class="stream"><i></i></span></div>
+            <h2 id="h-problem" class="huge">You can recite it.</h2>
+          </div>
+          <div class="flood" id="flood" style="clip-path: __FLOOD_CLIP__">
+            <div class="flood-in">
+              <h2 class="huge">Can you write&nbsp;it?</h2>
+              <div class="pb-ayah">__AYAH_BLANKS__</div>
+              <p class="lead">When you recite, each word carries you to the next. On an empty line, every letter has to come from you.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. A lit window in the dark: only the meaning -->
+      <section class="scene ink s-choose" id="scene-choose" aria-labelledby="h-choose">
+        <div class="ch-copy">
+          <h2 id="h-choose"><span>You see the meaning.</span> <span>The Arabic is up to&nbsp;you.</span></h2>
+          <p class="lead">Pick any surah and the ayahs you want to know by heart. The app tells you what they say, then leaves the line empty.</p>
+        </div>
+        <div class="desk">
+          <i class="art a-desk " aria-hidden="true"></i>
+          <blockquote class="pane"><p>__TRANSLATION__</p><footer>__SURAH_EN__, ayah 1</footer></blockquote>
+        </div>
+      </section>
+
+      <!-- 4a. Letters -->
+      <section class="scene s-letters" id="scene-letters" aria-labelledby="h-letters">
+        <x-drips seed="0.4" wide="90,64,46 330,46,18 560,54,20" phone="150,40,11 381,56,24"></x-drips>
+        <div class="pin">
+          <x-ribbon class="rb-letters only-wide" view="0 0 1440 900" width="46" angle="35" points="90,-20 90,80 80,180 60,260 110,420 60,600 100,760 60,930"></x-ribbon>
+          <x-ribbon class="rb-letters only-phone" view="0 0 393 851" width="24" angle="35" points="381,-20 381,70 379,150 384,260 372,420 386,600 374,740 384,880"></x-ribbon>
+          <div class="lt-copy">
+            <p class="count">Three ways to write. First:</p>
+            <h2 id="h-letters">Tap it out, letter by&nbsp;letter</h2>
+            <p class="lead">You only get the letters this ayah needs, so there is no Arabic keyboard to set up.</p>
+          </div>
+          <div class="lts" lang="ar" dir="rtl" aria-hidden="true">__LETTERS__</div>
+          <div class="phone" id="lt-phone">
+            <div class="screen"><img alt="The Letters screen in the app, with the ayah being typed" data-shot="letters-12" src="./screens/letters-12-ink-light.webp" loading="lazy" width="600" height="1305" /></div>
+            <i class="art a-hand-phone " aria-hidden="true"></i>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4b. Handwriting -->
+      <section class="scene ink s-hand" id="scene-handwriting" aria-labelledby="h-handwriting">
+        <svg class="edge edge-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path d="__POOL_C__"/></svg>
+        <div class="pin">
+          <div class="hw-copy">
+            <h2 id="h-handwriting">Write it with your&nbsp;finger</h2>
+            <p class="lead">Or a stylus. The app reads what it can and asks you about the rest.</p>
+          </div>
+          <div class="phone phone-near" id="hw-phone">
+            <div class="screen"><img alt="The Handwriting screen in the app, with ruled lines to write on" data-shot="handwriting" src="./screens/handwriting-ink-light.webp" loading="lazy" width="600" height="1305" />
+              <div class="hw-ink" id="hw-ink">__AYAH_LINE__<canvas id="hw-canvas" aria-hidden="true"></canvas></div>
+            </div>
+            <i class="art a-hand-phone " aria-hidden="true"></i>
+          </div>
+          <div class="hand finger" id="hw-finger"><i class="art a-finger " aria-hidden="true"></i></div>
+        </div>
+      </section>
+
+      <!-- 4c. Paper -->
+      <section class="scene s-paper" id="scene-paper" aria-labelledby="h-paper">
+        <x-drips seed="2.2" wide="176,70,52 700,50,18 1180,56,20" phone="16,56,24 240,38,11"></x-drips>
+        <div class="pin">
+          <x-ribbon class="rb-paper only-wide" view="0 0 1440 900" width="52" angle="38" points="176,-20 176,80 160,160 100,240 84,380 40,560 120,720 260,820 330,930"></x-ribbon>
+          <x-ribbon class="rb-paper only-phone" view="0 0 393 851" width="24" angle="38" points="16,-20 16,70 18,150 10,260 22,420 8,600 24,740 12,880"></x-ribbon>
+          <div class="pa-copy">
+            <h2 id="h-paper">Or use a real notebook</h2>
+            <p class="lead">Take a photo of your page. The app lays it flat, and you mark each word beside the right one.</p>
+          </div>
+          <div class="book" id="pa-book"><i class="art a-notebook " aria-hidden="true"></i></div>
+          <div class="sheet" id="pa-sheet"><span class="rules"></span>__AYAH_STACK__<i class="cn c1"></i><i class="cn c2"></i><i class="cn c3"></i><i class="cn c4"></i></div>
+        </div>
+      </section>
+
+      <!-- 5. Checking -->
+      <section class="scene ink s-check" id="scene-check" aria-labelledby="h-check">
+        <svg class="edge edge-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path d="__POOL_A__"/></svg>
+        <div class="pin">
+          <h2 id="h-check">Every word is checked</h2>
+          <div class="ck-ayah">__AYAH_RING__</div>
+          <p class="lead ck-note"><span class="ck-a">Three words are right.</span> <span class="ck-b">The last one is missing a small vowel mark, and the app shows you which.</span> <span class="ck-c">Add it, and the ayah is whole.</span></p>
+        </div>
+      </section>
+
+      <!-- 6. Memory -->
+      <section class="scene s-memory" id="scene-memory" aria-labelledby="h-memory">
+        <x-drips seed="3.1" wide="230,52,18 760,46,16 1130,56,20" phone="88,40,11 300,44,12"></x-drips>
+        <div class="pin">
+          <div class="mm-copy">
+            <h2 id="h-memory">It comes back just before you&nbsp;forget</h2>
+          </div>
+          <div class="mm-sky">__AYAH_BOTH__</div>
+          <div class="land" id="land">
+            <i class="art a-hills " aria-hidden="true"></i><i class="art a-hills a-hills-low" aria-hidden="true"></i>
+            <svg class="ridge" viewBox="0 0 2592 756" aria-hidden="true">
+              <mask id="ridge-m" maskUnits="userSpaceOnUse" x="-60" y="300" width="2700" height="460"><path class="ridge-run" id="ridge-run" pathLength="1" d="__RIDGE_LINE__" fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round"/></mask>
+              <path d="__RIDGE_D__" fill="currentColor" mask="url(#ridge-m)"/>
+            </svg>
+            <i class="nuqta" id="walker"></i>
+          </div>
+          <ol class="mm-steps">
+            <li>You write it once. Soon, it starts to fade.</li>
+            <li>The app brings it back, and you write it again.</li>
+            <li>Now it lasts longer. And after that, longer still.</li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- 7. The mushaf -->
+      <section class="scene ink s-mushaf" id="scene-mushaf" aria-labelledby="h-mushaf">
+        <svg class="edge edge-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path d="__POOL_B__"/></svg>
+        <div class="pin">
+          <div class="mu-copy">
+            <h2 id="h-mushaf">The whole mushaf is inside</h2>
+            <p class="lead">All 604 pages, line for line as printed. Here is your ayah, in its place.</p>
+          </div>
+          <div class="spread" id="spread">
+            <i class="art a-book-stand " aria-hidden="true"></i>
+            <div class="leaf leaf-l"><span class="pages"></span><div class="face">__PAGE_604__</div></div>
+            <div class="leaf leaf-r"><span class="pages"></span><div class="face">__PAGE_603__</div></div>
+            <span class="gutter"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Yours -->
+      <section class="scene s-yours" id="scene-yours" aria-labelledby="h-yours">
+        <x-drips seed="1.1" wide="420,50,18 1090,76,60" phone="150,40,11 372,58,26"></x-drips>
+        <x-ribbon class="rb-yours only-wide" view="0 0 1440 1000" width="60" angle="36" points="1090,-20 1090,90 1110,160 1190,220 1330,330 1380,470 1330,620 1380,760 1240,890 1180,1020"></x-ribbon>
+        <x-ribbon class="rb-yours only-phone" view="0 0 393 1000" width="26" angle="36" points="372,-20 372,70 370,150 380,260 366,420 382,600 368,760 376,880 330,960 300,1020"></x-ribbon>
+        <h2 id="h-yours">It is yours</h2>
+        <ul class="facts">
+          <li>What you write stays on your device.</li>
+          <li>After the first download, it works without internet.</li>
+          <li>Your browser can add it to your home screen, like any app.</li>
+        </ul>
+        <div class="pick">
+          <p class="pick-t">Pick your ink</p>
+          <div class="inks" role="group" aria-label="Colour">
+            <button type="button" data-set-palette="ink" aria-pressed="true"><i></i>Ink</button>
+            <button type="button" data-set-palette="lapis" aria-pressed="false"><i></i>Lapis</button>
+            <button type="button" data-set-palette="plum" aria-pressed="false"><i></i>Plum</button>
+          </div>
+          <div class="modes" role="group" aria-label="Light or dark">
+            <button type="button" data-set-theme="light" aria-pressed="false">Light</button>
+            <button type="button" data-set-theme="dark" aria-pressed="false">Dark</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. Ending: the ink closes into the logo -->
+      <section class="scene ink s-ending" id="scene-ending" aria-labelledby="h-ending">
+        <svg class="edge edge-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path d="__POOL_C__"/></svg>
+        <p class="sr" id="ending-ayah" lang="ar" dir="rtl">__AYAH_TEXT__</p>
+        <div class="en-ayah">__AYAH_LINE__</div>
+        <div class="en-rest">
+        <div class="en-row">
+          <svg class="q" id="q" viewBox="0 0 256 256" aria-hidden="true">
+            <mask id="q-m" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><path class="q-run" pathLength="1" d="M163 163C146 196 96 210 62 180C24 148 30 96 66 64C100 28 152 30 182 62C206 84 214 118 186 150" fill="none" stroke="#fff" stroke-width="74"/></mask>
+            <g mask="url(#q-m)">__Q_BOWL__</g>
+            <g class="q-dot">__Q_DOT__</g>
+          </svg>
+          <div class="en-copy">
+            <h2 id="h-ending">Start with one&nbsp;ayah</h2>
+            <p class="go"><a class="btn" href="../">Start writing</a> <span class="quiet">Free, no account</span></p>
+          </div>
+        </div>
+        <footer class="credits">
+          <p>
+            Quran text from <a href="https://tanzil.net">Tanzil</a> (CC BY 3.0). Mushaf fonts, Hafs font and surah names from <a href="https://github.com/quran/quran.com-frontend-next">Quran.com</a>, page layout from <a href="https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v1-layout-1405h-print">QUL / KFGQPC</a>. Translations from <a href="https://quranenc.com">QuranEnc</a>. Similar ayahs from <a href="https://github.com/Waqar144/Quran_Mutashabihat_Data">Quran Mutashabihat Data</a> (CC0). Handwriting runs on <a href="https://www.npmjs.com/package/onnxruntime-web">ONNX Runtime Web</a> (MIT). Set in <a href="https://fonts.google.com/specimen/Figtree">Figtree</a> and <a href="https://fonts.google.com/specimen/Rakkas">Rakkas</a> by Zeynep Akay (both OFL 1.1).
+          </p>
+          <p><a href="../">Open Quran Scribe</a> <a href="https://github.com/amir-al-razin/quran-scribed">Source code</a></p>
+        </footer>
+        </div>
+      </section>
+    </main>
+
+    <script id="wl-data" type="application/json">__WELCOME_DATA_JSON__</script>
+    <script type="module" src="./welcome.ts"></script>
+  </body>
+</html>
