@@ -52,16 +52,18 @@ export const {
   partsFor,
   checkAyah,
   checkWord,
+  describeWordDifference,
   displayWord,
   displayWordUnchecked,
   evaluateLettersAnswer,
+  splitDisplayWordClusters,
   wordProgress,
   typedToText,
   fromKeyboard,
   MAX_LETTER_KEYS,
 } = realCompose;
 
-export type { ExtraWordInfo, LettersEvaluation } from '../compose/index';
+export type { ExtraWordInfo, LettersEvaluation, WordDiffHint } from '../compose/index';
 
 export const {
   suggestRating,

@@ -124,7 +124,8 @@ test('14 letter keys plus marks fit 360x640 with the ayah and Check; landscape p
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto('/?kb=fit#skip-onboarding');
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
-  await startPractice(page, { surah: 2, from: 282, to: 282 });
+  // 3:49 and 15:77 have the fullest keyboards; 15:77 needs 14 letters and 7 marks at once.
+  await startPractice(page, { surah: 15, from: 77, to: 77 });
   await page.getByTestId('practice-options-btn').click();
   await page.getByTestId('opt-level-full').click();
   await expect(page.getByTestId('opt-level-full')).toHaveAttribute('aria-pressed', 'true');

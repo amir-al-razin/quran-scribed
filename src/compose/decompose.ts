@@ -5,6 +5,14 @@ import { classifyChar, MARK_UNICODE_ORDER_INDEX, type MarkId } from './character
 export interface Cluster {
   letter: string; // e.g. 'ب' (without 'L:' prefix)
   marks: MarkId[]; // unique, sorted in MARK_UNICODE_ORDER
+  /**
+   * Target clusters only: this standing alif is the only thing that writes the long "a"
+   * (the modern spelling has a full alif here), so leaving it out is a different word
+   * (مَلِكِ for مَٰلِكِ) and it must be typed.
+   */
+  needsStandingAlif?: boolean;
+  /** Target clusters only: a silent ى / و seat of a long "a". A sukun on it would read "ay" / "aw". */
+  silentSeat?: boolean;
 }
 
 /**
@@ -20,9 +28,10 @@ export interface WordSlot {
 }
 
 /**
- * Marks that are ALWAYS optional at `full` level (never wrong when missing).
+ * Marks that may be left out at `full` level.
  * - `madda` (U+0653): 5,294 words in Uthmani, 0 in Tanzil Simple.
- * - `dagger-alef` (U+0670): recitation elongation sign.
+ * - `dagger-alef` (U+0670): the standing alif. Exception: where modern spelling
+ *   writes a full alif, one of the two is required (`needsStandingAlif`).
  * - `sukun` (U+0652): frequently omitted in ordinary Arabic vowelling.
  */
 export const OPTIONAL_MARKS: ReadonlySet<MarkId> = new Set([
@@ -40,11 +49,12 @@ function sortMarks(marks: MarkId[]): MarkId[] {
 }
 
 function cloneCluster(c: Cluster): Cluster {
-  return { letter: c.letter, marks: [...c.marks] };
+  return { ...c, marks: [...c.marks] };
 }
 
 function clusterEq(a: Cluster, b: Cluster): boolean {
   if (a.letter !== b.letter || a.marks.length !== b.marks.length) return false;
+  if (!a.needsStandingAlif !== !b.needsStandingAlif || !a.silentSeat !== !b.silentSeat) return false;
   for (let i = 0; i < a.marks.length; i++) {
     if (a.marks[i] !== b.marks[i]) return false;
   }
@@ -79,10 +89,15 @@ export function marksMatch(
   typedMarks: readonly MarkId[],
   targetMarks: readonly MarkId[],
 ): boolean {
+  const daggerAlefCarriesFatha =
+    targetMarks.includes('dagger-alef') && typedMarks.includes('dagger-alef');
   // 1. Every non-optional target mark must be typed.
+  //    A standing alif (dagger-alef) already carries the "a" sound, so typing it
+  //    without a separate fatha satisfies the fatha when the target has dagger-alef.
   for (let i = 0; i < targetMarks.length; i++) {
     const tm = targetMarks[i]!;
     if (OPTIONAL_MARKS.has(tm)) continue;
+    if (tm === 'fatha' && daggerAlefCarriesFatha) continue;
     if (!typedMarks.includes(tm)) return false;
   }
   // 2. Every typed mark must be allowed by target (or sukun on any vowelless letter).
@@ -110,6 +125,18 @@ export function marksAreValidPrefix(
     return false;
   }
   return true;
+}
+
+/** `marksMatch` plus the two rules that depend on what the target letter stands for. */
+export function clusterMarksMatch(typed: Cluster, target: Cluster): boolean {
+  if (target.needsStandingAlif && !typed.marks.includes('dagger-alef')) return false;
+  if (target.silentSeat && typed.marks.includes('sukun')) return false;
+  return marksMatch(typed.letter, typed.marks, target.marks);
+}
+
+function clusterMarksAreValidPrefix(typed: Cluster, target: Cluster): boolean {
+  if (target.silentSeat && typed.marks.includes('sukun')) return false;
+  return marksAreValidPrefix(typed.letter, typed.marks, target.marks);
 }
 
 /**
@@ -191,6 +218,22 @@ export function textToClusters(text: string, includeMarks: boolean): Cluster[] {
 }
 
 const HAMZA_COMPAT = new Set(['ء', 'أ', 'إ', 'ؤ', 'ئ']);
+const ALIF_FAMILY = new Set(['ا', 'أ', 'إ', 'آ']);
+const HAMZA_FAMILY = new Set(['ء', 'أ', 'إ', 'آ', 'ؤ', 'ئ']);
+
+/** True when two distinct letters are interchangeable alif or hamza variants (counted as 'close', not 'wrong'). */
+export function isAlifOrHamzaVariant(a: string, b: string): boolean {
+  if (a === b) return false;
+  return (ALIF_FAMILY.has(a) && ALIF_FAMILY.has(b)) || (HAMZA_FAMILY.has(a) && HAMZA_FAMILY.has(b));
+}
+
+/**
+ * True when `typed` is a tolerated slip for `target` ('close', never 'correct'):
+ * another alif / hamza form, or a dotted ي where an alif maqsura ى belongs (إلي for إلى).
+ */
+export function isCloseLetterSlip(typed: string, target: string): boolean {
+  return isAlifOrHamzaVariant(typed, target) || (typed === 'ي' && target === 'ى');
+}
 
 /** Are two letters orthographic variants of each other (hamza seats, ya/alef maqsura, sad/seen)? */
 function isCompatibleLetter(u: string, s: string): boolean {
@@ -212,22 +255,32 @@ function isCompatibleLetter(u: string, s: string): boolean {
  * - At each position, either `v`'s marks or `u`'s marks are accepted.
  * - Optional marks (`madda`, `dagger-alef`, `sukun`) are never wrong when missing.
  * - `sukun` on a long-vowel `ي` / `و` is accepted when added.
- * - Tanween fath (`fathatan`) before `ا` is accepted on the preceding letter OR on the `ا`.
- * - Final `ى` and `ي` are both accepted everywhere.
+ * - Tanween fath (`fathatan`) before `ا` / `ى` is accepted on the preceding letter OR on that alif.
+ * - A standing alif over a silent `ى` / `و` seat is accepted on the letter before it too.
+ * - A standing alif that the modern spelling writes as a full alif must be written one way or the other.
+ * - A final ya may be typed `ي` or `ى`; an alif maqsura only as `ى`.
  * - Any positional mixture of modern and Uthmani options is accepted.
  */
 export function wordSlots(word: WordUnit, level: ComposeLevel): WordSlot[] {
-  const vClusters = textToClusters(word.v ?? word.s, level === 'full');
-
-  if (level === 'letters') {
-    const slots: WordSlot[] = vClusters.map((c) => ({
-      modern: [{ letter: c.letter, marks: [] }],
-      alts: [],
-    }));
-    addFinalYaDotVariant(slots);
-    return slots;
+  const cache = SLOT_CACHE[level];
+  let slots = cache.get(word);
+  if (!slots) {
+    slots = buildWordSlots(word, level);
+    cache.set(word, slots);
   }
+  return slots;
+}
 
+/** Words never change, and guided style checks every finished word on every key press. */
+const SLOT_CACHE: Readonly<Record<ComposeLevel, WeakMap<WordUnit, WordSlot[]>>> = {
+  letters: new WeakMap(),
+  full: new WeakMap(),
+};
+
+function buildWordSlots(word: WordUnit, level: ComposeLevel): WordSlot[] {
+  // Always align using marks so Uthmani dagger-alef / waw / ya / hamza rules apply identically
+  // at both 'letters' and 'full' levels.
+  const vClusters = textToClusters(word.v ?? word.s, true);
   const uClusters = textToClusters(word.u, true);
 
   let rawSlots: WordSlot[];
@@ -251,7 +304,7 @@ export function wordSlots(word: WordUnit, level: ComposeLevel): WordSlot[] {
         }
         return { modern: [mod], alts };
       });
-      return finalizeSlots(rawSlots, word);
+      return finalizeSlots(rawSlots, word, level);
     }
   }
 
@@ -458,7 +511,7 @@ export function wordSlots(word: WordUnit, level: ComposeLevel): WordSlot[] {
     rawSlots.push(cur);
   }
 
-  return finalizeSlots(rawSlots, word);
+  return finalizeSlots(rawSlots, word, level);
 }
 
 /**
@@ -488,12 +541,150 @@ function tokenStartLetterIndices(word: WordUnit): Set<number> {
   return starts;
 }
 
-/** Add final ya dot toggle and tanween-fath-on-alef alternatives, then deduplicate. */
-function finalizeSlots(slots: WordSlot[], word?: WordUnit): WordSlot[] {
+const VOWEL_OR_SHADDA: ReadonlySet<MarkId> = new Set([
+  'fatha', 'damma', 'kasra', 'fathatan', 'dammatan', 'kasratan', 'shadda',
+]);
+
+/** Set `needsStandingAlif` / `silentSeat` on the target clusters of every option. */
+function flagLongA(slots: WordSlot[]): void {
+  for (const slot of slots) {
+    const modernStanding = slot.modern.some((c) => c.marks.includes('dagger-alef'));
+    const modernFullAlif = slot.modern.some((c) => c.letter === 'ا' || c.letter === 'آ');
+    for (const alt of slot.alts) {
+      for (const c of alt) {
+        if (!c.marks.includes('dagger-alef')) continue;
+        if (!modernStanding && (modernFullAlif || slot.modern.length === 0)) c.needsStandingAlif = true;
+        if (c.letter === 'ى' || c.letter === 'و') {
+          if (!c.marks.some((m) => VOWEL_OR_SHADDA.has(m))) c.silentSeat = true;
+        }
+      }
+    }
+    for (const c of slot.modern) {
+      // The modern text writes ى only for alif maqsura.
+      if (c.letter === 'ى' && !c.marks.some((m) => VOWEL_OR_SHADDA.has(m) || m === 'sukun')) c.silentSeat = true;
+    }
+  }
+  for (const slot of slots) {
+    if (!slot.modern.some((c) => c.silentSeat)) continue;
+    for (const alt of slot.alts) {
+      for (const c of alt) if (c.letter === 'ى' && !c.marks.some((m) => VOWEL_OR_SHADDA.has(m))) c.silentSeat = true;
+    }
+  }
+}
+
+const HAMZA_ON_ALIF_OR_ALONE = new Set(['أ', 'ء', 'ئ']);
+
+/**
+ * Join neighbouring slots whose choices depend on each other, so a mix can never
+ * produce a spelling that is in neither text:
+ * - hamza seat with its silent letter: يَبْدَؤُا۟ or يَبْدَأُ, never يبدأا; مَلَإِي۟هِ or مَلَئِهِ, never ملئيه.
+ * - خَطِيٓـَٰٔتِكُمْ / خَطِيئَاتِكُمْ: the alif belongs to the hamza's standing alif.
+ * - ءَا۬عْجَمِىٌّ / أَأَعْجَمِيٌّ: both alifs, or the word loses its question.
+ * - يُحْىِ / يُحْيِي: with one ya, that ya needs the kasra.
+ * - وَأَلَّوِ / وَأَن لَّوِ: without the noon the lam's shadda is needed.
+ */
+function joinDependentSlots(slots: WordSlot[]): WordSlot[] {
+  const out: WordSlot[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    const cur = slots[i]!;
+    const next = slots[i + 1];
+    const third = slots[i + 2];
+    const cm = cur.modern;
+    const ca = cur.alts[0];
+    const na = next?.alts[0];
+    if (next && ca && na) {
+      if (
+        cm.length === 1 && ca.length === 1 && next.modern.length === 0 && na.length === 1 &&
+        cm[0]!.letter !== ca[0]!.letter && HAMZA_COMPAT.has(cm[0]!.letter) && HAMZA_COMPAT.has(ca[0]!.letter)
+      ) {
+        out.push({ modern: cm, alts: [[...ca, ...na]] });
+        i++;
+        continue;
+      }
+      if (
+        cm.length === 1 && ca.length === 1 && ca[0]!.marks.includes('dagger-alef') &&
+        !cm[0]!.marks.includes('dagger-alef') &&
+        next.modern.length === 1 && next.modern[0]!.letter === 'ا' && na.length === 0
+      ) {
+        out.push({ modern: [...cm, ...next.modern], alts: [ca] });
+        i++;
+        continue;
+      }
+      if (
+        cm.length === ca.length + 1 && cm[cm.length - 1]!.letter === 'ي' &&
+        next.modern.length === 1 && next.modern[0]!.letter === 'ي' &&
+        na.length === 1 && na[0]!.letter === 'ى' && na[0]!.marks.length > next.modern[0]!.marks.length
+      ) {
+        out.push({ modern: [...cm, ...next.modern], alts: [[...ca, ...na]] });
+        i++;
+        continue;
+      }
+      if (
+        third && third.modern.length === 0 && third.alts[0]?.length === 1 &&
+        cm.length === 1 && cm[0]!.letter === 'أ' && ca.length === 0 &&
+        next.modern.length === 1 && HAMZA_ON_ALIF_OR_ALONE.has(next.modern[0]!.letter)
+      ) {
+        out.push({
+          modern: [...cm, ...next.modern],
+          alts: [[...na, ...third.alts[0]!], [...na.map(cloneCluster), ...next.modern.map(cloneCluster)]],
+        });
+        i += 2;
+        continue;
+      }
+    }
+    if (
+      next && ca && cm.length === 2 && cm[1]!.letter === 'ن' && ca.length === 1 &&
+      next.alts.length === 0 && next.modern[0]?.marks.includes('shadda')
+    ) {
+      out.push({ modern: [...cm, ...next.modern], alts: [[...ca, ...next.modern.map(cloneCluster)]] });
+      i++;
+      continue;
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
+const isStandingSeat = (c: Cluster | undefined): boolean =>
+  !!c && !!c.silentSeat && c.marks.includes('dagger-alef');
+
+/** عَلَىٰ → عَلَٰى : move the standing alif from the silent seat to the letter carrying its fatha. */
+function standingAlifOnLetterBefore(opt: readonly Cluster[]): Cluster[] | null {
+  for (let k = 1; k < opt.length; k++) {
+    const seat = opt[k]!;
+    const before = opt[k - 1]!;
+    if (!isStandingSeat(seat) || !before.marks.includes('fatha') || before.marks.includes('dagger-alef')) continue;
+    const moved = opt.map(cloneCluster);
+    const { needsStandingAlif, ...plainSeat } = moved[k]!;
+    moved[k] = { ...plainSeat, marks: seat.marks.filter((m) => m !== 'dagger-alef') };
+    moved[k - 1]!.marks = sortMarks([
+      ...before.marks,
+      ...seat.marks.filter((m) => m === 'dagger-alef' || m === 'madda'),
+    ]);
+    if (needsStandingAlif) moved[k - 1]!.needsStandingAlif = true;
+    return moved;
+  }
+  return null;
+}
+
+/** هُدًى → هُدىً , كِتَابًا → كِتَاباً : tanween written on the alif instead of the letter before it. */
+function tanweenOnAlif(opt: readonly Cluster[]): Cluster[] | null {
+  const a = opt[opt.length - 1];
+  const before = opt[opt.length - 2];
+  if (!a || !before || (a.letter !== 'ا' && a.letter !== 'ى') || !before.marks.includes('fathatan')) return null;
+  const moved = opt.map(cloneCluster);
+  moved[moved.length - 2]!.marks = before.marks.filter((m) => m !== 'fathatan');
+  moved[moved.length - 1]!.marks = sortMarks([...a.marks, 'fathatan']);
+  return moved;
+}
+
+/** Add final ya dot toggle and tanween-fath-on-alef alternatives, strip marks for 'letters', then deduplicate. */
+function finalizeSlots(slots: WordSlot[], word?: WordUnit, level: ComposeLevel = 'full'): WordSlot[] {
   // 0. Joining/idgham shadda on the first letter of a word (or of each token in a
   //    multi-word unit like "يَا أَيُّهَا") is always optional: leave it OUT of
   //    `modern` (so solution() and key sets omit it) and keep the with-shadda form
   //    in `alts` so typing it is also accepted.
+  slots = joinDependentSlots(slots);
   const tokenStarts = word ? tokenStartLetterIndices(word) : new Set([0]);
   let modLetterIdx = 0;
   for (let i = 0; i < slots.length; i++) {
@@ -503,54 +694,73 @@ function finalizeSlots(slots: WordSlot[], word?: WordUnit): WordSlot[] {
       if (tokenStarts.has(modLetterIdx) && c.marks.includes('shadda')) {
         slot.alts.push(slot.modern.map(cloneCluster));
         c.marks = c.marks.filter((m) => m !== 'shadda');
+        if (k === 0) {
+          for (const alt of [...slot.alts]) {
+            if (!alt[0]?.marks.includes('shadda')) continue;
+            const plain = alt.map(cloneCluster);
+            plain[0]!.marks = plain[0]!.marks.filter((m) => m !== 'shadda');
+            slot.alts.push(plain);
+          }
+        }
       }
       modLetterIdx++;
     }
   }
 
-  // 1. Tanween fath before alef: accept fathatan on preceding letter OR on the alef.
+  flagLongA(slots);
+
+  // 1. Tanween fath before an alif, and a standing alif over a silent seat: both may
+  //    also sit on the neighbouring letter, so those two slots are combined.
   const paired: WordSlot[] = [];
   for (let i = 0; i < slots.length; i++) {
     const cur = slots[i]!;
     const next = slots[i + 1];
-    if (
-      next &&
-      cur.modern.length >= 1 &&
-      next.modern.length === 1 &&
-      next.modern[0]!.letter === 'ا' &&
-      cur.modern[cur.modern.length - 1]!.marks.includes('fathatan')
-    ) {
-      const modJoined = [...cur.modern.map(cloneCluster), ...next.modern.map(cloneCluster)];
-      const tanweenOnAlef = modJoined.map(cloneCluster);
-      const lastIdx = tanweenOnAlef.length - 2;
-      tanweenOnAlef[lastIdx]!.marks = tanweenOnAlef[lastIdx]!.marks.filter((m) => m !== 'fathatan');
-      tanweenOnAlef[lastIdx + 1]!.marks = sortMarks([...tanweenOnAlef[lastIdx + 1]!.marks, 'fathatan']);
-
-      const alts: Cluster[][] = [tanweenOnAlef];
-      const curOpts = cur.alts.length > 0 ? [cur.modern, ...cur.alts] : [cur.modern];
-      const nextOpts = next.alts.length > 0 ? [next.modern, ...next.alts] : [next.modern];
-      for (const co of curOpts) {
-        for (const no of nextOpts) {
-          if (co === cur.modern && no === next.modern) continue;
-          const combo = [...co.map(cloneCluster), ...no.map(cloneCluster)];
-          alts.push(combo);
-          if (
-            combo.length >= 2 &&
-            combo[combo.length - 1]!.letter === 'ا' &&
-            combo[combo.length - 2]!.marks.includes('fathatan')
-          ) {
-            const shifted = combo.map(cloneCluster);
-            shifted[shifted.length - 2]!.marks = shifted[shifted.length - 2]!.marks.filter((m) => m !== 'fathatan');
-            shifted[shifted.length - 1]!.marks = sortMarks([...shifted[shifted.length - 1]!.marks, 'fathatan']);
-            alts.push(shifted);
+    if (level === 'full' && next) {
+      const lastOfCur = cur.modern[cur.modern.length - 1];
+      const nextAlif = next.modern.length === 1 && (next.modern[0]!.letter === 'ا' || next.modern[0]!.letter === 'ى');
+      const tanween = nextAlif && !!lastOfCur && lastOfCur.marks.includes('fathatan');
+      const seat = isStandingSeat(next.modern[0]) || next.alts.some((a) => isStandingSeat(a[0]));
+      if (tanween || seat) {
+        const curOpts = [cur.modern, ...cur.alts];
+        const nextOpts = [next.modern, ...next.alts];
+        const modern = [...cur.modern.map(cloneCluster), ...next.modern.map(cloneCluster)];
+        const alts: Cluster[][] = [];
+        // The full mushaf form stays first (`alts[0]`), then the other mixes.
+        const mushaf = [...(cur.alts[0] ?? cur.modern), ...(next.alts[0] ?? next.modern)].map(cloneCluster);
+        if (cur.alts.length > 0 || next.alts.length > 0) alts.push(mushaf);
+        for (const co of curOpts) {
+          for (const no of nextOpts) {
+            const combo = [...co, ...no].map(cloneCluster);
+            alts.push(combo);
+            const t = tanweenOnAlif(combo);
+            if (t) alts.push(t);
+            const d = standingAlifOnLetterBefore(combo);
+            if (d) alts.push(d);
           }
         }
+        paired.push({ modern, alts });
+        i++;
+        continue;
       }
-      paired.push({ modern: modJoined, alts });
-      i++;
-      continue;
+    }
+    if (level === 'full') {
+      for (const opt of [cur.modern, ...cur.alts]) {
+        const t = tanweenOnAlif(opt);
+        if (t) cur.alts.push(t);
+      }
     }
     paired.push(cur);
+  }
+
+  if (level === 'letters') {
+    for (const slot of paired) {
+      const bare = (c: Cluster) => {
+        c.marks = [];
+        delete c.needsStandingAlif;
+      };
+      slot.modern.forEach(bare);
+      for (const alt of slot.alts) alt.forEach(bare);
+    }
   }
 
   addFinalYaDotVariant(paired);
@@ -577,29 +787,28 @@ function finalizeSlots(slots: WordSlot[], word?: WordUnit): WordSlot[] {
   return paired;
 }
 
-/** Accept final ya with (`ي`) and without (`ى`) dots everywhere (both modern and Uthmani forms). */
+/**
+ * A final ya may be typed with dots (`ي`, modern) or without (`ى`, as the mushaf writes it).
+ * An alif maqsura is never dotted in either text, so `ي` is not accepted for it:
+ * علي and إلي are other words than على and إلى.
+ */
 function addFinalYaDotVariant(slots: WordSlot[]): void {
   for (let i = slots.length - 1; i >= 0; i--) {
     const slot = slots[i]!;
     if (slot.modern.length === 0 && slot.alts.every((a) => a.length === 0)) continue;
-    const toggleList = (list: readonly Cluster[]): Cluster[] | null => {
-      if (list.length === 0) return null;
-      const lastIdx = list.length - 1;
-      const last = list[lastIdx]!;
-      if (last.letter !== 'ي' && last.letter !== 'ى') return null;
-      const toggled = last.letter === 'ي' ? 'ى' : 'ي';
-      return list.map((c, idx) =>
-        idx === lastIdx ? { letter: toggled, marks: [...c.marks] } : cloneCluster(c),
-      );
-    };
+    const modernIsMaqsura = slot.modern[slot.modern.length - 1]?.letter === 'ى';
     const extra: Cluster[][] = [];
-    const tm = toggleList(slot.modern);
-    if (tm) extra.push(tm);
-    for (const alt of slot.alts) {
-      const ta = toggleList(alt);
-      if (ta) extra.push(ta);
+    for (const list of [slot.modern, ...slot.alts]) {
+      const last = list[list.length - 1];
+      if (!last) continue;
+      const toggled =
+        last.letter === 'ي' ? 'ى' : last.letter === 'ى' && !last.silentSeat && !modernIsMaqsura ? 'ي' : null;
+      if (!toggled) continue;
+      const copy = list.map(cloneCluster);
+      copy[copy.length - 1]!.letter = toggled;
+      extra.push(copy);
     }
-    for (const e of extra) slot.alts.push(e);
+    slot.alts.push(...extra);
     break;
   }
 }
@@ -672,12 +881,12 @@ export function matchWordSlots(
 
   for (let i = 0; i < n; i++) {
     const slot = slots[i]!;
-    const options = slot.alts.length > 0 ? [slot.modern, ...slot.alts] : [slot.modern];
+    let alive = false;
     for (let j = 0; j <= m; j++) {
       const state = reach[at(i, j)]!;
       if (state === 0) continue;
-      for (let oi = 0; oi < options.length; oi++) {
-        const opt = options[oi]!;
+      for (let oi = 0; oi <= slot.alts.length; oi++) {
+        const opt = oi === 0 ? slot.modern : slot.alts[oi - 1]!;
         const len = opt.length;
         if (j + len > m) continue;
         let lettersOk = true;
@@ -689,7 +898,7 @@ export function matchWordSlots(
             lettersOk = false;
             break;
           }
-          if (withMarks && marksOk && !marksMatch(tc.letter, tc.marks, oc.marks)) {
+          if (withMarks && marksOk && !clusterMarksMatch(tc, oc)) {
             marksOk = false;
           }
         }
@@ -697,15 +906,62 @@ export function matchWordSlots(
           const nextState = marksOk ? 2 : 1;
           const pos = at(i + 1, j + len);
           if (nextState > reach[pos]!) reach[pos] = nextState;
+          alive = true;
         }
       }
     }
+    if (!alive) return 'none';
   }
 
   const finalState = reach[at(n, m)]!;
   if (finalState === 2) return 'exact';
   if (finalState === 1) return 'lettersOnly';
   return 'none';
+}
+
+/**
+ * Check whether `typedClusters` matches any positional mixture of slots when
+ * alif variants (ا/أ/إ/آ), hamza forms (ء/أ/إ/آ/ؤ/ئ) and a dotted alif maqsura are close slips.
+ * Used after `matchWordSlots` returns 'none' so a wrong hamza form stays 'close'.
+ */
+export function matchesUpToAlifOrHamza(
+  typedClusters: readonly Cluster[],
+  slots: readonly WordSlot[],
+): boolean {
+  const n = slots.length;
+  const m = typedClusters.length;
+  const reach = new Uint8Array((n + 1) * (m + 1));
+  const at = (i: number, j: number) => i * (m + 1) + j;
+  reach[0] = 1;
+
+  for (let i = 0; i < n; i++) {
+    const slot = slots[i]!;
+    let alive = false;
+    for (let j = 0; j <= m; j++) {
+      if (reach[at(i, j)]! === 0) continue;
+      for (let oi = 0; oi <= slot.alts.length; oi++) {
+        const opt = oi === 0 ? slot.modern : slot.alts[oi - 1]!;
+        const len = opt.length;
+        if (j + len > m) continue;
+        let ok = true;
+        for (let k = 0; k < len; k++) {
+          const tl = typedClusters[j + k]!.letter;
+          const ol = opt[k]!.letter;
+          if (tl !== ol && !isCloseLetterSlip(tl, ol)) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          reach[at(i + 1, j + len)] = 1;
+          alive = true;
+        }
+      }
+    }
+    if (!alive) return false;
+  }
+
+  return reach[at(n, m)]! === 1;
 }
 
 /**
@@ -725,11 +981,10 @@ export function isPrefixOfWordSlots(
 
   for (let i = 0; i < n; i++) {
     const slot = slots[i]!;
-    const options = slot.alts.length > 0 ? [slot.modern, ...slot.alts] : [slot.modern];
     for (let j = 0; j <= m; j++) {
       if (reach[at(i, j)]! === 0) continue;
-      for (let oi = 0; oi < options.length; oi++) {
-        const opt = options[oi]!;
+      for (let oi = 0; oi <= slot.alts.length; oi++) {
+        const opt = oi === 0 ? slot.modern : slot.alts[oi - 1]!;
         const len = opt.length;
 
         if (j + len <= m) {
@@ -743,11 +998,11 @@ export function isPrefixOfWordSlots(
             }
             if (withMarks) {
               if (j + k === m - 1) {
-                if (!marksAreValidPrefix(tc.letter, tc.marks, oc.marks)) {
+                if (!clusterMarksAreValidPrefix(tc, oc)) {
                   ok = false;
                   break;
                 }
-              } else if (!marksMatch(tc.letter, tc.marks, oc.marks)) {
+              } else if (!clusterMarksMatch(tc, oc)) {
                 ok = false;
                 break;
               }
@@ -769,11 +1024,11 @@ export function isPrefixOfWordSlots(
             }
             if (withMarks) {
               if (k === rem - 1) {
-                if (!marksAreValidPrefix(tc.letter, tc.marks, oc.marks)) {
+                if (!clusterMarksAreValidPrefix(tc, oc)) {
                   ok = false;
                   break;
                 }
-              } else if (!marksMatch(tc.letter, tc.marks, oc.marks)) {
+              } else if (!clusterMarksMatch(tc, oc)) {
                 ok = false;
                 break;
               }
@@ -789,12 +1044,21 @@ export function isPrefixOfWordSlots(
 }
 
 /**
- * Distinct ComposeKey ids used by the word's modern (`word.v` / `word.s`) solution.
- * Ensures `madda` is never shown and `dagger-alef` / bare `ء` appear only when
- * a modern spelling in the part actually uses them.
+ * Distinct ComposeKey ids for a word: everything needed to type the modern spelling
+ * (`word.v`/`word.s`), the mushaf spelling (`word.u`), or a mix of the two.
+ * Signs that are never needed are not offered: madda, a sukun only the mushaf writes,
+ * and the joining shadda on a first letter.
  */
 export function wordKeyIds(word: WordUnit, level: ComposeLevel): Set<string> {
-  return new Set(solution(word, level));
+  const keys = new Set(solution(word, level));
+  textToClusters(word.u, level === 'full').forEach((c, i) => {
+    keys.add(`L:${c.letter}`);
+    for (const m of c.marks) {
+      if (m === 'madda' || m === 'sukun' || (m === 'shadda' && i === 0)) continue;
+      keys.add(`M:${m}`);
+    }
+  });
+  return keys;
 }
 
 export { lettersOf, sortMarks };

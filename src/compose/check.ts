@@ -1,7 +1,10 @@
 import type { ComposeCheck, ComposeLevel, Mark, TypedWord, WordUnit } from '../types.ts';
-import { MARK_CHARS } from './characters.ts';
+import { LETTER_NAMES, MARK_CHARS, MARK_NAMES, type MarkId } from './characters.ts';
 import {
+  clusterMarksMatch,
+  isCloseLetterSlip,
   isPrefixOfWordSlots,
+  matchesUpToAlifOrHamza,
   matchWordSlots,
   parseClusters,
   wordSlots,
@@ -109,6 +112,9 @@ export function checkWord(
     return { mark: 'correct' };
   }
   if (res === 'lettersOnly') {
+    return { mark: 'close', reason: 'marks' };
+  }
+  if (matchesUpToAlifOrHamza(typedClusters, slots)) {
     return { mark: 'close', reason: 'marks' };
   }
   return { mark: 'wrong', reason: 'letters' };
@@ -274,6 +280,7 @@ export function checkAyah(
       const mRes = matchWordSlots(typedClustersArr[typIdx]!, expSlots[expIdx]!, isFull);
       if (mRes === 'exact') res = isFull && typedHasLeading[typIdx] ? 1 : 0;
       else if (mRes === 'lettersOnly') res = 1;
+      else if (matchesUpToAlifOrHamza(typedClustersArr[typIdx]!, expSlots[expIdx]!)) res = 1;
       else res = 2;
     }
     checkCache[key] = res;
@@ -369,7 +376,7 @@ export function checkAyah(
           }
           if (merged.length > 0) {
             const mr = matchWordSlots(merged, expSlots[ei]!, isFull);
-            if (mr !== 'none') {
+            if (mr !== 'none' || matchesUpToAlifOrHamza(merged, expSlots[ei]!)) {
               const isCorrect = mr === 'exact' && (!isFull || !hasLead);
               const mCost = dpPrev[j - k]! + (isCorrect ? COST_MATCH : COST_CLOSE);
               if (mCost < best) {
@@ -456,6 +463,7 @@ export function checkAyah(
         mark: fc === 0 ? 'correct' : fc === 1 ? 'close' : 'wrong',
         reason: fc === 0 ? undefined : fc === 1 ? 'marks' : 'letters',
         read: typedToText(tw.keys),
+        typed: [j - 1],
         source: 'auto',
       };
       i--;
@@ -478,6 +486,7 @@ export function checkAyah(
         reason: 'swapped',
         swappedWith: i - 1,
         read: typedToText(typedWords[j - 2]!.keys),
+        typed: [j - 2],
         source: 'auto',
       };
       results[i - 1] = {
@@ -486,6 +495,7 @@ export function checkAyah(
         reason: 'swapped',
         swappedWith: i - 2,
         read: typedToText(typedWords[j - 1]!.keys),
+        typed: [j - 1],
         source: 'auto',
       };
       i -= 2;
@@ -497,6 +507,7 @@ export function checkAyah(
         mark: 'wrong',
         reason: 'letters',
         read,
+        typed: [j - 1],
         source: 'auto',
       };
       results[i - 2] = {
@@ -504,6 +515,7 @@ export function checkAyah(
         mark: 'wrong',
         reason: 'letters',
         read,
+        typed: [j - 1],
         source: 'auto',
       };
       i -= 2;
@@ -522,6 +534,7 @@ export function checkAyah(
         mark: c.mark,
         reason: c.reason,
         read: readParts.join(' '),
+        typed: Array.from({ length: k }, (_, t) => j - k + t),
         source: 'auto',
       };
       i--;
@@ -537,6 +550,7 @@ export function checkAyah(
         mark: isCorrect ? 'correct' : 'close',
         reason: isCorrect ? undefined : 'marks',
         read,
+        typed: [j - 1],
         source: 'auto',
       };
       results[i - 2] = {
@@ -544,6 +558,7 @@ export function checkAyah(
         mark: isCorrect ? 'correct' : 'close',
         reason: isCorrect ? undefined : 'marks',
         read,
+        typed: [j - 1],
         source: 'auto',
       };
       i -= 2;
@@ -558,6 +573,247 @@ export function checkAyah(
     results: results as ComposeCheck[],
     extra,
   };
+}
+
+export interface WordDiffHint {
+  /** Human-readable explanation of the exact alif, hamza, or mark mistake. */
+  message: string;
+  /** 0-based cluster index in `word.h ?? word.u` to highlight (when mapped). */
+  highlightIndex: number;
+  /** Target base letter at that spot. */
+  letter: string;
+  /** Category of the first detected mistake. */
+  kind: 'alif-hamza' | 'missing-mark' | 'wrong-mark' | 'extra-mark';
+}
+
+const VOWEL_MARKS = new Set<MarkId>([
+  'fatha', 'damma', 'kasra', 'fathatan', 'dammatan', 'kasratan', 'sukun',
+]);
+
+function capitalize(s: string): string {
+  return s ? s[0]!.toUpperCase() + s.slice(1) : s;
+}
+
+/** Letters of the mushaf display text; every other sign belongs to the letter before it. */
+const DISPLAY_LETTER = /[\u0621-\u063A\u0641-\u064A\u0671]/;
+
+/**
+ * Split a display word (`word.h ?? word.u`) into base-letter grapheme clusters
+ * so the UI can highlight one exact letter and its attached marks.
+ *
+ * Joining the result always gives back the exact input: the mushaf font uses signs
+ * that are not in the typed text (its own tanween, sukun and hamza-below code points),
+ * and a section sign before the first letter stays as its own leading piece.
+ */
+export function splitDisplayWordClusters(displayText: string): string[] {
+  const clusters: string[] = [];
+  const chars = [...displayText];
+  chars.forEach((ch, i) => {
+    // A hamza carried by a tatweel (ـَٔ) is a letter of its own.
+    const carriesHamza = ch === '\u0640' && chars[i + 1] === '\u0654';
+    if (clusters.length === 0 || carriesHamza || DISPLAY_LETTER.test(ch)) clusters.push(ch);
+    else clusters[clusters.length - 1] += ch;
+  });
+  return clusters;
+}
+
+/** The plain letter a display cluster shows ('' for a leading section sign). */
+function displayClusterLetter(cluster: string): string {
+  const ch = cluster[0]!;
+  if (ch === '\u0640') return 'ء';
+  if (ch === '\u0671') return 'ا';
+  return DISPLAY_LETTER.test(ch) ? ch : '';
+}
+
+/** For each target letter, the index of the display cluster that shows it (least-cost alignment). */
+function mapToDisplay(target: readonly Cluster[], display: readonly string[]): number[] {
+  const n = target.length;
+  const m = display.length;
+  const letters = display.map(displayClusterLetter);
+  const pairCost = (a: string, b: string): number => {
+    if (a === b) return 0;
+    if (b === '') return 9;
+    if (isCloseLetterSlip(a, b) || isCloseLetterSlip(b, a)) return 0.2;
+    const seats = 'اىيوئؤء';
+    return seats.includes(a) && seats.includes(b) ? 0.6 : 3;
+  };
+  // Only long-vowel letters and hamza seats come and go between the two spellings.
+  const gapCost = (l: string): number => (l === '' || 'اىيوئؤء'.includes(l) ? 1 : 2);
+  const cost = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = 1; i <= n; i++) cost[i]![0] = cost[i - 1]![0]! + gapCost(target[i - 1]!.letter);
+  for (let j = 1; j <= m; j++) cost[0]![j] = cost[0]![j - 1]! + gapCost(letters[j - 1]!);
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      cost[i]![j] = Math.min(
+        cost[i - 1]![j - 1]! + pairCost(target[i - 1]!.letter, letters[j - 1]!),
+        cost[i - 1]![j]! + gapCost(target[i - 1]!.letter),
+        cost[i]![j - 1]! + gapCost(letters[j - 1]!),
+      );
+    }
+  }
+  const out = new Array<number>(n).fill(0);
+  let i = n;
+  let j = m;
+  while (i > 0) {
+    if (j > 0 && cost[i]![j] === cost[i - 1]![j - 1]! + pairCost(target[i - 1]!.letter, letters[j - 1]!)) {
+      out[--i] = --j;
+    } else if (j > 0 && cost[i]![j] === cost[i]![j - 1]! + gapCost(letters[j - 1]!)) {
+      j--;
+    } else {
+      // Not written in the mushaf (the full alif of مَالِكِ): show the letter that carries it.
+      // Of two yas or waws written as one, both are that one.
+      const twin = i < n && target[i]!.letter === target[i - 1]!.letter;
+      out[i - 1] = twin ? out[i]! : Math.max(0, j - 1);
+      i--;
+    }
+  }
+  return out;
+}
+
+/** Marks that say how a letter is read, so one typed in place of another is "instead of". */
+const READS_AS = (m: MarkId): boolean => VOWEL_MARKS.has(m) || m === 'dagger-alef';
+
+interface MarkProblem {
+  missing?: MarkId;
+  extra?: MarkId;
+  /** How many marks are wrong on this letter. */
+  count: number;
+}
+
+/** The first difference between typed and target marks, or null when they are accepted. */
+function markProblem(typed: Cluster, target: Cluster): MarkProblem | null {
+  if (clusterMarksMatch(typed, target)) return null;
+  const tm = typed.marks;
+  const om = target.marks;
+  // A standing alif carries its fatha, unless another vowel was typed in its place.
+  const standingAlifTyped =
+    tm.includes('dagger-alef') && om.includes('dagger-alef') && !tm.some((m) => VOWEL_MARKS.has(m));
+  const required = (m: MarkId): boolean => {
+    if (m === 'dagger-alef') return !!target.needsStandingAlif;
+    if (m === 'madda' || m === 'sukun') return false;
+    return !(m === 'fatha' && standingAlifTyped);
+  };
+  const isVowelless = om.every((m) => m === 'madda' || m === 'dagger-alef' || m === 'sukun');
+  const allMissing = om.filter((m) => required(m) && !tm.includes(m));
+  const missing = allMissing[0];
+  const notAllowed = tm.filter(
+    (m) => !om.includes(m) && !(m === 'sukun' && isVowelless && !target.silentSeat),
+  );
+  const count = allMissing.length + notAllowed.length;
+  if (missing) {
+    return { missing, extra: READS_AS(missing) ? notAllowed.find(READS_AS) : undefined, count };
+  }
+  return { extra: notAllowed[0], count };
+}
+
+/**
+ * The accepted spelling (any mix of slots) closest to what was typed, letter by letter.
+ * Null when the letters differ by more than a tolerated alif / hamza / ya slip.
+ */
+function closestAccepted(typed: readonly Cluster[], slots: readonly WordSlot[], isFull: boolean): Cluster[] | null {
+  const m = typed.length;
+  let row: ({ cost: number; path: Cluster[] } | undefined)[] = new Array(m + 1).fill(undefined);
+  row[0] = { cost: 0, path: [] };
+  for (const slot of slots) {
+    const next: typeof row = new Array(m + 1).fill(undefined);
+    for (let j = 0; j <= m; j++) {
+      const from = row[j];
+      if (!from) continue;
+      for (const opt of [slot.modern, ...slot.alts]) {
+        if (j + opt.length > m) continue;
+        let cost = from.cost;
+        for (let k = 0; k < opt.length && cost < Infinity; k++) {
+          const tc = typed[j + k]!;
+          const oc = opt[k]!;
+          if (tc.letter !== oc.letter) cost += isCloseLetterSlip(tc.letter, oc.letter) ? 10 : Infinity;
+          if (isFull) cost += markProblem(tc, oc)?.count ?? 0;
+        }
+        const at = j + opt.length;
+        if (cost < (next[at]?.cost ?? Infinity)) next[at] = { cost, path: [...from.path, ...opt] };
+      }
+    }
+    row = next;
+  }
+  return row[m]?.path ?? null;
+}
+
+const LETTER_SLIP_MESSAGES: Readonly<Record<string, { en: string; bn: string }>> = {
+  'إ': { en: 'Needs hamza below the alif', bn: 'আলিফের নিচে হামজা দরকার' },
+  'أ': { en: 'Needs hamza above the alif', bn: 'আলিফের উপরে হামজা দরকার' },
+  'آ': { en: 'Needs alif with madd', bn: 'মাদ্দাসহ আলিফ দরকার' },
+  'ا': { en: 'Use plain alif (no hamza)', bn: 'সাধারণ আলিফ দিন (হামজা ছাড়া)' },
+  'ؤ': { en: 'Needs hamza on a waw', bn: 'ওয়াও-এর উপর হামজা দরকার' },
+  'ئ': { en: 'Needs hamza on a ya', bn: 'ইয়ার উপর হামজা দরকার' },
+  'ى': { en: 'Use alif maqsura (no dots)', bn: 'আলিফ মাকসুরা দিন (নুকতা ছাড়া)' },
+  'ء': { en: 'Needs hamza by itself', bn: 'আলাদা হামজা দরকার' },
+};
+
+/**
+ * Explain the first specific alif, hamza, ya or mark difference of a 'close' word,
+ * measured against the nearest accepted spelling. Null when the word is right, or when
+ * its letters are wrong (then "letters differ" is the honest answer).
+ */
+export function describeWordDifference(
+  typedKeys: readonly string[],
+  expected: WordUnit,
+  level: ComposeLevel,
+  lang: 'en' | 'bn' = 'en',
+): WordDiffHint | null {
+  const { clusters: typed, leadingMarks } = parseClusters(typedKeys);
+  if (typed.length === 0) return null;
+
+  const isFull = level === 'full';
+  const target = closestAccepted(typed, wordSlots(expected, level), isFull);
+  if (!target) return null;
+
+  const hint = (i: number, kind: WordDiffHint['kind'], en: string, bn: string): WordDiffHint => ({
+    message: lang === 'bn' ? bn : en,
+    highlightIndex: mapToDisplay(target, splitDisplayWordClusters(expected.h ?? expected.u))[i]!,
+    letter: target[i]!.letter,
+    kind,
+  });
+
+  for (let i = 0; i < target.length; i++) {
+    if (typed[i]!.letter === target[i]!.letter) continue;
+    const msg = LETTER_SLIP_MESSAGES[target[i]!.letter]!;
+    return hint(i, 'alif-hamza', msg.en, msg.bn);
+  }
+  if (!isFull) return null;
+
+  if (leadingMarks.length > 0) {
+    return hint(0, 'extra-mark', 'A mark was typed before the first letter', 'প্রথম অক্ষরের আগে একটি চিহ্ন দেওয়া হয়েছে');
+  }
+  for (let i = 0; i < target.length; i++) {
+    const problem = markProblem(typed[i]!, target[i]!);
+    if (!problem) continue;
+    const { missing, extra } = problem;
+    const lName = LETTER_NAMES[target[i]!.letter]!;
+    if (missing && extra) {
+      return hint(
+        i,
+        'wrong-mark',
+        `Use ${MARK_NAMES[missing].en} instead of ${MARK_NAMES[extra].en} on the ${lName.en}`,
+        `${lName.bn}-এ ${MARK_NAMES[extra].bn} নয়, ${MARK_NAMES[missing].bn} দিন`,
+      );
+    }
+    if (missing) {
+      return hint(
+        i,
+        'missing-mark',
+        `${capitalize(MARK_NAMES[missing].en)} is missing on the ${lName.en}`,
+        `${lName.bn}-এ ${MARK_NAMES[missing].bn} নেই`,
+      );
+    }
+    if (extra) {
+      return hint(
+        i,
+        'extra-mark',
+        `Extra ${MARK_NAMES[extra].en} on the ${lName.en}`,
+        `${lName.bn}-এ অতিরিক্ত ${MARK_NAMES[extra].bn}`,
+      );
+    }
+  }
+  return null;
 }
 
 export interface ExtraWordInfo {
@@ -602,20 +858,14 @@ export function evaluateLettersAnswer(
     return r;
   });
 
-  const extraSet = new Set(extra);
-  const extraWords: ExtraWordInfo[] = [];
-  let alignedSeen = 0;
-  for (let ti = 0; ti < nonEmpty.length; ti++) {
-    if (extraSet.has(ti)) {
-      extraWords.push({
-        typedIndex: ti,
-        text: typedToText(nonEmpty[ti]!.keys),
-        afterWord: Math.min(expected.length, alignedSeen),
-      });
-    } else {
-      alignedSeen += 1;
+  // An extra word sits right after the last expected word written before it.
+  const extraWords: ExtraWordInfo[] = extra.map((ti) => {
+    let afterWord = 0;
+    for (const r of results) {
+      if (r.typed?.some((t) => t < ti)) afterWord = Math.max(afterWord, r.index + 1);
     }
-  }
+    return { typedIndex: ti, text: typedToText(nonEmpty[ti]!.keys), afterWord };
+  });
 
   const correctCount = results.filter((r) => r.mark === 'correct').length;
   const isPerfect =

@@ -17,6 +17,14 @@ function wordHafs(w: WordUnit): string {
   return (w as { h?: string }).h ?? w.u;
 }
 
+/** Guided style: this finished word can no longer count as right the first time. */
+function isWrongWord(keys: readonly string[], expected: WordUnit, level: ComposeLevel): boolean {
+  if (keys.length === 0) return false;
+  const progress = wordProgress(keys, expected, level);
+  if (progress === 'onTrack' || progress === 'complete') return false;
+  return checkWord(keys, expected, level).mark !== 'correct';
+}
+
 interface LettersPracticeProps {
   words: WordUnit[];
   enCue?: string;
@@ -124,77 +132,63 @@ export function LettersPractice({
     [onChange]
   );
 
+  // Space and Delete build on the newest state, like the letter keys, so a tap that
+  // lands before the screen has redrawn is never overwritten.
   const handleSpace = useCallback(() => {
-    const cur = safeTyped[safeActiveIdx];
-    if (!cur || cur.keys.length === 0) return;
-
-    let nextWrong = guidedWrongWords;
     if (feedbackStyle === 'guided') {
+      const keys = safeTyped[safeActiveIdx]?.keys ?? [];
       const expected = words[safeActiveIdx];
-      if (expected) {
-        const prog = wordProgress(cur.keys, expected, level);
-        if (prog !== 'onTrack' && prog !== 'complete') {
-          const res = checkWord(cur.keys, expected, level);
-          if (res.mark !== 'correct' && !guidedWrongWords.includes(safeActiveIdx)) {
-            nextWrong = [...guidedWrongWords, safeActiveIdx];
-            hapticTick(haptics, 'error');
-          }
-        }
+      if (expected && !guidedWrongWords.includes(safeActiveIdx) && isWrongWord(keys, expected, level)) {
+        hapticTick(haptics, 'error');
       }
     }
+    onChange((prev) => {
+      const typed = prev.typedWords.length > 0 ? prev.typedWords : [{ keys: [] }];
+      const idx = Math.max(0, Math.min(typed.length - 1, prev.activeWord));
+      const keys = typed[idx]!.keys;
+      if (keys.length === 0) return {};
 
-    const next = safeTyped.map((w) => ({ keys: [...w.keys] }));
-    const nextIdx = safeActiveIdx + 1;
-    if (nextIdx >= next.length) {
-      next.push({ keys: [] });
-    }
+      const next = typed.map((w) => ({ keys: [...w.keys] }));
+      const nextIdx = idx + 1;
+      if (nextIdx >= next.length) next.push({ keys: [] });
 
-    // Automatically advance to the next part once this part's words are finished
-    let nextPart = safePartIdx;
-    if (parts.length > 1 && nextIdx >= currentPart.toWord && safePartIdx < parts.length - 1) {
-      nextPart = safePartIdx + 1;
-    }
+      // Automatically advance to the next part once this part's words are finished
+      const part = Math.max(0, Math.min(parts.length - 1, prev.activePart));
+      const partDone = part < parts.length - 1 && nextIdx >= parts[part]!.toWord;
 
-    onChange({
-      typedWords: next,
-      activeWord: nextIdx,
-      activePart: nextPart,
-      guidedWrongWords: nextWrong,
+      const expected = words[idx];
+      const newlyWrong =
+        feedbackStyle === 'guided' &&
+        !!expected &&
+        !prev.guidedWrongWords.includes(idx) &&
+        isWrongWord(keys, expected, level);
+      return {
+        typedWords: next,
+        activeWord: nextIdx,
+        activePart: partDone ? part + 1 : part,
+        guidedWrongWords: newlyWrong ? [...prev.guidedWrongWords, idx] : prev.guidedWrongWords,
+      };
     });
-  }, [
-    safeTyped,
-    safeActiveIdx,
-    feedbackStyle,
-    words,
-    level,
-    guidedWrongWords,
-    haptics,
-    parts.length,
-    currentPart.toWord,
-    safePartIdx,
-    onChange,
-  ]);
+  }, [safeTyped, safeActiveIdx, feedbackStyle, words, level, guidedWrongWords, haptics, parts, onChange]);
 
   const handleBackspace = useCallback(() => {
-    const next = safeTyped.map((w) => ({ keys: [...w.keys] }));
-    const cur = next[safeActiveIdx];
-    if (cur && cur.keys.length > 0) {
-      cur.keys.pop();
-      onChange({ typedWords: next, activeWord: safeActiveIdx });
-      return;
-    }
-    if (safeActiveIdx > 0) {
-      if (safeActiveIdx === next.length - 1 && next.length > 1) {
-        next.pop();
+    onChange((prev) => {
+      const next = (prev.typedWords.length > 0 ? prev.typedWords : [{ keys: [] }]).map((w) => ({
+        keys: [...w.keys],
+      }));
+      const idx = Math.max(0, Math.min(next.length - 1, prev.activeWord));
+      const cur = next[idx]!;
+      if (cur.keys.length > 0) {
+        cur.keys.pop();
+        return { typedWords: next, activeWord: idx };
       }
-      const prevIdx = safeActiveIdx - 1;
-      let prevPart = safePartIdx;
-      if (parts.length > 1 && prevIdx < currentPart.fromWord && safePartIdx > 0) {
-        prevPart = safePartIdx - 1;
-      }
-      onChange({ typedWords: next, activeWord: prevIdx, activePart: prevPart });
-    }
-  }, [safeTyped, safeActiveIdx, onChange, parts.length, currentPart.fromWord, safePartIdx]);
+      if (idx === 0) return {};
+      if (idx === next.length - 1) next.pop();
+      const part = Math.max(0, Math.min(parts.length - 1, prev.activePart));
+      const goesBack = part > 0 && idx - 1 < parts[part]!.fromWord;
+      return { typedWords: next, activeWord: idx - 1, activePart: goesBack ? part - 1 : part };
+    });
+  }, [onChange, parts]);
 
   const handleSelectWord = (idx: number) => {
     let targetPart = safePartIdx;

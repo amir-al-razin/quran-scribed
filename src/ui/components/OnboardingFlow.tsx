@@ -180,7 +180,7 @@ export function OnboardingFlow({
                     key={idx}
                     className={`onb-ayah-word ${ayahHidden ? 'is-hidden' : ''}`}
                   >
-                    {ayahHidden ? '\u00a0' : w.u}
+                    {ayahHidden ? '\u00a0' : (w.h ?? w.u)}
                   </span>
                 ))}
               </div>
@@ -233,7 +233,7 @@ export function OnboardingFlow({
               <div className="compose-words onb-compose-words" dir="rtl" lang="ar">
                 {words.slice(0, -1).map((w, idx) => (
                   <span key={idx} className="compose-word onb-compose-word is-correct">
-                    {w.u}
+                    {w.h ?? w.u}
                   </span>
                 ))}
                 <span
@@ -249,7 +249,7 @@ export function OnboardingFlow({
                   data-testid="onboarding-last-word"
                 >
                   {lastWordCorrect && lastWord
-                    ? lastWord.u
+                    ? (lastWord.h ?? lastWord.u)
                     : displayWordUnchecked(typedLast) || '\u00a0'}
                 </span>
               </div>

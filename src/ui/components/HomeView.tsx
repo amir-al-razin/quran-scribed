@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useLayoutEffect, useRef } from 'react';
 import { ArrowRight, Camera, Keyboard, Link2, PenTool, RotateCcw, Search, X } from 'lucide-react';
 import type { Attempt, AyahRange, SurahMeta, WordUnit } from '../../types';
 import type { PracticeDraft, PracticeInputMode } from '../../db';
@@ -44,8 +44,8 @@ function HomePreview() {
   return (
     <div className="home-preview" aria-hidden="true">
       <div className="home-preview-words" dir="rtl" lang="ar">
-        <span className="compose-word is-correct home-preview-word">{words[0].u}</span>
-        <span className="compose-word is-correct home-preview-word">{words[1].u}</span>
+        <span className="compose-word is-correct home-preview-word">{words[0].h ?? words[0].u}</span>
+        <span className="compose-word is-correct home-preview-word">{words[1].h ?? words[1].u}</span>
         <span className="compose-word is-active home-preview-word">{partialWord}</span>
       </div>
       <div className="home-preview-keys" dir="rtl">
@@ -101,8 +101,8 @@ export function HomeView({
   };
   const [selectedSurah, setSelectedSurah] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [fromAyah, setFromAyah] = useState<number>(1);
-  const [toAyah, setToAyah] = useState<number>(Math.min(3, defaultSurah.ayahs));
+  const [fromText, setFromText] = useState<string>('1');
+  const [toText, setToText] = useState<string>(String(Math.min(3, defaultSurah.ayahs)));
   const [sheetMethod, setSheetMethod] = useState<PracticeInputMode>(practiceMode);
   const [query, setQuery] = useState('');
 
@@ -114,8 +114,8 @@ export function HomeView({
     if (selectedSurah === null) return;
     const s = surahs.find((x) => x.n === selectedSurah);
     if (s) {
-      setFromAyah((f) => Math.max(1, Math.min(s.ayahs, f)));
-      setToAyah((t) => Math.max(1, Math.min(s.ayahs, t)));
+      setFromText((f) => (f === '' ? '' : String(Math.max(1, Math.min(s.ayahs, parseInt(f, 10) || 1)))));
+      setToText((t) => (t === '' ? '' : String(Math.max(1, Math.min(s.ayahs, parseInt(t, 10) || 1)))));
     }
   }, [selectedSurah, surahs]);
 
@@ -164,8 +164,10 @@ export function HomeView({
   }, [hasHistory, due.length, draft, attempts, cards, surahs]);
 
   const normalizedRange = (surah: SurahMeta = activeSurah): AyahRange => {
-    const a = Math.max(1, Math.min(surah.ayahs, Math.floor(fromAyah) || 1));
-    const b = Math.max(1, Math.min(surah.ayahs, Math.floor(toAyah) || a));
+    const parsedFrom = parseInt(fromText, 10);
+    const parsedTo = parseInt(toText, 10);
+    const a = Math.max(1, Math.min(surah.ayahs, Number.isFinite(parsedFrom) ? parsedFrom : 1));
+    const b = Math.max(1, Math.min(surah.ayahs, Number.isFinite(parsedTo) ? parsedTo : a));
     return { surah: surah.n, from: Math.min(a, b), to: Math.max(a, b) };
   };
 
@@ -208,23 +210,51 @@ export function HomeView({
     );
   }, [surahs, query]);
 
+  // Leaving one field can change the other one while it already has focus. Select the new
+  // number again, or the next digit typed would be added to it (14 then 20 gave 1420).
+  const reselectRange = useRef(false);
+  useLayoutEffect(() => {
+    if (!reselectRange.current) return;
+    reselectRange.current = false;
+    const el = document.activeElement;
+    if (el instanceof HTMLInputElement && el.dataset.rangeField) el.select();
+  }, [fromText, toText]);
+
   const normalizeFromOnBlur = () => {
-    const f = Math.max(1, Math.min(activeSurah.ayahs, Math.floor(fromAyah) || 1));
-    setFromAyah(f);
-    if (f > toAyah) setToAyah(f);
+    const parsedF = parseInt(fromText, 10);
+    const f = Math.max(1, Math.min(activeSurah.ayahs, Number.isFinite(parsedF) ? parsedF : 1));
+    setFromText(String(f));
+    const parsedT = parseInt(toText, 10);
+    if (!Number.isFinite(parsedT) || f > parsedT) {
+      reselectRange.current = true;
+      setToText(String(f));
+    }
   };
 
   const normalizeToOnBlur = () => {
-    const f = Math.max(1, Math.min(activeSurah.ayahs, Math.floor(fromAyah) || 1));
-    const t = Math.max(1, Math.min(activeSurah.ayahs, Math.floor(toAyah) || f));
-    setToAyah(t);
-    if (t < f) setFromAyah(t);
+    const parsedF = parseInt(fromText, 10);
+    const f = Math.max(1, Math.min(activeSurah.ayahs, Number.isFinite(parsedF) ? parsedF : 1));
+    const parsedT = parseInt(toText, 10);
+    const t = Math.max(1, Math.min(activeSurah.ayahs, Number.isFinite(parsedT) ? parsedT : f));
+    setToText(String(t));
+    if (t < f) {
+      reselectRange.current = true;
+      setFromText(String(t));
+    }
+  };
+
+  const handleRangeChange = (raw: string, setter: (v: string) => void) => {
+    // A Bangla or Arabic number pad types its own digits: ৫ and ٥ both mean 5.
+    const ascii = raw.replace(/[\u09E6-\u09EF\u0660-\u0669\u06F0-\u06F9]/g, (d) =>
+      String((d.codePointAt(0)! - (d >= '\u09E6' ? 0x09e6 : d >= '\u06F0' ? 0x06f0 : 0x0660)) % 10)
+    );
+    setter(ascii.replace(/[^\d]/g, ''));
   };
 
   const openSurahSheet = (s: SurahMeta) => {
     setSelectedSurah(s.n);
-    setFromAyah(1);
-    setToAyah(s.ayahs <= 7 ? s.ayahs : Math.min(3, s.ayahs));
+    setFromText('1');
+    setToText(String(s.ayahs <= 7 ? s.ayahs : Math.min(3, s.ayahs)));
     setSheetMethod(practiceMode);
     setSheetOpen(true);
   };
@@ -530,12 +560,14 @@ export function HomeView({
             <label className="field">
               <span className="field-label">From ayah</span>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
+                data-range-field="true"
+                pattern="[0-9]*"
                 className="input tabular"
-                min={1}
-                max={activeSurah.ayahs}
-                value={fromAyah}
-                onChange={(e) => setFromAyah(Number(e.target.value))}
+                value={fromText}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => handleRangeChange(e.target.value, setFromText)}
                 onBlur={normalizeFromOnBlur}
                 aria-label="From ayah"
               />
@@ -543,12 +575,14 @@ export function HomeView({
             <label className="field">
               <span className="field-label">To ayah</span>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
+                data-range-field="true"
+                pattern="[0-9]*"
                 className="input tabular"
-                min={1}
-                max={activeSurah.ayahs}
-                value={toAyah}
-                onChange={(e) => setToAyah(Number(e.target.value))}
+                value={toText}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => handleRangeChange(e.target.value, setToText)}
                 onBlur={normalizeToOnBlur}
                 aria-label="To ayah"
               />

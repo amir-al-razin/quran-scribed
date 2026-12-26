@@ -41,11 +41,11 @@ export const LETTER_ORDER_INDEX: ReadonlyMap<string, number> = new Map(
   HIJAI_ORDER.map((ch, i) => [ch, i]),
 );
 
-const LETTER_NAMES: Readonly<Record<string, { en: string; bn: string }>> = {
-  'ا': { en: 'alef', bn: 'আলিফ' },
-  'أ': { en: 'alef with hamza above', bn: 'আলিফ হামজা উপরে' },
-  'إ': { en: 'alef with hamza below', bn: 'আলিফ হামজা নিচে' },
-  'آ': { en: 'alef with madda', bn: 'আলিফ মাদ্দা' },
+export const LETTER_NAMES: Readonly<Record<string, { en: string; bn: string }>> = {
+  'ا': { en: 'alif', bn: 'আলিফ' },
+  'أ': { en: 'alif with hamza above', bn: 'আলিফ হামজা উপরে' },
+  'إ': { en: 'alif with hamza below', bn: 'আলিফ হামজা নিচে' },
+  'آ': { en: 'alif with madda', bn: 'আলিফ মাদ্দা' },
   'ء': { en: 'hamza', bn: 'হামজা' },
   'ب': { en: 'ba', bn: 'বা' },
   'ت': { en: 'ta', bn: 'তা' },
@@ -77,7 +77,7 @@ const LETTER_NAMES: Readonly<Record<string, { en: string; bn: string }>> = {
   'ؤ': { en: 'waw with hamza', bn: 'ওয়াও হামজা' },
   'ي': { en: 'ya', bn: 'ইয়া' },
   'ئ': { en: 'ya with hamza', bn: 'ইয়া হামজা' },
-  'ى': { en: 'alef maqsura', bn: 'আলিফ মাকসুরা' },
+  'ى': { en: 'alif maqsura', bn: 'আলিফ মাকসুরা' },
 };
 
 /** Fixed display order for mark keys (shown in their own row below letters). */
@@ -136,17 +136,17 @@ const MARK_CHAR_TO_ID: ReadonlyMap<string, MarkId> = new Map(
   (Object.entries(MARK_CHARS) as [MarkId, string][]).map(([id, ch]) => [ch, id]),
 );
 
-const MARK_NAMES: Readonly<Record<MarkId, { en: string; bn: string }>> = {
+export const MARK_NAMES: Readonly<Record<MarkId, { en: string; bn: string }>> = {
   fatha: { en: 'fatha', bn: 'ফাতহা' },
   damma: { en: 'damma', bn: 'দাম্মা' },
   kasra: { en: 'kasra', bn: 'কাসরা' },
   sukun: { en: 'sukun', bn: 'সুকূন' },
   shadda: { en: 'shadda', bn: 'শাদ্দা' },
-  fathatan: { en: 'tanween fatha', bn: 'তানবীন ফাতহা' },
-  dammatan: { en: 'tanween damma', bn: 'তানবীন দাম্মা' },
-  kasratan: { en: 'tanween kasra', bn: 'তানবীন কাসরা' },
-  'dagger-alef': { en: 'dagger alef', bn: 'খাড়া আলিফ' },
-  madda: { en: 'madda', bn: 'মাদ্দা' },
+  fathatan: { en: 'fathatan', bn: 'তানবীন ফাতহা' },
+  dammatan: { en: 'dammatan', bn: 'তানবীন দাম্মা' },
+  kasratan: { en: 'kasratan', bn: 'তানবীন কাসরা' },
+  'dagger-alef': { en: 'standing alif', bn: 'খাড়া আলিফ' },
+  madda: { en: 'madd', bn: 'মাদ্দা' },
 };
 
 /** Dotted circle (U+25CC) used as the carrier glyph on mark keycaps. */

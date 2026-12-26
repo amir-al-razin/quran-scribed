@@ -54,10 +54,10 @@ Every single code point is explicitly classified below. Any unknown code point t
 | `U+064F` | ARABIC DAMMA | 37320 | 0 | `ٱلْحَمْدُ` (1:2:1) | Mark key (`M:damma`) | Short vowel damma; required at full level, auto-shown at letters level. |
 | `U+0650` | ARABIC KASRA | 45970 | 0 | `بِسْمِ` (1:1:1) | Mark key (`M:kasra`) | Short vowel kasra; required at full level, auto-shown at letters level. |
 | `U+0651` | ARABIC SHADDA | 22678 | 0 | `ٱللَّهِ` (1:1:2) | Mark key (`M:shadda`) | Gemination mark; required at full level, auto-shown at letters level. May be pressed in any order relative to a vowel on the same letter. |
-| `U+0652` | ARABIC SUKUN | 37148 | 0 | `بِسْمِ` (1:1:1) | Mark key (`M:sukun`) | Vowel absence mark; required at full level, auto-shown at letters level. |
+| `U+0652` | ARABIC SUKUN | 37148 | 0 | `بِسْمِ` (1:1:1) | Mark key (`M:sukun`) | Vowel absence mark; optional at full level, auto-shown at letters level. |
 | `U+0653` | ARABIC MADDAH ABOVE | 5376 | 0 | `ٱلضَّآلِّينَ` (1:7:9) | Mark key (`M:madda`) | Elongation madda sign; required at full level, auto-shown at letters level. |
 | `U+0654` | ARABIC HAMZA ABOVE | 773 | 0 | `وَبِٱلْـَٔاخِرَةِ` (2:4:10) | Letter key (`L:ء`) | Uthmani inline hamza after tatweel (`وَبِٱلْـَٔاخِرَةِ`) or dagger alef (`2:72 فَٱدَّٰرَْٰٔتُمْ`); typed as standalone hamza `L:ء`. |
-| `U+0670` | ARABIC LETTER SUPERSCRIPT ALEF | 9726 | 0 | `ٱلرَّحْمَٰنِ` (1:1:3) | Mark key (`M:dagger-alef`) | Dagger alef; required at full level (full alef `ا` also accepted where modern spelling uses it), auto-shown at letters level. |
+| `U+0670` | ARABIC LETTER SUPERSCRIPT ALEF | 9726 | 0 | `ٱلرَّحْمَٰنِ` (1:1:3) | Mark key (`M:dagger-alef`) | Standing alif; at full level it is required, as itself or as a full `ا`, only where modern spelling writes a full alif (`مَٰلِكِ`), otherwise optional; auto-shown at letters level. |
 | `U+0671` | ARABIC LETTER ALEF WASLA | 13483 | 0 | `ٱللَّهِ` (1:1:2) | Letter key (`L:ا`) | Merged with plain alef per plan: one plain alef key covers both. |
 | `U+06D6` | ARABIC SMALL HIGH LIGATURE SAD WITH LAM WITH ALEF MAKSURA | 1682 | 0 | `رَّبِّهِمْ ۖ` (2:5:5) | Attaches by itself | Pause mark (صلى); never typed. |
 | `U+06D7` | ARABIC SMALL HIGH LIGATURE QAF WITH LAM WITH ALEF MAKSURA | 603 | 0 | `ٱلسُّفَهَآءُ ۗ` (2:13:12) | Attaches by itself | Pause mark (قلى); never typed. |

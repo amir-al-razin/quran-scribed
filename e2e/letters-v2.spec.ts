@@ -36,10 +36,11 @@ test('practice header is one slim bar and no answer leaks before Check', async (
       .map((el) => el.getAttribute('aria-label') || '')
       .join(' ');
 
-    const keyTexts = Array.from(stage.querySelectorAll('[data-key-id]')).map((el) =>
-      (el.textContent || '').trim()
-    );
-    const everyKeySingleGlyph = keyTexts.every((t) => Array.from(t).length <= 2);
+    const keyGlyphTexts = Array.from(stage.querySelectorAll('[data-key-id]')).map((el) => {
+      const glyph = el.querySelector('.kb-letter-glyph');
+      return ((glyph ? glyph.textContent : el.textContent) || '').trim();
+    });
+    const everyKeySingleGlyph = keyGlyphTexts.every((t) => Array.from(t).length <= 2);
     const forbiddenWords = ['قُلْ', 'هُوَ', 'ٱللَّهُ', 'أَحَدٌ', 'قل', 'هو', 'الله', 'أحد'];
     const foundInWords = forbiddenWords.filter((w) => wordsText.includes(w));
     const foundInLabels = forbiddenWords.filter((w) => labels.includes(w));
@@ -169,7 +170,7 @@ test('marks level shows mark keys and reports missing marks as close', async ({ 
   await typeWordKeys(page, ['L:ق', 'L:ل']);
   await page.getByTestId('kb-check').click();
   await expect(page.getByTestId('check-word-0')).toHaveAttribute('data-mark', 'close');
-  await expect(page.locator('.check-errors-list')).toContainText('Marks differ');
+  await expect(page.locator('.check-errors-list')).toContainText('Damma is missing on the qaf');
 });
 
 test('guided feedback marks words live and a wrong word cannot become fully correct', async ({ page }) => {

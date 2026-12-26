@@ -102,6 +102,7 @@ describe('src/compose exhaustive full-Quran suite (run separately)', () => {
           expect(letterCount).toBeLessThanOrEqual(MAX_LETTER_KEYS);
 
           const usedInPart = new Set<string>();
+          let partHasDaggerAlefInU = false;
           for (let wi = part.fromWord; wi < part.toWord; wi++) {
             const word = ayah.words[wi]!;
             const primary = solution(word, level);
@@ -115,18 +116,45 @@ describe('src/compose exhaustive full-Quran suite (run separately)', () => {
               usedInPart.add(k);
             }
 
+            if (level === 'full' && word.u.includes('\u0670')) {
+              partHasDaggerAlefInU = true;
+              expect(uniqueIds.has('M:dagger-alef'), `${ayah.ref}:${wi + 1} missing dagger-alef key`).toBe(true);
+            }
+
+            // At BOTH levels, pure Simple (word.v), pure Uthmani (word.u), and mixed slot spellings must check correct.
+            const vKeys = clustersToKeys(textToClusters(word.v!, level === 'full'));
+            const uKeys = clustersToKeys(textToClusters(word.u, level === 'full'));
+            expect(checkWord(vKeys, word, level).mark, `${ayah.ref}:${wi + 1} [${level}] pure v`).toBe('correct');
+            expect(checkWord(uKeys, word, level).mark, `${ayah.ref}:${wi + 1} [${level}] pure u`).toBe('correct');
+
+            // The keys on screen allow the mushaf spelling at both levels. Madda, a sukun only
+            // the mushaf writes, and the joining shadda are never needed, so they may be absent.
+            {
+              const second = uKeys.findIndex((k, ki) => ki > 0 && k.startsWith('L:'));
+              for (const [ki, k] of uKeys.entries()) {
+                if (k === 'M:madda' || k === 'M:sukun') continue;
+                if (k === 'M:shadda' && (second === -1 || ki < second)) continue;
+                expect(uniqueIds.has(k), `${ayah.ref}:${wi + 1} [${level}] missing mushaf key ${k}`).toBe(true);
+                usedInPart.add(k);
+              }
+            }
+
+            const slots = wordSlots(word, level);
+            if (slots.some((s) => s.alts.length > 0)) {
+              const mixedA = clustersToKeys(
+                slots.flatMap((s, si) => (si % 2 === 1 && s.alts.length > 0 ? s.alts[0]! : s.modern)),
+              );
+              const mixedB = clustersToKeys(
+                slots.flatMap((s, si) => (si % 2 === 0 && s.alts.length > 0 ? s.alts[0]! : s.modern)),
+              );
+              expect(checkWord(mixedA, word, level).mark, `${ayah.ref}:${wi + 1} [${level}] mixedA`).toBe('correct');
+              expect(checkWord(mixedB, word, level).mark, `${ayah.ref}:${wi + 1} [${level}] mixedB`).toBe('correct');
+            }
+
             // Every word whose s contains أ إ آ ؤ ئ ء ى ي ة must have modern letters first at full level.
             if (level === 'full' && /[أإآؤئءىية]/.test(word.s)) {
               const solLetters = primary.filter((k) => k.startsWith('L:')).map((k) => k.slice(2)).join('');
               expect(solLetters, `${ayah.ref}:${wi + 1} modern letters`).toBe(word.s.replace(/ /g, ''));
-            }
-
-            // At full level, both pure Simple (word.v) and pure Uthmani (word.u) must check correct.
-            if (level === 'full') {
-              const vKeys = clustersToKeys(textToClusters(word.v!, true));
-              const uKeys = clustersToKeys(textToClusters(word.u, true));
-              expect(checkWord(vKeys, word, 'full').mark, `${ayah.ref}:${wi + 1} pure v`).toBe('correct');
-              expect(checkWord(uKeys, word, 'full').mark, `${ayah.ref}:${wi + 1} pure u`).toBe('correct');
             }
 
             for (const seq of alts) {
@@ -143,8 +171,12 @@ describe('src/compose exhaustive full-Quran suite (run separately)', () => {
             }
           }
 
+          if (partHasDaggerAlefInU) {
+            usedInPart.add('M:dagger-alef');
+          }
+
           for (const k of keyIds) {
-            expect(usedInPart.has(k)).toBe(true);
+            expect(usedInPart.has(k), `${ayah.ref} unexpected key ${k}`).toBe(true);
           }
         }
         expect(cursor).toBe(ayah.words.length);
@@ -271,9 +303,10 @@ describe('src/compose exhaustive full-Quran suite (run separately)', () => {
     }, 120_000);
   }
 
-  it('[full] sukun on every bare letter is accepted (0 exceptions) and sukun replacing a vowel stays close', () => {
+  it('[full] sukun on every bare letter is accepted, except on a silent alif maqsura (عَلَىْ reads "alay"), and sukun replacing a vowel stays close', () => {
     const VOWELS = new Set(['fatha', 'damma', 'kasra', 'fathatan', 'dammatan', 'kasratan']);
     let bareTested = 0;
+    let silentSeats = 0;
     let vowelReplaced = 0;
     const bareFailed: string[] = [];
     const vowelNotClose: string[] = [];
@@ -303,7 +336,10 @@ describe('src/compose exhaustive full-Quran suite (run separately)', () => {
             );
             const seq = flatten(mutated);
             const res = checkWord(seq, word, 'full');
-            if (res.mark !== 'correct') {
+            if (c.letter === 'ى') {
+              silentSeats++;
+              if (res.mark !== 'close') bareFailed.push(`${ayah.ref}:${wi + 1}[${i}] ${word.v} silent seat => ${res.mark}`);
+            } else if (res.mark !== 'correct') {
               bareFailed.push(`${ayah.ref}:${wi + 1}[${i}] ${word.v} (${c.letter}) => ${res.mark}/${res.reason}`);
             } else {
               const prog = wordProgress(seq, word, 'full');
@@ -336,6 +372,7 @@ describe('src/compose exhaustive full-Quran suite (run separately)', () => {
       `[sukun-sweep] bareTested=${bareTested} bareFailed=${bareFailed.length} vowelReplaced=${vowelReplaced} vowelNotClose=${vowelNotClose.length}`,
     );
     expect(bareFailed).toEqual([]);
+    expect(silentSeats).toBeGreaterThan(500);
     // Only 11:41:6[2] (مَجْر۪ىٰهَا / مَجْرَاهَا): Uthmani `u` has no vowel on ر (only imalah U+06EA),
     // while Simple `v` has fatha, so sukun on ر is accepted via the vowelless Uthmani slot.
     expect(vowelNotClose).toEqual(['11:41:6[2] مَجْرَاهَا (ر) => correct/undefined']);

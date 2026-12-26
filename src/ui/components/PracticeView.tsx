@@ -42,6 +42,7 @@ import {
 } from '../../db';
 import {
   applyRating,
+  describeWordDifference,
   diffWords,
   evaluateLettersAnswer,
   getAyah,
@@ -51,10 +52,12 @@ import {
   newCard,
   previewRatings,
   similarAyahs,
+  splitDisplayWordClusters,
   splitWeakAyahs,
   suggestRating,
   type LearningCard,
   type SimilarAyah,
+  type WordDiffHint,
 } from '../services';
 import {
   finalizePaperPhoto,
@@ -778,6 +781,34 @@ export function PracticeView({
     return splitWeakAyahs(activeCard, marksByAyah);
   }, [activeCard, marksByAyah, uncheckedAyahs.length]);
 
+  // Explain each wrong word from the very letters the check compared it with.
+  const diffHintsByIndex = useMemo(() => {
+    const map = new Map<number, WordDiffHint>();
+    if (stage !== 'check' || activeInput !== 'letters' || !currentBundle) return map;
+    const nonEmpty = (currentItem.typedWords ?? []).filter((w) => w.keys.length > 0);
+    for (const res of currentItem.results as ComposeCheck[]) {
+      const word = currentBundle.words[res.index];
+      if (!word || !res.typed || res.mark === 'correct' || res.reason === 'swapped') continue;
+      const keys = res.typed.flatMap((t) => nonEmpty[t]?.keys ?? []);
+      const hint = describeWordDifference(
+        keys,
+        word,
+        settings.composeLevel,
+        settings.cueLang === 'bn' ? 'bn' : 'en'
+      );
+      if (hint) map.set(res.index, hint);
+    }
+    return map;
+  }, [
+    stage,
+    activeInput,
+    currentBundle,
+    currentItem.typedWords,
+    currentItem.results,
+    settings.composeLevel,
+    settings.cueLang,
+  ]);
+
   const handleSplitWeakAyah = async (ayahNum: number) => {
     setSaveError(null);
     try {
@@ -942,7 +973,8 @@ export function PracticeView({
         <div className="practice-topbar-left">
           <button
             type="button"
-            className="btn btn-quiet btn-icon btn-sm"
+            className="btn btn-quiet btn-sm practice-home-btn"
+            data-testid="practice-home-btn"
             onClick={() => {
               if (window.history.state?.qsPractice) {
                 forceExitRef.current = true;
@@ -953,7 +985,8 @@ export function PracticeView({
             }}
             aria-label="Back to home"
           >
-            <ArrowLeft size={18} strokeWidth={1.6} aria-hidden="true" />
+            <ArrowLeft size={17} strokeWidth={1.6} aria-hidden="true" />
+            <span>Home</span>
           </button>
           <span className="practice-ref tabular">{formatRange(range)}</span>
           {items.length > 1 && (
@@ -1379,14 +1412,18 @@ export function PracticeView({
                             <span className="check-error-ar" style={{ color: 'var(--wrong-fg)' }}>
                               {resA?.read ?? '-'}
                             </span>
-                            <span className="check-error-label">Correct: {wordA ? wordHafs(wordA) : '-'}</span>
+                            <span className="check-error-label">
+                              Correct: <span className="check-error-ar-inline">{wordA ? wordHafs(wordA) : '-'}</span>
+                            </span>
                           </div>
                           <div className="check-error-col">
                             <span className="check-error-label">Word {b + 1}: you wrote</span>
                             <span className="check-error-ar" style={{ color: 'var(--wrong-fg)' }}>
                               {resB?.read ?? '-'}
                             </span>
-                            <span className="check-error-label">Correct: {wordB ? wordHafs(wordB) : '-'}</span>
+                            <span className="check-error-label">
+                              Correct: <span className="check-error-ar-inline">{wordB ? wordHafs(wordB) : '-'}</span>
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -1394,11 +1431,26 @@ export function PracticeView({
                   }
 
                   const typedStr = composeRes.read ?? '';
+                  const joined = (currentItem.results as ComposeCheck[]).some(
+                    (r) => r.index !== res.index && r.typed?.some((t) => composeRes.typed?.includes(t))
+                  );
+                  // Guided style: right in the end, but only after a wrong try.
+                  const rightAfterRetry =
+                    composeRes.source === 'auto' && mark === 'close' && composeRes.reason === 'letters';
+                  const reasonText = joined
+                    ? 'Two words written as one'
+                    : rightAfterRetry
+                      ? 'Right after a wrong try'
+                      : reasonLabel(composeRes.reason);
+                  const diffHint = diffHintsByIndex.get(res.index) ?? null;
+                  const correctDisplay = wordHafs(word);
+                  const correctClusters = diffHint ? splitDisplayWordClusters(correctDisplay) : null;
                   return (
                     <div key={res.index} className="check-error-row">
                       <div className="check-error-meta">
                         <span
                           className="row"
+                          data-testid={`check-reason-${res.index}`}
                           style={{
                             gap: 4,
                             fontSize: '0.8125rem',
@@ -1407,7 +1459,7 @@ export function PracticeView({
                           }}
                         >
                           {mark === 'close' ? <AlertTriangle size={14} /> : <X size={14} />}
-                          <span>{reasonLabel(composeRes.reason)}</span>
+                          <span>{diffHint ? diffHint.message : reasonText}</span>
                         </span>
                         <span className="muted tabular" style={{ fontSize: '0.75rem' }}>
                           Word {res.index + 1}
@@ -1433,7 +1485,21 @@ export function PracticeView({
                         <div className="check-error-col">
                           <span className="check-error-label">Correct</span>
                           <span className="check-error-ar" style={{ color: 'var(--correct-fg)' }}>
-                            {wordHafs(word)}
+                            {correctClusters && diffHint
+                              ? correctClusters.map((cl, ci) =>
+                                  ci === diffHint.highlightIndex ? (
+                                    <span
+                                      key={ci}
+                                      className="check-spot-highlight"
+                                      data-testid={`check-highlight-${res.index}`}
+                                    >
+                                      {cl}
+                                    </span>
+                                  ) : (
+                                    cl
+                                  )
+                                )
+                              : correctDisplay}
                           </span>
                         </div>
                       </div>

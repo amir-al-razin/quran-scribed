@@ -10,6 +10,10 @@ import {
   classifyChar,
   clearCompose,
   createComposeState,
+  describeWordDifference,
+  textToClusters,
+  evaluateLettersAnswer,
+  clustersToKeys,
   displayWord,
   displayWordUnchecked,
   fromKeyboard,
@@ -20,6 +24,7 @@ import {
   pressSpace,
   selectWord,
   solution,
+  splitDisplayWordClusters,
   typedToText,
   undoCompose,
   wordProgress,
@@ -140,11 +145,18 @@ function oracleFromKeys(keys: readonly string[], includeMarks: boolean): Array<[
 }
 
 function oracleMarksMatch(_letter: string, typedM: string[], targetM: string[]): boolean {
+  const daggerAlefCarriesFatha =
+    targetM.includes('dagger-alef') && typedM.includes('dagger-alef');
   for (const tm of targetM) {
     if (ORACLE_OPTIONAL.has(tm)) continue;
+    if (tm === 'fatha' && daggerAlefCarriesFatha) continue;
+    if (tm === 'needs-standing' || tm === 'silent') continue;
     if (!typedM.includes(tm)) return false;
   }
-  const isVowelless = targetM.every((m) => ORACLE_OPTIONAL.has(m));
+  // Marked by oracleLongA below.
+  if (targetM.includes('needs-standing') && !typedM.includes('dagger-alef')) return false;
+  if (targetM.includes('silent') && typedM.includes('sukun')) return false;
+  const isVowelless = targetM.every((m) => ORACLE_OPTIONAL.has(m) || m === 'needs-standing' || m === 'silent');
   for (const m of typedM) {
     if (targetM.includes(m)) continue;
     if (m === 'sukun' && isVowelless) continue;
@@ -162,24 +174,38 @@ function oracleSame(a: Array<[string, string[]]>, b: Array<[string, string[]]>, 
   return true;
 }
 
-function oracleVariants(arr: Array<[string, string[]]>): Array<Array<[string, string[]]>> {
+function oracleVariants(arr: Array<[string, string[]]>, modernEnd: string | undefined): Array<Array<[string, string[]]>> {
   const out: Array<Array<[string, string[]]>> = [arr];
   const clone = (x: Array<[string, string[]]>) => x.map(([l, ms]) => [l, [...ms]] as [string, string[]]);
 
-  // Final ya dot toggle
-  if (arr.length > 0) {
-    const last = arr[arr.length - 1]![0];
-    if (last === 'ي' || last === 'ى') {
-      const c = clone(arr);
-      c[c.length - 1]![0] = last === 'ي' ? 'ى' : 'ي';
+  // A final ya may lose its dots (the mushaf writes it so); an alif maqsura never gains them.
+  if (arr.length > 0 && arr[arr.length - 1]![0] === 'ي') {
+    const c = clone(arr);
+    c[c.length - 1]![0] = 'ى';
+    out.push(c);
+  }
+  // The mushaf's undotted final ya (يُحْىِ) may be dotted when the modern spelling ends in ya.
+  if (modernEnd === 'ي' && arr[arr.length - 1]![0] === 'ى') {
+    const c = clone(arr);
+    c[c.length - 1]![0] = 'ي';
+    out.push(c);
+  }
+  // Standing alif over a silent seat -> on the letter before it
+  for (const v of [...out]) {
+    for (let i = 1; i < v.length; i++) {
+      const [l, ms] = v[i]!;
+      if ((l !== 'ى' && l !== 'و') || !ms.includes('dagger-alef') || !ms.includes('silent')) continue;
+      const c = clone(v);
+      c[i]![1] = ms.filter((m) => m !== 'dagger-alef' && m !== 'needs-standing');
+      c[i - 1]![1] = [...c[i - 1]![1], ...ms.filter((m) => m !== 'silent')].sort();
       out.push(c);
     }
   }
-  // Tanween fath on letter before alef -> on alef itself
+  // Tanween fath on letter before alif / alif maqsura -> on that alif itself
   const more: Array<Array<[string, string[]]>> = [];
   for (const v of out) {
     for (let i = 0; i + 1 < v.length; i++) {
-      if (v[i]![1].includes('fathatan') && v[i + 1]![0] === 'ا') {
+      if (v[i]![1].includes('fathatan') && 'اى'.includes(v[i + 1]![0])) {
         const c = clone(v);
         c[i]![1] = c[i]![1].filter((m) => m !== 'fathatan');
         c[i + 1]![1] = [...new Set([...c[i + 1]![1], 'fathatan'])].sort();
@@ -188,6 +214,32 @@ function oracleVariants(arr: Array<[string, string[]]>): Array<Array<[string, st
     }
   }
   return [...out, ...more];
+}
+
+/**
+ * Mark the standing alifs of the mushaf word that must be written (the modern word has a
+ * full alif there, not a standing one), and the silent ى / و seats of a long "a".
+ */
+function oracleLongA(
+  arr: Array<[string, string[]]>,
+  modern: Array<[string, string[]]>,
+): Array<[string, string[]]> {
+  const count = (a: Array<[string, string[]]>) => a.filter(([, ms]) => ms.includes('dagger-alef')).length;
+  const vowelled = (ms: string[]) => ms.some((m) => !ORACLE_OPTIONAL.has(m));
+  const allOptional = count(modern) === count(arr);
+  const modernEndsMaqsura = modern[modern.length - 1]?.[0] === 'ى';
+  return arr.map(([l, ms], i) => {
+    const out = [...ms];
+    const standing = ms.includes('dagger-alef');
+    const alsoStandingInModern = modern.some(
+      ([ml, mms], mi) => ml === l && mms.includes('dagger-alef') && (l !== 'ى' || mi === modern.length - 1) && (l !== 'ى' || i === arr.length - 1),
+    );
+    const carriesHamza = arr[i + 1]?.[0] === 'ء' && arr[i + 1]![1].includes('sukun');
+    if (standing && !allOptional && !alsoStandingInModern && !carriesHamza) out.push('needs-standing');
+    const maqsura = l === 'ى' && i === arr.length - 1 && modernEndsMaqsura && !ms.includes('sukun');
+    if ((l === 'ى' || l === 'و') && (standing || maqsura) && !vowelled(ms)) out.push('silent');
+    return [l, out];
+  });
 }
 
 function oracleAccepts(keys: readonly string[], word: WordUnit, level: ComposeLevel): boolean {
@@ -211,16 +263,17 @@ function oracleAccepts(keys: readonly string[], word: WordUnit, level: ComposeLe
   };
 
   const vRaw = word.v ?? word.s;
-  const vTarget = oracleFromRaw(vRaw, withMarks);
+  const vPlain = oracleFromRaw(vRaw, withMarks);
+  const vTarget = oracleLongA(vPlain, vPlain);
   const vNoLeadSh = withMarks ? stripLeadingShadda(vTarget, vRaw) : vTarget;
-  const candidates = withMarks
-    ? [
-        ...oracleVariants(vTarget),
-        ...oracleVariants(vNoLeadSh),
-        ...oracleVariants(oracleFromRaw(word.u, true)),
-        ...oracleVariants(stripLeadingShadda(oracleFromRaw(word.u, true), word.u)),
-      ]
-    : oracleVariants(vTarget);
+  const uTarget = oracleLongA(oracleFromRaw(word.u, withMarks), vPlain);
+  const uNoLeadSh = withMarks ? stripLeadingShadda(uTarget, word.u) : uTarget;
+  const candidates = [
+    ...oracleVariants(vTarget, vPlain[vPlain.length - 1]?.[0]),
+    ...oracleVariants(vNoLeadSh, vPlain[vPlain.length - 1]?.[0]),
+    ...oracleVariants(uTarget, vPlain[vPlain.length - 1]?.[0]),
+    ...oracleVariants(uNoLeadSh, vPlain[vPlain.length - 1]?.[0]),
+  ];
 
   for (const cand of candidates) {
     if (oracleSame(typed, cand, withMarks)) return true;
@@ -553,16 +606,14 @@ describe('src/compose fast suite', () => {
     const salah = ALL_AYAHS.find((a) => a.ref === '2:3')!.words[4]!;
     expect(typedToText(solution(salah, 'full'))).toBe('الصَّلَاةَ');
 
-    // Bare L:ء must NOT appear in a part if no modern spelling in the part has ء.
+    // Both spellings can be typed: the bare hamza of شَيْـًٔا is offered beside the ئ of شَيْئًا.
     const a248 = ALL_AYAHS.find((a) => a.ref === '2:48')!;
-    const a248Parts = partsFor(a248.words, 'full');
-    const partContaining248_8 = a248Parts.find((p) => p.fromWord <= 7 && 7 < p.toWord)!;
-    const anyModernHamza = a248.words
-      .slice(partContaining248_8.fromWord, partContaining248_8.toWord)
-      .some((w) => solution(w, 'full').includes('L:ء'));
-    expect(partContaining248_8.keys.some((k) => k.id === 'L:ء')).toBe(anyModernHamza);
+    const a248Part = partsFor(a248.words, 'full').find((p) => p.fromWord <= 7 && 7 < p.toWord)!;
+    const a248Keys = a248Part.keys.map((k) => k.id);
+    expect(a248Keys).toContain('L:ء');
+    expect(a248Keys).toContain('L:ئ');
 
-    // Optional marks: madda, dagger-alef, sukun are never wrong when missing.
+    // Madda and sukun are never wrong when missing, nor a standing alif that everyday spelling leaves out.
     const rahman = ALL_AYAHS.find((a) => a.ref === '1:1')!.words[2]!; // الرَّحْمَٰنِ
     expect(checkWord(['L:ا','L:ل','L:ر','M:shadda','M:fatha','L:ح','L:م','M:fatha','L:ن','M:kasra'], rahman, 'full').mark).toBe('correct');
 
@@ -674,5 +725,202 @@ describe('src/compose fast suite', () => {
     // Silent lam of the article with sukun is also accepted.
     const rahman = ALL_AYAHS.find((a) => a.ref === '1:1')!.words[2]!;
     expect(checkWord(['L:ا', 'L:ل', 'M:sukun', 'L:ر', 'M:shadda', 'M:fatha', 'L:ح', 'L:م', 'M:fatha', 'L:ن', 'M:kasra'], rahman, 'full').mark).toBe('correct');
+  });
+
+  it('items 1, 2, 4: letters mushaf spelling, dagger-alef without fatha, keyboard keys, close hamza & diff hints', () => {
+    // 1. Letters-only level accepts mushaf spelling, modern spelling, and mixes.
+    const a14 = ALL_AYAHS.find((a) => a.ref === '1:4')!;
+    const malik = a14.words[0]!; // مَٰلِكِ / مالك
+    expect(checkWord(['L:م', 'L:ل', 'L:ك'], malik, 'letters').mark).toBe('correct');
+    expect(checkWord(['L:م', 'L:ا', 'L:ل', 'L:ك'], malik, 'letters').mark).toBe('correct');
+
+    const a22 = ALL_AYAHS.find((a) => a.ref === '2:2')!;
+    const kitab = a22.words[1]!; // ٱلْكِتَٰبُ / الكتاب
+    expect(checkWord(['L:ا', 'L:ل', 'L:ك', 'L:ت', 'L:ب'], kitab, 'letters').mark).toBe('correct');
+    expect(checkWord(['L:ا', 'L:ل', 'L:ك', 'L:ت', 'L:ا', 'L:ب'], kitab, 'letters').mark).toBe('correct');
+
+    const a23 = ALL_AYAHS.find((a) => a.ref === '2:3')!;
+    const salah = a23.words[4]!; // ٱلصَّلَوٰةَ / الصلاة
+    expect(checkWord(['L:ا', 'L:ل', 'L:ص', 'L:ل', 'L:و', 'L:ة'], salah, 'letters').mark).toBe('correct');
+    expect(checkWord(['L:ا', 'L:ل', 'L:ص', 'L:ل', 'L:ا', 'L:ة'], salah, 'letters').mark).toBe('correct');
+    const salahPart = partsFor(a23.words, 'letters').find((p) => p.fromWord <= 4 && 4 < p.toWord)!;
+    const salahKeys = new Set(salahPart.keys.map((k) => k.id));
+    expect(salahKeys.has('L:و')).toBe(true);
+    expect(salahKeys.has('L:ا')).toBe(true);
+
+    // 2. Full level: dagger-alef carries the "a" sound; fatha alone stays right; dagger-alef key offered.
+    const a14FullKeys = new Set(partsFor(a14.words, 'full')[0]!.keys.map((k) => k.id));
+    expect(a14FullKeys.has('M:dagger-alef')).toBe(true);
+    const a22FullKeys = new Set(partsFor(a22.words, 'full')[0]!.keys.map((k) => k.id));
+    expect(a22FullKeys.has('M:dagger-alef')).toBe(true);
+    const a1121 = ALL_AYAHS.find((a) => a.ref === '112:1')!;
+    const a1121FullKeys = new Set(partsFor(a1121.words, 'full')[0]!.keys.map((k) => k.id));
+    expect(a1121FullKeys.has('M:dagger-alef')).toBe(false);
+
+    // 1:4 meem + standing alif, with or without fatha, passes. Fatha alone is another word (مَلِكِ, 114:2).
+    expect(checkWord(['L:م', 'M:dagger-alef', 'L:ل', 'M:kasra', 'L:ك', 'M:kasra'], malik, 'full').mark).toBe('correct');
+    expect(checkWord(['L:م', 'M:fatha', 'L:ل', 'M:kasra', 'L:ك', 'M:kasra'], malik, 'full')).toEqual({ mark: 'close', reason: 'marks' });
+    expect(checkWord(['L:م', 'M:fatha', 'M:dagger-alef', 'L:ل', 'M:kasra', 'L:ك', 'M:kasra'], malik, 'full').mark).toBe('correct');
+    // Missing both fatha and dagger-alef stays close.
+    expect(checkWord(['L:م', 'L:ل', 'M:kasra', 'L:ك', 'M:kasra'], malik, 'full')).toEqual({ mark: 'close', reason: 'marks' });
+
+    // 2:5 ulaika (ل + dagger-alef) and ala (ى + dagger-alef).
+    const a25 = ALL_AYAHS.find((a) => a.ref === '2:5')!;
+    const a25FullKeys = new Set(partsFor(a25.words, 'full')[0]!.keys.map((k) => k.id));
+    expect(a25FullKeys.has('M:dagger-alef')).toBe(true);
+    const ulaika = a25.words[0]!;
+    expect(checkWord(['L:أ', 'M:damma', 'L:و', 'L:ل', 'M:dagger-alef', 'L:ئ', 'M:kasra', 'L:ك', 'M:fatha'], ulaika, 'full').mark).toBe('correct');
+    const ala = a25.words[1]!; // عَلَىٰ
+    expect(checkWord(['L:ع', 'M:fatha', 'L:ل', 'M:fatha', 'L:ى', 'M:dagger-alef'], ala, 'full').mark).toBe('correct');
+    expect(checkWord(['L:ع', 'M:fatha', 'L:ل', 'M:fatha', 'L:ى'], ala, 'full').mark).toBe('correct');
+
+    // 4. Wrong hamza form stays 'close', and describeWordDifference explains the exact spot.
+    const a214 = ALL_AYAHS.find((a) => a.ref === '2:14')!;
+    const ila = a214.words[8]!; // إِلَىٰ / إلى
+    expect(checkWord(['L:ا', 'L:ل', 'L:ى'], ila, 'letters')).toEqual({ mark: 'close', reason: 'marks' });
+    expect(checkWord(['L:أ', 'L:ل', 'L:ى'], ila, 'letters')).toEqual({ mark: 'close', reason: 'marks' });
+    const ilaHint = describeWordDifference(['L:ا', 'L:ل', 'L:ى'], ila, 'letters', 'en');
+    expect(ilaHint?.message).toBe('Needs hamza below the alif');
+    expect(ilaHint?.highlightIndex).toBe(0);
+    const ilaHintBn = describeWordDifference(['L:ا', 'L:ل', 'L:ى'], ila, 'letters', 'bn');
+    expect(ilaHintBn?.message).toBe('আলিফের নিচে হামজা দরকার');
+
+    // Missing fatha on the lam in عَلَىٰ.
+    const alaHint = describeWordDifference(['L:ع', 'M:fatha', 'L:ل', 'L:ى'], ala, 'full', 'en');
+    expect(alaHint?.message).toBe('Fatha is missing on the lam');
+    expect(alaHint?.highlightIndex).toBe(1);
+
+    // Wrong vowel (kasra instead of fatha on lam in عَلَىٰ).
+    const alaWrongVowel = describeWordDifference(['L:ع', 'M:fatha', 'L:ل', 'M:kasra', 'L:ى'], ala, 'full', 'en');
+    expect(alaWrongVowel?.message).toBe('Use fatha instead of kasra on the lam');
+    expect(alaWrongVowel?.highlightIndex).toBe(1);
+
+    // splitDisplayWordClusters preserves the entire display word verbatim.
+    for (const w of [malik, kitab, ulaika, ala, ila]) {
+      const disp = w.h ?? w.u;
+      expect(splitDisplayWordClusters(disp).join('')).toBe(disp);
+    }
+  });
+
+  // ---- Review of the alif change ----
+  const wordAt = (ref: string, n: number): WordUnit => ALL_AYAHS.find((a) => a.ref === ref)!.words[n - 1]!;
+  /** Type plain Arabic text ('عَلٰى') and check it. */
+  const typed = (text: string): string[] => clustersToKeys(textToClusters(text, true));
+  const markOf = (text: string, w: WordUnit, level: ComposeLevel = 'full') => checkWord(typed(text), w, level).mark;
+
+  it('a standing alif may sit on the letter before a silent alif maqsura or waw', () => {
+    const cases: Array<[string, number, string[]]> = [
+      ['2:5', 2, ['عَلٰى', 'عَلَٰى', 'عَلَىٰ', 'عَلَى']],
+      ['2:3', 5, ['الصَّلٰوةَ', 'الصَّلَٰوةَ', 'الصَّلَوٰةَ', 'الصَّلَاةَ']],
+      ['2:29', 13, ['فَسَوّٰىهُنَّ', 'فَسَوَّٰىهُنَّ', 'فَسَوَّىٰهُنَّ', 'فَسَوَّاهُنَّ']],
+      ['2:275', 3, ['الرِّبٰوا', 'الرِّبَوٰا', 'الرِّبَا']],
+      ['2:2', 6, ['هُدًى', 'هُدىً']],
+      ['4:92', 8, ['خَطَءًا', 'خَطَءاً', 'خَطَأً']],
+      ['3:22', 11, ['نٰصِرِينَ', 'نَّٰصِرِينَ', 'نَاصِرِينَ']],
+    ];
+    for (const [ref, n, forms] of cases) {
+      for (const f of forms) {
+        expect(markOf(f, wordAt(ref, n)), `${ref}:${n} ${f}`).toBe('correct');
+        expect(wordProgress(typed(f), wordAt(ref, n), 'full'), `${ref}:${n} ${f}`).toBe('complete');
+      }
+    }
+    // The same alif written twice, or moved to a letter that has no long "a", is a mistake.
+    expect(markOf('عَلَٰىٰ', wordAt('2:5', 2))).toBe('close');
+    expect(markOf('عَٰلَى', wordAt('2:5', 2))).toBe('close');
+  });
+
+  it('a long "a" that both spellings write cannot be left out at the marks level', () => {
+    const cases: Array<[string, number, string, string]> = [
+      ['1:4', 1, 'مَلِكِ', 'Standing alif is missing on the meem'], // = 114:2, another word
+      ['33:20', 21, 'قَتَلُوا', 'Standing alif is missing on the qaf'], // = 6:140, another word
+      ['2:2', 2, 'الْكِتَبُ', 'Standing alif is missing on the ta'],
+      ['2:3', 5, 'الصَّلَوةَ', 'Standing alif is missing on the waw'],
+    ];
+    for (const [ref, n, text, message] of cases) {
+      const w = wordAt(ref, n);
+      expect(checkWord(typed(text), w, 'full'), `${ref} ${text}`).toEqual({ mark: 'close', reason: 'marks' });
+      expect(describeWordDifference(typed(text), w, 'full')?.message).toBe(message);
+      // With letters only, the mushaf itself writes the word without the alif.
+      expect(markOf(text, w, 'letters'), `${ref} letters`).toBe('correct');
+    }
+    expect(markOf('مَالِكِ', wordAt('114:2', 1))).toBe('wrong');
+    expect(markOf('مٰلِكِ', wordAt('114:2', 1))).toBe('close');
+    // Everyday spelling leaves these out, so they stay right without it.
+    expect(markOf('هَذَا', wordAt('2:25', 20))).toBe('correct');
+    expect(markOf('الرَّحْمَنِ', wordAt('1:1', 3))).toBe('correct');
+  });
+
+  it('a dotted ya is not accepted for an alif maqsura, nor a sukun on it', () => {
+    for (const level of LEVELS) {
+      expect(markOf('عَلَي', wordAt('2:5', 2), level)).toBe('close');
+      expect(markOf('إِلَي', wordAt('2:14', 9), level)).toBe('close');
+      expect(markOf('فِى', wordAt('2:10', 1), level)).toBe('correct');
+      expect(markOf('فِي', wordAt('2:10', 1), level)).toBe('correct');
+    }
+    expect(markOf('عَلَىْ', wordAt('2:5', 2))).toBe('close');
+    expect(describeWordDifference(typed('عَلَي'), wordAt('2:5', 2), 'full')?.message).toBe('Use alif maqsura (no dots)');
+  });
+
+  it('mixes never build a spelling that is in neither text', () => {
+    const wrong: Array<[string, number, string]> = [
+      ['10:4', 8, 'يَبْدَأُا'], ['5:29', 12, 'جَزَاءُا'], ['7:103', 9, 'وَمَلَئِيهِ'],
+      ['7:161', 18, 'خَطِيئَتِكُمْ'], ['41:44', 9, 'أَعْجَمِيٌّ'], ['72:16', 1, 'وَأَلَوِ'], ['2:73', 5, 'يُحْي'],
+    ];
+    for (const [ref, n, text] of wrong) {
+      expect(markOf(text, wordAt(ref, n)), `${ref} ${text}`).not.toBe('correct');
+    }
+    expect(markOf('أعجمي', wordAt('41:44', 9), 'letters')).toBe('wrong');
+    expect(markOf('خطيئتكم', wordAt('7:161', 18), 'letters')).toBe('close');
+  });
+
+  it('splitting the shown word keeps every byte, for all words, and marks the right letter', () => {
+    const SIGN: Record<string, string> = { fatha: 'fatha', damma: 'damma', kasra: 'kasra' };
+    const rng = makeRng(20260725);
+    let hints = 0;
+    for (const ayah of ALL_AYAHS) {
+      for (const word of ayah.words) {
+        for (const text of [word.h!, word.u]) {
+          expect(splitDisplayWordClusters(text).join('')).toBe(text);
+        }
+        if (rng() > 0.08) continue;
+        // Drop one short vowel of the mushaf spelling: the message must name that vowel and letter.
+        const clusters = textToClusters(word.u, true);
+        const at = Math.floor(rng() * clusters.length);
+        const target = clusters[at]!;
+        const vowel = target.marks.find((m) => m in SIGN);
+        if (!vowel || target.marks.includes('dagger-alef')) continue;
+        const keys = clustersToKeys(
+          clusters.map((c, i) => (i === at ? { ...c, marks: c.marks.filter((m) => m !== vowel) } : c)),
+        );
+        if (checkWord(keys, word, 'full').mark === 'correct') continue;
+        const hint = describeWordDifference(keys, word, 'full')!;
+        hints++;
+        expect(hint, `${ayah.ref} ${word.u}`).toMatchObject({ kind: 'missing-mark', letter: target.letter });
+        expect(hint.message.toLowerCase().startsWith(`${vowel} is missing`), `${ayah.ref} ${word.u} ${hint.message}`).toBe(true);
+        const shown = splitDisplayWordClusters(word.h!);
+        if (shown.length === clusters.length) expect(hint.highlightIndex, `${ayah.ref} ${word.u}`).toBe(at);
+      }
+    }
+    expect(hints).toBeGreaterThan(1500);
+  });
+
+  it('split, joined, missing and extra words keep each explanation with its own word', () => {
+    const words = ALL_AYAHS.find((a) => a.ref === '2:21')!.words; // يَٰٓأَيُّهَا ٱلنَّاسُ ٱعْبُدُوا۟ ...
+    const sols = words.map((w) => ({ keys: solution(w, 'letters') }));
+    const splitFirst = [{ keys: typed('يا') }, { keys: typed('أيها') }, ...sols.slice(1)];
+    const split = checkAyah(splitFirst, words, 'letters').results;
+    expect(split.every((r) => r.mark === 'correct')).toBe(true);
+    expect(split[0]!.typed).toEqual([0, 1]);
+    expect(split[1]!.typed).toEqual([2]);
+
+    const joined = [{ keys: [...sols[0]!.keys, ...sols[1]!.keys] }, ...sols.slice(2)];
+    const j = checkAyah(joined, words, 'letters').results;
+    expect(j.map((r) => r.typed)).toEqual(words.map((_, i) => [Math.max(0, i - 1)]));
+
+    // First word written in two pieces, then a stray word after the second word.
+    const extra = [...splitFirst.slice(0, 3), { keys: ['L:ظ', 'L:ظ'] }, ...sols.slice(2)];
+    const ev = evaluateLettersAnswer(extra, words, 'letters');
+    expect(ev.correctCount).toBe(words.length);
+    expect(ev.extraWords.map((e) => e.afterWord)).toEqual([2]);
   });
 });

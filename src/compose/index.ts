@@ -1,6 +1,8 @@
 export { HAFS_ENCODING_MAP, encodeForHafs } from './encoding.ts';
 export {
   HIJAI_ORDER,
+  LETTER_NAMES,
+  MARK_NAMES,
   MARK_ORDER,
   MARK_UNICODE_ORDER,
   MARK_CHARS,
@@ -17,9 +19,12 @@ export {
 export {
   allSolutions,
   clustersToKeys,
+  isAlifOrHamzaVariant,
+  isCloseLetterSlip,
   isPrefixOfWordSlots,
   marksAreValidPrefix,
   marksMatch,
+  matchesUpToAlifOrHamza,
   matchWordSlots,
   OPTIONAL_MARKS,
   parseClusters,
@@ -34,13 +39,16 @@ export { MAX_LETTER_KEYS, partsFor } from './parts.ts';
 export {
   checkAyah,
   checkWord,
+  describeWordDifference,
   displayWord,
   displayWordUnchecked,
   evaluateLettersAnswer,
+  splitDisplayWordClusters,
   typedToText,
   wordProgress,
   type ExtraWordInfo,
   type LettersEvaluation,
+  type WordDiffHint,
   type WordProgressState,
 } from './check.ts';
 export {

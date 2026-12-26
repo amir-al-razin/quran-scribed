@@ -57,4 +57,6 @@ export interface ComposeCheck extends WordResult {
   reason?: 'letters' | 'marks' | 'missing' | 'extra' | 'swapped'
   /** For adjacent swapped words, the 0-based index of the other word in the pair. */
   swappedWith?: number
+  /** 0-based indices of the non-empty typed words this result was read from. */
+  typed?: number[]
 }
