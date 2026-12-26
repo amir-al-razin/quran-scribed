@@ -23,10 +23,11 @@ test('first load is usable within about 3 seconds on 4x CPU and slow 4G; only fi
   expect(usableMs, `first screen took ${usableMs}ms`).toBeLessThanOrEqual(3500);
 
   // The first screen must not wait for all Quran data or model/font downloads.
+  // Home shows a real example from 112:1, so that one small file is part of the first screen.
   const beforeReady = requests.filter((url) => {
     const path = new URL(url).pathname;
     return (
-      path.includes('/data/ayahs/') ||
+      (path.includes('/data/ayahs/') && !path.endsWith('/data/ayahs/112.json')) ||
       path.includes('/data/pages') ||
       path.includes('/data/trans/') ||
       path.includes('/models/') ||
