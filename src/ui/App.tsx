@@ -275,6 +275,11 @@ export function App() {
     setResumeDraft(null);
   };
 
+  // Practice saves its last change while closing, after Home has already read the draft.
+  const handleDraftSaved = async () => {
+    setDraft(await loadDraft());
+  };
+
   const handlePracticeExit = async () => {
     await reloadDbState();
     setTab('home');
@@ -465,6 +470,7 @@ export function App() {
                 initialDraft={resumeDraft}
                 onUpdateSettings={handleUpdateSettings}
                 onExit={handlePracticeExit}
+                onDraftSaved={handleDraftSaved}
                 onComplete={handlePracticeComplete}
               />
             )}

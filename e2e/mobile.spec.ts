@@ -220,6 +220,21 @@ test('Android back closes sheets and steps back within practice without leaving 
   await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('112:1');
 });
 
+test('work left within the save delay still shows as unfinished on Home', async ({ page }) => {
+  // Hold back the 100 ms draft timer so only the save made while leaving can store the work.
+  await page.addInitScript(() => {
+    const original = window.setTimeout.bind(window);
+    window.setTimeout = ((fn: TimerHandler, delay?: number, ...args: unknown[]) =>
+      original(fn, delay === 100 ? 3_600_000 : delay, ...args)) as typeof window.setTimeout;
+  });
+  await openHome(page);
+  await startPractice(page, { surah: 112, from: 1, to: 1 });
+  await typeWordKeys(page, ['L:ق']);
+  await page.goBack();
+  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('112:1');
+});
+
 test('key presses are fast, rapid taps lose no keys, and no phone keyboard or double-tap zoom opens', async ({ page }) => {
   await openHome(page);
   await startPractice(page, { surah: 112, from: 1, to: 1 });

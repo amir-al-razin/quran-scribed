@@ -94,6 +94,7 @@ interface PracticeViewProps {
   initialDraft?: PracticeDraft | null;
   onUpdateSettings: (patch: Partial<Omit<AppSettings, 'id'>>) => Promise<void>;
   onExit: () => void;
+  onDraftSaved?: () => void;
   onComplete: (completedRange: AyahRange, ratedAgain: boolean) => void;
 }
 
@@ -176,6 +177,7 @@ export function PracticeView({
   initialDraft,
   onUpdateSettings,
   onExit,
+  onDraftSaved,
   onComplete,
 }: PracticeViewProps) {
   const [bundles, setBundles] = useState<Map<number, AyahBundle>>(new Map());
@@ -223,6 +225,8 @@ export function PracticeView({
   stageRef.current = stage;
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
+  const onDraftSavedRef = useRef(onDraftSaved);
+  onDraftSavedRef.current = onDraftSaved;
   const forceExitRef = useRef(false);
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
@@ -307,7 +311,10 @@ export function PracticeView({
   useEffect(() => {
     return () => {
       if (loadingRef.current || skipDraftSaveRef.current) return;
-      void saveDraft(draftRef.current).catch(() => {});
+      // Home may read the draft before this last save lands, so tell it when the save is done.
+      void saveDraft(draftRef.current)
+        .then(() => onDraftSavedRef.current?.())
+        .catch(() => {});
     };
   }, []);
 
