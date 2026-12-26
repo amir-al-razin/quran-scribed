@@ -167,10 +167,12 @@ test('app reports offline readiness and starts offline with cached data and mush
   await page.evaluate(async () => {
     if ('serviceWorker' in navigator) await navigator.serviceWorker.ready;
   });
-  await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await page.reload(); // a reload stays on the same screen
+  await expect(page.getByTestId('offline-data-status')).toBeVisible();
   await context.setOffline(true);
-  await page.reload();
+  await page.reload(); // a reload stays on the same screen
+  await expect(page.getByTestId('offline-data-status')).toBeVisible();
+  await goTab(page, 'Home');
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
   await goTab(page, 'Mushaf');
   await expect(page.locator('.mushaf-word').first()).toBeVisible();
