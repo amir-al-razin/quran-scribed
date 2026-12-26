@@ -3,6 +3,7 @@ import type { PaletteId, ThemeMode } from '../../db';
 import { isNativeAndroid } from './platform';
 import { applyNativeSystemBars } from './systemBars';
 
+// Storage keys stay "quran-scribed-*" so existing saved themes are preserved.
 export const THEME_STORAGE_KEY = 'quran-scribed-theme';
 export const PALETTE_STORAGE_KEY = 'quran-scribed-palette';
 

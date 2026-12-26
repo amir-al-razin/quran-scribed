@@ -30,8 +30,8 @@ test('manifest, icons, screenshots, shortcuts, apple metadata and installability
     shortcuts: Array<{ name: string; url: string }>;
   };
   expect(manifest.id).toBe('/');
-  expect(manifest.name).toBe('Quran-scribed');
-  expect(manifest.short_name).toBe('Quran-scribed');
+  expect(manifest.name).toBe('Quran Scribe');
+  expect(manifest.short_name).toBe('Quran Scribe');
   expect(manifest.description.length).toBeGreaterThan(30);
   expect(manifest.start_url).toBe('/');
   expect(manifest.scope).toBe('/');
@@ -126,7 +126,7 @@ test('Install app entry in Settings and one dismissible Home offer only after fi
     await page.evaluate(() => (window as unknown as { __installPromptCalled?: boolean }).__installPromptCalled)
   ).toBe(true);
   // After accepting, install UI is hidden and persistent storage is requested.
-  await expect(page.getByText('Install Quran-scribed')).toHaveCount(0);
+  await expect(page.getByText('Install Quran Scribe')).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem('quran-scribed-persist-requested')))
     .toBe('1');

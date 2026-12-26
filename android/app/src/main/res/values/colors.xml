@@ -4,23 +4,19 @@
   Runtime system bars follow the chosen palette from the web app.
 -->
 <resources>
-    <!-- Ink accent-fill (light) / icon background -->
-    <color name="qs_accent_fill">#161616</color>
-    <!-- Ink accent / foreground white lines on near-black icon -->
+    <!-- Icon tile & splash background (#111111) -->
+    <color name="qs_accent_fill">#111111</color>
+    <color name="qs_icon_bg">#111111</color>
+    <!-- Foreground white mark on near-black icon -->
     <color name="qs_accent">#ffffff</color>
     <!-- bg (light) -->
     <color name="qs_bg_light">#ffffff</color>
     <!-- Ink bg (dark) -->
     <color name="qs_bg_dark">#121212</color>
-    <!-- Ink icon page surface and rules -->
-    <color name="qs_icon_page">#1c1c1c</color>
-    <color name="qs_rule_tint">#363636</color>
-    <color name="qs_rule_quiet">#8a8a8a</color>
-
     <!-- AppCompat / Capacitor references -->
-    <color name="colorPrimary">@color/qs_accent_fill</color>
-    <color name="colorPrimaryDark">@color/qs_accent_fill</color>
+    <color name="colorPrimary">@color/qs_icon_bg</color>
+    <color name="colorPrimaryDark">@color/qs_icon_bg</color>
     <color name="colorAccent">@color/qs_accent</color>
-    <color name="ic_launcher_background">@color/qs_accent_fill</color>
-    <color name="qs_splash_bg">@color/qs_accent_fill</color>
+    <color name="ic_launcher_background">@color/qs_icon_bg</color>
+    <color name="qs_splash_bg">@color/qs_icon_bg</color>
 </resources>

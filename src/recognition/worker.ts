@@ -65,6 +65,7 @@ const meta = { env: import.meta.env as { BASE_URL?: string } | undefined }; // V
 const rawBase = meta.env?.BASE_URL ?? '/';
 const BASE_URL = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
 const MODEL_URL = `${BASE_URL}models/arabic-ppocrv5-rec.onnx`;
+// Keep existing cache name so returning users keep the downloaded handwriting model.
 const CACHE_NAME = 'quran-scribed-recognition-v1';
 
 const scope = self as unknown as WorkerScope;

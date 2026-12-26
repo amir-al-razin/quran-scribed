@@ -1,4 +1,4 @@
-package io.github.amiralrazin.quranscribed;
+package io.github.amiralrazin.quranscribe;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -65,7 +65,7 @@ public class SystemBarsPlugin extends Plugin {
 
     @PluginMethod
     public void saveFile(PluginCall call) {
-        String filename = call.getString("filename", "quran-scribed-backup.json");
+        String filename = call.getString("filename", "quran-scribe-backup.json");
         String mimeType = call.getString("mimeType", "application/json");
         String content = call.getString("content", "");
         if (content == null) {

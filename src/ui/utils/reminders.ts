@@ -1,6 +1,7 @@
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import { isNativeAndroid } from './platform';
 
+// Keep ID and channel stable so existing scheduled reminders are updated, not duplicated.
 const DAILY_REMINDER_ID = 1001;
 const REMINDER_CHANNEL_ID = 'daily-revision';
 
@@ -55,7 +56,7 @@ export async function scheduleDailyReminder(reminderTime: string): Promise<void>
   await LocalNotifications.cancel({ notifications: [{ id: DAILY_REMINDER_ID }] }).catch(() => {});
   const notification: AndroidNotificationSchema = {
     id: DAILY_REMINDER_ID,
-    title: 'Quran-scribed',
+    title: 'Quran Scribe',
     body: 'Time for your daily Quran revision.',
     channelId: REMINDER_CHANNEL_ID,
     smallIcon: 'ic_stat_notification',

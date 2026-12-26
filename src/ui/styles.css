@@ -1,5 +1,5 @@
 /*
- * Quran-scribed v2 design system
+ * Quran Scribe v2 design system
  *
  * Adapted from Quran.com frontend design tokens:
  *   - docs/reference/quran-com/src_styles_themes__light.scss
@@ -534,14 +534,14 @@ a:hover {
   background: transparent;
   color: var(--text);
   font-size: var(--text-base);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 
 .brand-mark {
   width: 24px;
   height: 24px;
-  color: var(--accent);
+  color: var(--text);
   flex-shrink: 0;
 }
 
@@ -1691,22 +1691,67 @@ a:hover {
   border-style: dashed;
   border-color: var(--border-strong);
   font-size: 1.625rem;
-  line-height: 1.5;
-  min-height: 52px;
-  padding: 2px 2px 4px;
+  line-height: 1;
+  min-height: 60px;
+  padding: 6px 2px 4px;
   color: var(--accent-deep);
+  overflow: visible;
+}
+
+.kb-mark-stack {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.8rem;
+  height: 3.1rem;
+}
+
+/* Pure CSS dotted circle carrier: always clearly lighter than the mark on every OS/font */
+.kb-mark-carrier {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  border: 2px dotted var(--border-strong);
+  transform: translateY(0.32rem);
+  pointer-events: none;
 }
 
 .kb-mark-glyph {
+  position: absolute;
+  left: 50%;
   display: inline-block;
+  font-family: var(--font-ar-hafs);
   font-size: 2.35rem;
-  line-height: 1.25;
-  transform: translateY(-2px);
+  line-height: 1;
+  color: var(--accent-deep);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.kb-mark-glyph.is-above {
+  top: 50%;
+  transform: translate(-50%, -105%);
+}
+
+.kb-mark-glyph.is-below {
+  top: 50%;
+  transform: translate(-50%, -5%);
 }
 
 @media (min-width: 900px) {
   .kb-key.is-mark {
-    min-height: 60px;
+    min-height: 68px;
+  }
+
+  .kb-mark-stack {
+    width: 3rem;
+    height: 3.4rem;
+  }
+
+  .kb-mark-carrier {
+    width: 1.4rem;
+    height: 1.4rem;
   }
 
   .kb-mark-glyph {
@@ -1726,6 +1771,17 @@ a:hover {
   background: var(--accent-fill);
   color: var(--on-accent);
   border-style: solid;
+}
+
+.kb-key.is-mark:active .kb-mark-glyph,
+.kb-key.is-mark.is-pressed .kb-mark-glyph {
+  color: var(--on-accent);
+}
+
+.kb-key.is-mark:active .kb-mark-carrier,
+.kb-key.is-mark.is-pressed .kb-mark-carrier {
+  border-color: var(--on-accent);
+  opacity: 0.55;
 }
 
 /* Space and Backspace row */
@@ -3015,9 +3071,9 @@ a:hover {
   }
 
   .kb-key.is-mark {
-    min-height: 44px;
-    line-height: 1.2;
-    padding: 0 2px 2px;
+    min-height: 50px;
+    line-height: 1.3;
+    padding: 4px 2px 2px;
   }
 
   .kb-actions-row {
@@ -3109,13 +3165,23 @@ a:hover {
   }
 
   .kb-key.is-mark {
-    min-height: 44px;
+    min-height: 46px;
     font-size: 24px;
+    padding: 4px 2px 2px;
+  }
+
+  .kb-mark-stack {
+    width: 2.2rem;
+    height: 2.4rem;
+  }
+
+  .kb-mark-carrier {
+    width: 1.05rem;
+    height: 1.05rem;
   }
 
   .kb-mark-glyph {
     font-size: 1.85rem;
-    transform: translateY(-1px);
   }
 
   .kb-actions-row {

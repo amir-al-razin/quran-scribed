@@ -10,6 +10,7 @@
     <script>
       (function () {
         try {
+          // Storage keys stay "quran-scribed-*" so existing saved settings are not lost.
           var p = localStorage.getItem('quran-scribed-palette');
           var t = localStorage.getItem('quran-scribed-theme');
           document.documentElement.dataset.palette = (p === 'lapis' || p === 'plum') ? p : 'ink';
@@ -25,13 +26,13 @@
     </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Quran-scribed" />
+    <meta name="apple-mobile-web-app-title" content="Quran Scribe" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
-    <title>Quran-scribed</title>
+    <title>Quran Scribe</title>
   </head>
   <body>
     <div id="root"></div>

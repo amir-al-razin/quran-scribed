@@ -13,7 +13,9 @@ export const TOTAL_AYAHS = 6236;
 export const DEFAULT_MAX_GAP_DAYS = 30;
 export const TARGET_RETENTION = 0.95;
 export const BACKUP_SCHEMA_VERSION = 1;
-export const APP_ID = 'quran-scribed';
+export const APP_ID = 'quran-scribe';
+/** Accepted in parseBackup so backups exported before the rename still import. */
+export const LEGACY_APP_IDS: readonly string[] = ['quran-scribed'];
 
 export const RATINGS: readonly Rating[] = ['again', 'hard', 'good', 'easy'];
 export const MARKS: readonly Mark[] = ['correct', 'close', 'wrong'];

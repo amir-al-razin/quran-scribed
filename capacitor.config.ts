@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'io.github.amiralrazin.quranscribed',
-  appName: 'Quran-scribed',
+  appId: 'io.github.amiralrazin.quranscribe',
+  appName: 'Quran Scribe',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
@@ -11,12 +11,12 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchAutoHide: true,
       launchShowDuration: 600,
-      backgroundColor: '#1f7b80',
+      backgroundColor: '#111111',
       showSpinner: false,
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_notification',
-      iconColor: '#1f7b80',
+      iconColor: '#111111',
     },
   },
 };

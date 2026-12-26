@@ -4,6 +4,7 @@
  * and allows downloading all 604 page fonts to Cache Storage from Settings.
  */
 
+// Keep existing cache name so returning users keep offline mushaf fonts.
 const CACHE_NAME = 'quran-scribed-mushaf-v1-fonts';
 const TOTAL_PAGES = 604;
 const loadedPages = new Set<number>();

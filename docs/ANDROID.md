@@ -1,13 +1,13 @@
 # Android app
 
-Quran-scribed ships as an offline-first Android app built with Capacitor 9 from the same web codebase (`src/`). All Quran text, translations, all 604 Madani mushaf page fonts, and the on-device PP-OCRv5 Arabic handwriting recogniser (ONNX model + ONNX Runtime Web WASM) are packaged inside the APK so the app works in airplane mode from the first launch with no downloads. No service worker runs inside the Android app.
+Quran Scribe ships as an offline-first Android app built with Capacitor 9 from the same web codebase (`src/`). All Quran text, translations, all 604 Madani mushaf page fonts, and the on-device PP-OCRv5 Arabic handwriting recogniser (ONNX model + ONNX Runtime Web WASM) are packaged inside the APK so the app works in airplane mode from the first launch with no downloads. No service worker runs inside the Android app.
 
 ## Install the APK on a phone
 
 1. Download `app-debug.apk` from the GitHub Actions workflow artifacts (or take it from `android/app/build/outputs/apk/debug/app-debug.apk` after a local build).
 2. Transfer it to your Android phone (or open the download directly on the phone).
 3. Tap the APK file to install. Android may ask you to allow installing apps from your browser or file manager ("Install unknown apps").
-4. Open **Quran-scribed** from your app drawer. It works offline immediately.
+4. Open **Quran Scribe** from your app drawer. It works offline immediately.
 
 Note: `app-debug.apk` is signed with a local debug key for testing and sideloading. It is not meant for Play Store submission.
 

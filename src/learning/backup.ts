@@ -1,4 +1,4 @@
-import { APP_ID, BACKUP_SCHEMA_VERSION, MAX_BACKUP_BYTES } from './constants';
+import { APP_ID, BACKUP_SCHEMA_VERSION, LEGACY_APP_IDS, MAX_BACKUP_BYTES } from './constants';
 import type { BackupData, BackupFile, JsonObject, TimeInput } from './types';
 import { hasOwn, toMs } from './util';
 import {
@@ -96,8 +96,8 @@ export function parseBackup(text: string): BackupFile {
   const obj = parsed as Record<string, unknown>;
   assertAllowedKeys(obj, TOP_LEVEL_ALLOWED, 'backup', TOP_LEVEL_REQUIRED);
 
-  if (obj.app !== APP_ID) {
-    throw new Error('This is not a Quran-scribed backup (missing or wrong "app" field)');
+  if (obj.app !== APP_ID && !(typeof obj.app === 'string' && LEGACY_APP_IDS.includes(obj.app))) {
+    throw new Error('This is not a Quran Scribe backup (missing or wrong "app" field)');
   }
   if (typeof obj.schemaVersion !== 'number' || !Number.isInteger(obj.schemaVersion)) {
     throw new Error('Backup schemaVersion must be an integer');
@@ -121,7 +121,7 @@ export function parseBackup(text: string): BackupFile {
     : undefined;
 
   const file: BackupFile = {
-    app: APP_ID,
+    app: obj.app as BackupFile['app'],
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: obj.exportedAt,
     cards,

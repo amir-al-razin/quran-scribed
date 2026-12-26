@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Single place for the deployed subfolder path (currently /quran-scribed/ on GitHub Pages).
 const rawBase = process.env.APP_BASE || process.env.VITE_BASE || '/';
 const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
 
@@ -42,15 +43,15 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'icons/*.svg', 'icons/*.png'],
       manifest: {
         id: base,
-        name: 'Quran-scribed',
-        short_name: 'Quran-scribed',
+        name: 'Quran Scribe',
+        short_name: 'Quran Scribe',
         description:
           'Practise Quran ayahs from memory with a letters keyboard, handwriting, or paper photos, check them word by word, and revise on a calm spaced schedule.',
         start_url: base,
         scope: base,
         display: 'standalone',
         orientation: 'any',
-        theme_color: '#161616',
+        theme_color: '#111111',
         background_color: '#ffffff',
         categories: ['education', 'books', 'lifestyle'],
         lang: 'en',
@@ -133,6 +134,7 @@ export default defineConfig({
             urlPattern: ({ url }) => url.pathname.includes('/fonts/quran/hafs/v1/'),
             handler: 'CacheFirst',
             options: {
+              // Keep existing cache name so returning users keep offline mushaf fonts.
               cacheName: 'quran-scribed-mushaf-v1-fonts',
               expiration: {
                 maxEntries: 650,
@@ -148,6 +150,7 @@ export default defineConfig({
               url.pathname.includes('/models/') && url.pathname.endsWith('.mjs'),
             handler: 'CacheFirst',
             options: {
+              // Keep existing cache name so returning users keep the downloaded handwriting model.
               cacheName: 'quran-scribed-recognition-v1',
               expiration: {
                 maxEntries: 10,
@@ -163,6 +166,7 @@ export default defineConfig({
               url.pathname.includes('/data/') || url.pathname.includes('/fonts/'),
             handler: 'CacheFirst',
             options: {
+              // Keep existing cache name so returning users keep cached Quran data and fonts.
               cacheName: 'quran-scribed-assets',
               expiration: {
                 maxEntries: 700,

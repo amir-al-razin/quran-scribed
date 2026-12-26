@@ -239,7 +239,7 @@ export function HomeView({
 
   return (
     <div className={`home-stack ${!hasHistory ? 'is-new-visitor' : ''}`}>
-      <h1 className="sr-only">Quran-scribed</h1>
+      <h1 className="sr-only">Quran Scribe</h1>
       {offlineReady && (
         <p className="offline-ready-line" role="status" data-testid="offline-ready">
           Ready for offline use
@@ -395,7 +395,7 @@ export function HomeView({
         <section className="install-offer" aria-label="Install app" data-testid="install-offer">
           <div className="install-offer-head">
             <div className="stack-xs" style={{ minWidth: 0, flex: 1 }}>
-              <span className="install-offer-title">Install Quran-scribed</span>
+              <span className="install-offer-title">Install Quran Scribe</span>
               <span className="muted" style={{ fontSize: '0.8125rem' }}>
                 Keep it on your home screen and open it offline.
               </span>

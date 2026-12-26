@@ -195,8 +195,8 @@ export function SettingsView({
     const [hhRaw, mmRaw] = settings.reminderTime.split(':');
     const hour = Math.max(0, Math.min(23, Number(hhRaw) || 7));
     const minute = Math.max(0, Math.min(59, Number(mmRaw) || 0));
-    const ics = buildIcs({ hour, minute, title: 'Quran-scribed revision' });
-    downloadTextFile('quran-scribed-daily.ics', ics, 'text/calendar;charset=utf-8');
+    const ics = buildIcs({ hour, minute, title: 'Quran Scribe revision' });
+    downloadTextFile('quran-scribe-daily.ics', ics, 'text/calendar;charset=utf-8');
   };
 
   const handleToggleNotifications = async () => {
@@ -260,7 +260,7 @@ export function SettingsView({
         extras,
       });
       const date = new Date().toISOString().slice(0, 10);
-      const filename = `quran-scribed-backup-${date}.json`;
+      const filename = `quran-scribe-backup-${date}.json`;
       if (isNativeAndroid()) {
         const res = await saveFileWithPicker(filename, json, 'application/json');
         if (res === 'saved') setBackupMessage('Backup exported.');
@@ -672,7 +672,7 @@ export function SettingsView({
           <h2 className="settings-group-title">Install app</h2>
           <div className="setting-row">
             <div className="setting-info">
-              <span className="setting-name">Install Quran-scribed</span>
+              <span className="setting-name">Install Quran Scribe</span>
               <span className="setting-desc">
                 Add it to your home screen and open it without a network after the first load.
               </span>

@@ -97,12 +97,13 @@ export function buildIcs(options: IcsOptions, now: TimeInput = Date.now()): stri
     0,
     0,
   ).getTime();
+  // Keep existing UID format so re-importing the calendar file updates rather than duplicates events.
   const uid = `quran-scribed-${pad2(hour)}${pad2(minute)}-${fnv1a(`${hour}:${minute}:${safeTitle}`)}@quran-scribed.local`;
 
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Quran-scribed//Daily revision reminder//EN',
+    'PRODID:-//Quran Scribe//Daily revision reminder//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',

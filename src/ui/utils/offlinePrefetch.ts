@@ -1,6 +1,7 @@
 import { absoluteAppUrl } from './base';
 import { isNativeApp } from './platform';
 
+// Keep existing cache name so returning users keep cached Quran data and fonts.
 export const ASSET_CACHE_NAME = 'quran-scribed-assets';
 
 export interface OfflineDataStatus {

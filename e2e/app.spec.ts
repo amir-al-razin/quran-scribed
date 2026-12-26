@@ -454,7 +454,7 @@ test('backup export and import round trip with broken file guard', async ({ page
     cards: unknown[];
     attempts: unknown[];
   };
-  expect(parsed.app).toBe('quran-scribed');
+  expect(parsed.app).toBe('quran-scribe');
   expect(parsed.schemaVersion).toBe(1);
   expect(parsed.cards.length).toBeGreaterThanOrEqual(1);
   expect(parsed.attempts.length).toBeGreaterThanOrEqual(1);

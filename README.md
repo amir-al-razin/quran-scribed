@@ -1,4 +1,4 @@
-# Quran-scribed
+# Quran Scribe
 
 Write Quran ayahs from memory on a calm digital *lawh* (writing tablet), check your writing honestly word by word, and return to each portion on a spaced schedule. Everything runs on your device and works offline after the first load.
 

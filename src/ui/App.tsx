@@ -22,6 +22,7 @@ import { MushafView } from './components/MushafView';
 import { ProgressView } from './components/ProgressView';
 import { SettingsView } from './components/SettingsView';
 import { OnboardingFlow } from './components/OnboardingFlow';
+import { BrandMark } from './components/BrandMark';
 import { useInstallInfo } from './utils/install';
 import { applyPwaUpdate, initPwa } from './utils/pwa';
 import {
@@ -39,17 +40,6 @@ type TabId = 'home' | 'practice' | 'mushaf' | 'progress' | 'settings';
 
 function rangeKey(r: AyahRange): string {
   return `${r.surah}:${r.from}-${r.to}`;
-}
-
-function BrandMark() {
-  return (
-    <svg className="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
-      <rect x="4" y="3" width="20" height="22" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <line x1="8" y1="9.5" x2="20" y2="9.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.6" />
-      <line x1="8" y1="14" x2="20" y2="14" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.6" />
-      <line x1="8" y1="18.5" x2="15" y2="18.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
 }
 
 export function App() {
@@ -74,6 +64,7 @@ export function App() {
   const [installDismissed, setInstallDismissed] = useState(() => {
     if (typeof window === 'undefined') return false;
     try {
+      // Keep existing localStorage key so returning users do not see the dismissed offer again.
       return window.localStorage.getItem('quran-scribed-install-offer-dismissed') === '1';
     } catch {
       return false;
@@ -166,6 +157,7 @@ export function App() {
   useEffect(() => {
     if (!installInfo.installed || typeof window === 'undefined') return;
     try {
+      // Keep existing localStorage key so returning users do not trigger an extra storage prompt.
       if (window.localStorage.getItem('quran-scribed-persist-requested') === '1') return;
       window.localStorage.setItem('quran-scribed-persist-requested', '1');
     } catch {
@@ -231,7 +223,7 @@ export function App() {
       const now = new Date();
       const [hh, mm] = settings.reminderTime.split(':').map(Number);
       if (now.getHours() === hh && now.getMinutes() === mm) {
-        new Notification('Quran-scribed', {
+        new Notification('Quran Scribe', {
           body: `${due.length} ${due.length === 1 ? 'portion is' : 'portions are'} due for revision.`,
         });
       }
@@ -398,7 +390,7 @@ export function App() {
         <div className="sidebar-brand">
           <button type="button" className="brand" onClick={() => setTab('home')}>
             <BrandMark />
-            <span>Quran-scribed</span>
+            <span>Quran Scribe</span>
           </button>
         </div>
 
@@ -429,7 +421,7 @@ export function App() {
       <header className={`mobile-topbar ${tab === 'practice' ? 'is-hidden' : ''}`}>
         <button type="button" className="brand" onClick={() => setTab('home')}>
           <BrandMark />
-          <span>Quran-scribed</span>
+          <span>Quran Scribe</span>
         </button>
         {(isOffline || hasHistory) && (
           <span className="muted tabular" style={{ fontSize: '0.75rem' }}>

@@ -32,7 +32,7 @@ describe('buildIcs', () => {
     expect(physical[physical.length - 1]).toBe('END:VCALENDAR');
     const text = unfold(ics);
     expect(text).toContain('VERSION:2.0');
-    expect(text).toContain('PRODID:-//Quran-scribed//Daily revision reminder//EN');
+    expect(text).toContain('PRODID:-//Quran Scribe//Daily revision reminder//EN');
     expect(text).toContain('CALSCALE:GREGORIAN');
     expect(text).toContain('BEGIN:VEVENT');
     expect(text).toContain('UID:quran-scribed-0705-');

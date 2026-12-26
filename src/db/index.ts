@@ -163,6 +163,7 @@ class QuranScribedDB extends Dexie {
   inkSnapshots!: Table<InkSnapshot, string>;
 
   constructor() {
+    // Keep database name "quran-scribed" so existing users never lose practice history or drafts.
     super('quran-scribed');
     this.version(1).stores({
       settings: 'id',

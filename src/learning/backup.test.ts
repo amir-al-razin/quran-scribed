@@ -36,7 +36,7 @@ describe('exportBackup and parseBackup', () => {
     const text = exportBackup(data, NOW);
     expect(text.endsWith('\n')).toBe(true);
     const parsed = parseBackup(text);
-    expect(parsed.app).toBe('quran-scribed');
+    expect(parsed.app).toBe('quran-scribe');
     expect(parsed.schemaVersion).toBe(1);
     expect(parsed.exportedAt).toBe(NOW);
     expect(parsed.cards).toEqual(data.cards);
@@ -54,6 +54,15 @@ describe('exportBackup and parseBackup', () => {
     expect(parsed.attempts).toEqual([]);
   });
 
+  it('imports legacy backups created before the rename (app: "quran-scribed")', () => {
+    const legacy = backupObject();
+    legacy.app = 'quran-scribed';
+    const parsed = parseBackup(JSON.stringify(legacy));
+    expect(parsed.app).toBe('quran-scribed');
+    expect(parsed.cards).toHaveLength(1);
+    expect(parsed.attempts).toHaveLength(1);
+  });
+
   it('rejects broken JSON and wrong envelopes with clear errors', () => {
     expect(() => parseBackup('')).toThrow(/empty/i);
     expect(() => parseBackup('   ')).toThrow(/empty/i);
@@ -64,7 +73,7 @@ describe('exportBackup and parseBackup', () => {
 
     const wrongApp = backupObject();
     wrongApp.app = 'other-app';
-    expect(() => parseBackup(JSON.stringify(wrongApp))).toThrow(/not a Quran-scribed backup/i);
+    expect(() => parseBackup(JSON.stringify(wrongApp))).toThrow(/not a Quran Scribe backup/i);
 
     const missingVersion = backupObject();
     delete missingVersion.schemaVersion;

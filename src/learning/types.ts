@@ -101,7 +101,7 @@ export interface BackupData {
 }
 
 export interface BackupFile {
-  app: 'quran-scribed';
+  app: 'quran-scribe' | 'quran-scribed';
   schemaVersion: 1;
   exportedAt: number;
   cards: LearningCard[];

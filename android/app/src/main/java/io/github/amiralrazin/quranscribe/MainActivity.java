@@ -1,4 +1,4 @@
-package io.github.amiralrazin.quranscribed;
+package io.github.amiralrazin.quranscribe;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

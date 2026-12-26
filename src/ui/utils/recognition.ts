@@ -3,6 +3,7 @@ import { getRecognizer } from '../services';
 import { absoluteAppUrl } from './base';
 import { isNativeAndroid } from './platform';
 
+// Keep existing cache name so returning users keep the downloaded handwriting model.
 export const RECOGNITION_CACHE_NAME = 'quran-scribed-recognition-v1';
 export const RECOGNITION_MODEL_URL = '/models/arabic-ppocrv5-rec.onnx';
 

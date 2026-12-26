@@ -19,6 +19,15 @@ interface LetterKeyboardProps {
   highlightCheck?: boolean;
 }
 
+const BELOW_MARKS = new Set(['\u0650', '\u064D', '\u0655', '\u0656']);
+
+function isBelowMark(label: string): boolean {
+  for (const ch of label) {
+    if (BELOW_MARKS.has(ch)) return true;
+  }
+  return false;
+}
+
 export function chooseCols(count: number, containerWidth = 360): number {
   if (count <= 6) return Math.max(1, count);
   if (count <= 8) return 4;
@@ -146,7 +155,14 @@ export function LetterKeyboard({
                     if (e.detail === 0) triggerKey(k);
                   }}
                 >
-                  <span className="kb-mark-glyph" aria-hidden="true">{k.label}</span>
+                  <span className="kb-mark-stack" aria-hidden="true">
+                    <span className="kb-mark-carrier" />
+                    <span
+                      className={`kb-mark-glyph ${isBelowMark(k.label) ? 'is-below' : 'is-above'}`}
+                    >
+                      {'\u00A0' + k.label.replace(/^\u25CC/, '')}
+                    </span>
+                  </span>
                 </button>
               );
             })}
