@@ -57,7 +57,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
     await expect(page.getByLabel('Unfinished draft')).toBeVisible();
   });
 
-  test('Items 1, 2, 3, 4: letters mushaf spelling, dagger-alef key, ya dots, key names, close hamza & specific diff message', async ({ page }) => {
+  test('Items 1, 2, 3, 4: letters mushaf spelling, dagger-alef key, ya dots, close hamza & specific diff message', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
 
     // 1:4 at letters level: mushaf spelling م ل ك passes.
@@ -70,17 +70,14 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
     await page.getByTestId('kb-check').click();
     await expect(page.getByTestId('check-status')).toContainText('Every word right');
 
-    // Back to write and switch to full level: dagger-alef key is offered, fatha & standing alif have readable names.
+    // Back to write and switch to full level: dagger-alef key is offered.
     await page.getByRole('button', { name: 'Edit' }).click();
     await page.getByTestId('practice-options-btn').click();
     await page.getByTestId('opt-level-full').click();
     await page.getByRole('button', { name: 'Close' }).click();
 
     await expect(page.locator('[data-key-id="M:dagger-alef"]')).toBeVisible();
-    await expect(page.getByTestId('kb-sub-M:fatha')).toHaveText('fatha');
-    await expect(page.getByTestId('kb-sub-M:dagger-alef')).toHaveText('standing alif');
     await expect(page.getByTestId('kb-ya-dots')).toBeVisible();
-    await expect(page.getByTestId('kb-sub-L:ي')).toHaveText('ya');
 
     // Check no horizontal overflow at 360px wide.
     const overflow360 = await page.evaluate(
@@ -100,18 +97,13 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
     await page.getByTestId('kb-check').click();
     await expect(page.getByTestId('check-status')).toContainText('Every word right');
 
-    // 2:14 letters level: shows both ya and alif maqsura with readable names; wrong hamza stays "close" with exact message & highlight.
+    // 2:14 letters level: shows both ya and alif maqsura apart; wrong hamza stays "close" with exact message & highlight.
     await page.getByTestId('practice-home-btn').click();
     await startPractice(page, { surah: 2, from: 14, to: 14 });
     await page.getByTestId('practice-options-btn').click();
     await page.getByTestId('opt-level-letters').click();
     await page.getByRole('button', { name: 'Close' }).click();
 
-    await expect(page.getByTestId('kb-sub-L:ا')).toHaveText('alif');
-    await expect(page.getByTestId('kb-sub-L:إ')).toHaveText('hamza below');
-    await expect(page.getByTestId('kb-sub-L:آ')).toHaveText('madd');
-    await expect(page.getByTestId('kb-sub-L:ي')).toHaveText('ya');
-    await expect(page.getByTestId('kb-sub-L:ى')).toHaveText('alif maqsura');
     await expect(page.getByTestId('kb-ya-dots')).toBeVisible();
 
     // Type 2:14 word 9 (إلى) using plain alif (ا ل ى) to trigger "close" + exact hint.
@@ -170,7 +162,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
 
   for (const width of [360, 393]) {
     for (const lang of ['en', 'bn'] as const) {
-      test(`key names are readable and whole at ${width}px (${lang})`, async ({ page }) => {
+      test(`keys show no names and every sign stays inside its key at ${width}px (${lang})`, async ({ page }) => {
         await page.setViewportSize({ width, height: 740 });
         await openHome(page);
         await page.evaluate(async (cueLang) => {
@@ -195,24 +187,23 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
         const problems = await page.evaluate(() => {
           const out: string[] = [];
           for (const key of Array.from(document.querySelectorAll('.kb-key'))) {
-            const sub = key.querySelector('.kb-key-sub');
-            if (!sub) continue;
+            const id = key.getAttribute('data-key-id');
+            if (/[a-z\u0980-\u09FF]/i.test(key.textContent ?? '')) out.push(`name on ${id}`);
             const box = key.getBoundingClientRect();
-            const range = document.createRange();
-            range.selectNodeContents(sub);
-            for (const r of Array.from(range.getClientRects())) {
-              if (r.left < box.left || r.right > box.right || r.bottom > box.bottom) out.push(`cut: ${sub.textContent}`);
+            const signs = Array.from(key.querySelectorAll('.kb-mark-svg path, .kb-ya-dots'));
+            if (id?.startsWith('M:') && signs.length !== 1) out.push(`no sign on ${id}`);
+            for (const sign of signs) {
+              const r = sign.getBoundingClientRect();
+              if (r.width < 4 || r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom) {
+                out.push(`sign outside ${id}`);
+              }
             }
-            if (parseFloat(getComputedStyle(sub).fontSize) < 10.5) out.push(`small: ${sub.textContent}`);
-            const dots = key.querySelector('.kb-ya-dots');
-            if (dots && dots.getBoundingClientRect().bottom > sub.getBoundingClientRect().top) out.push('ya dots touch the name');
           }
           const check = document.querySelector('[data-testid="kb-check"]')!.getBoundingClientRect();
           if (check.bottom > window.innerHeight) out.push('Check is off screen');
           return out;
         });
         expect(problems).toEqual([]);
-        await expect(page.locator('.kb-key-sub')).toHaveCount(14);
       });
     }
   }

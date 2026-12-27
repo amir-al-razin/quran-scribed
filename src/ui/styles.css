@@ -1797,20 +1797,17 @@ a:hover {
   font-family: var(--font-ar-hafs);
   font-size: 1.875rem; /* 30px */
   font-weight: 400;
-  line-height: 1.25;
+  line-height: 1.5;
   min-height: 54px;
-  min-width: 0;
-  padding: 2px 0 4px;
+  padding: 0 2px 6px;
   border: 1px solid var(--hairline);
   border-bottom: 2px solid var(--border-strong);
   border-radius: var(--r-sm);
   background: var(--bg);
   color: var(--text);
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
   overflow: visible;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -1818,28 +1815,10 @@ a:hover {
   transition: transform 60ms ease-out; /* colours switch at once, or a letter vanishes mid-fade */
 }
 
-.kb-key.has-sub-row {
-  min-height: 62px;
-  justify-content: flex-start;
-  padding-top: 7px;
-}
-
-.kb-key.is-alif-sign .kb-letter-glyph {
-  font-size: 2.05rem;
-  line-height: 1.1;
-}
-
+/* The font draws a lone ya without its dots, so they are added to tell it from alif maqsura. */
 .kb-letter-glyph-wrap {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1.15;
-}
-
-.kb-letter-glyph {
   display: inline-block;
-  line-height: 1.15;
 }
 
 .kb-ya-dots {
@@ -1859,60 +1838,10 @@ a:hover {
   background: currentColor;
 }
 
-.kb-key-sub {
-  font-family: var(--font-ui);
-  font-size: 0.6875rem; /* 11px */
-  font-weight: 500;
-  line-height: 1.05;
-  letter-spacing: 0;
-  color: var(--text-muted);
-  text-align: center;
-  max-width: 100%;
-  direction: ltr;
-  pointer-events: none;
-}
-
-.kb-key-sub.bn-text {
-  font-family: var(--font-bn);
-  font-size: 0.6875rem;
-  line-height: 1.15;
-}
-
-.kb-key:active .kb-key-sub,
-.kb-key.is-pressed .kb-key-sub {
-  color: var(--on-accent);
-  opacity: 0.9;
-}
-
-/* The dots of ya hang below its bowl: keep them clear of the name. */
-.kb-key.is-ya .kb-key-sub {
-  margin-top: 5px;
-}
-
-/* Seven keys a row on a narrow phone: "maqsura" keeps a little air on both sides. */
-@media (max-width: 379px) {
-  .kb-key[data-key-id='L:ى'] .kb-key-sub:not(.bn-text) {
-    font-size: 0.65625rem; /* 10.5px */
-  }
-}
-
 @media (min-width: 768px) {
   .kb-key {
     font-size: 2rem; /* 32px */
     min-height: 64px;
-  }
-
-  .kb-key.has-sub-row {
-    min-height: 70px;
-  }
-
-  .kb-key.is-alif-sign .kb-letter-glyph {
-    font-size: 2.25rem;
-  }
-
-  .kb-key-sub,
-  .kb-key-sub.bn-text {
-    font-size: 0.75rem;
   }
 
   .kb-grid {
@@ -1941,138 +1870,34 @@ a:hover {
   border-color: var(--border-strong);
   font-size: 1.625rem;
   line-height: 1;
-  min-height: 68px;
-  padding: 5px 2px 4px;
+  min-height: 60px;
+  padding: 6px 2px 4px;
   color: var(--accent-deep);
   overflow: visible;
-  gap: 3px;
-}
-
-.kb-mark-stack {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.6rem;
-  height: 2.35rem;
-}
-
-/* Pure CSS dotted circle carrier: always clearly lighter than the mark on every OS/font */
-.kb-mark-carrier {
-  width: 1.15rem;
-  height: 1.15rem;
-  border-radius: 50%;
-  border: 2px dotted var(--border-strong);
-  pointer-events: none;
-}
-
-.kb-mark-stack.is-above-mark .kb-mark-carrier {
-  transform: translateY(0.38rem);
-}
-
-.kb-mark-stack.is-below-mark .kb-mark-carrier {
-  transform: translateY(-0.34rem);
 }
 
 .kb-mark-svg {
-  position: absolute;
-  left: 50%;
-  width: 1.8rem;
-  height: 1.1rem;
-  color: var(--accent-deep);
-  pointer-events: none;
+  display: block;
+  width: auto;
+  height: 3rem;
+  overflow: visible;
 }
 
-.kb-mark-svg.is-above {
-  top: 0;
-  transform: translateX(-50%);
-}
-
-.kb-mark-svg.is-above.is-tall {
-  top: -2px;
-  width: 1.85rem;
-  height: 1.25rem;
-}
-
-.kb-mark-svg.is-below {
-  bottom: 0;
-  transform: translateX(-50%);
-}
-
-.kb-mark-glyph {
-  position: absolute;
-  left: 50%;
-  display: inline-block;
-  font-family: var(--font-ar-hafs);
-  font-size: 2.35rem;
-  line-height: 1;
-  color: var(--accent-deep);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.kb-mark-glyph.is-above {
-  top: 50%;
-  transform: translate(-50%, -105%);
-}
-
-.kb-mark-glyph.is-below {
-  top: 50%;
-  transform: translate(-50%, -5%);
-}
-
-/* Short phones: two rows of letters and two of marks must leave Check on screen. */
-@media (max-height: 780px) and (max-width: 767px) {
-  .kb-dock,
-  .kb-inner {
-    gap: 6px;
-  }
-
-  .kb-dock {
-    padding-bottom: calc(var(--s-2) + env(safe-area-inset-bottom, 0px));
-  }
-
-  .kb-key.has-sub-row {
-    padding-top: 4px;
-  }
-
-  .kb-key.is-mark {
-    min-height: 56px;
-    padding: 4px 0 1px;
-    gap: 0;
-  }
-
-  .kb-key.is-mark .bn-text {
-    line-height: 1.05;
-  }
+.kb-mark-circle {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 0 3.366;
 }
 
 @media (min-width: 900px) {
   .kb-key.is-mark {
-    min-height: 76px;
-  }
-
-  .kb-mark-stack {
-    width: 2.9rem;
-    height: 2.7rem;
-  }
-
-  .kb-mark-carrier {
-    width: 1.25rem;
-    height: 1.25rem;
+    min-height: 68px;
   }
 
   .kb-mark-svg {
-    width: 2rem;
-    height: 1.25rem;
-  }
-
-  .kb-mark-svg.is-above.is-tall {
-    height: 1.4rem;
-  }
-
-  .kb-mark-glyph {
-    font-size: 2.6rem;
+    height: 3.4rem;
   }
 }
 
@@ -2090,16 +1915,9 @@ a:hover {
   border-style: solid;
 }
 
-.kb-key.is-mark:active .kb-mark-glyph,
-.kb-key.is-mark.is-pressed .kb-mark-glyph,
-.kb-key.is-mark:active .kb-mark-svg,
-.kb-key.is-mark.is-pressed .kb-mark-svg {
-  color: var(--on-accent);
-}
-
-.kb-key.is-mark:active .kb-mark-carrier,
-.kb-key.is-mark.is-pressed .kb-mark-carrier {
-  border-color: var(--on-accent);
+.kb-key.is-mark:active .kb-mark-circle,
+.kb-key.is-mark.is-pressed .kb-mark-circle {
+  stroke: var(--on-accent);
   opacity: 0.55;
 }
 
@@ -3546,29 +3364,6 @@ a:hover {
     padding: 0 2px 2px;
   }
 
-  .kb-key.has-sub-row {
-    min-height: 44px;
-    padding: 0 0 1px;
-    font-size: 21px;
-    gap: 0;
-  }
-
-  .kb-key.has-sub-row .kb-letter-glyph,
-  .kb-key.has-sub-row.is-alif-sign .kb-letter-glyph {
-    font-size: inherit;
-    line-height: 1.1;
-  }
-
-  .kb-key.is-ya .kb-key-sub {
-    margin-top: 4px;
-  }
-
-  .kb-key .kb-key-sub,
-  .kb-key .kb-key-sub.bn-text {
-    font-size: 0.625rem; /* 10px: seven keys share less than half the screen */
-    line-height: 1;
-  }
-
   .kb-key.is-mark {
     min-height: 46px;
     font-size: 24px;
@@ -3576,23 +3371,8 @@ a:hover {
     gap: 0;
   }
 
-  .kb-mark-stack {
-    width: 2.2rem;
-    height: 1.65rem;
-  }
-
-  .kb-mark-carrier {
-    width: 0.9rem;
-    height: 0.9rem;
-  }
-
-  .kb-mark-svg,
-  .kb-mark-svg.is-above.is-tall {
-    height: 0.95rem;
-  }
-
-  .kb-mark-glyph {
-    font-size: 1.85rem;
+  .kb-mark-svg {
+    height: 2.45rem;
   }
 
   .kb-actions-row {
