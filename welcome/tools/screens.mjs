@@ -76,6 +76,7 @@ async function capture(palette, theme) {
   await page.getByTestId('surah-row-112').click();
   await page.getByLabel('From ayah').fill('1');
   await page.getByLabel('To ayah').fill('1');
+  await page.getByTestId('sheet-from-memory').click();
   await page.getByTestId('start-practice-btn').click();
   await page.getByTestId('practice-options-btn').click();
   await page.getByText('Letters and marks', { exact: true }).click();
