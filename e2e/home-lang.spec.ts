@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openHome, startPractice, typeWordKeys } from './helpers';
+import { openHome, startPractice, typeWordKeys, checkLetters, toWriting } from './helpers';
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -74,6 +74,8 @@ test('Settings has only English and Bangla; switching to Bangla shows only Bangl
 
   await goTab(page, 'Home');
   await page.getByTestId('home-start-112').click();
+  await expect(page.locator('.read-translation')).toHaveAttribute('lang', 'bn');
+  await toWriting(page);
   await expect(page.getByTestId('letters-stage')).toBeVisible();
   await expect(page.locator('.cue-line-bn')).toBeVisible();
   await expect(page.locator('.cue-line-en')).toHaveCount(0);
@@ -199,6 +201,6 @@ test('practice labels, no em dashes, and balanced 2:255 keyboard on 360x740', as
   await page.getByRole('button', { name: 'Back to home' }).click();
   await startPractice(page, { surah: 112, from: 1, to: 1 });
   await typeWordKeys(page, ['L:ق', 'L:ل']);
-  await page.getByTestId('kb-check').click();
-  await expect(page.getByTestId('continue-to-rate-btn')).toContainText('Next: rate recall');
+  await checkLetters(page);
+  await expect(page.getByTestId('continue-to-rate-btn')).toContainText('Finish');
 });

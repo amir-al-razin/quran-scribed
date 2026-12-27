@@ -302,6 +302,23 @@ export function checkAyah(
   const COST_SWAP = 0.5;
   const COST_JOIN_WRONG = 0.6;
 
+  // Tie-breaks: a wrong word belongs to the expected word it looks most like, and otherwise to the
+  // earliest one, so one unfinished first word is not compared with the last word of the ayah.
+  const LIKENESS = 1e-4;
+  const EPS = 1e-9;
+  const likeness = (expIdx: number, typIdx: number): number => {
+    const t = typedLetters[typIdx]!;
+    const e = expLetterArr[expIdx]![0] ?? '';
+    const max = Math.max(t.length, e.length);
+    if (max === 0) return 0;
+    const min = Math.min(t.length, e.length);
+    let head = 0;
+    while (head < min && t[head] === e[head]) head++;
+    let tail = 0;
+    while (tail < min - head && t[t.length - 1 - tail] === e[e.length - 1 - tail]) tail++;
+    return (head + tail) / max;
+  };
+
   const INF = 1e9;
   const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(INF));
   const op: Int8Array[] = Array.from({ length: n + 1 }, () => new Int8Array(m + 1));
@@ -340,14 +357,14 @@ export function checkAyah(
       const tj = j - 1;
       const tLen = typedLetters[tj]!.length;
       const fc = fastCheck(ei, tj);
-      const subCost = fc === 0 ? COST_MATCH : fc === 1 ? COST_CLOSE : COST_SUB;
+      const subCost = fc === 0 ? COST_MATCH : fc === 1 ? COST_CLOSE : COST_SUB - LIKENESS * likeness(ei, tj);
 
       let best = dpPrev[j - 1]! + subCost;
       let bestOp = 1;
       let bestSpan = 1;
 
       const delCost = dpPrev[j]! + COST_GAP;
-      if (delCost < best) {
+      if (delCost < best - EPS || (fc === 2 && delCost <= best + EPS)) {
         best = delCost;
         bestOp = 2;
         bestSpan = 1;

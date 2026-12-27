@@ -212,7 +212,10 @@ test('new version banner appears, never reloads in practice, and reloads only on
     await expect(page.getByTestId('update-banner')).toBeVisible();
     await page.getByTestId('update-reload-btn').click();
     await expect(page.getByTestId('surah-search-input')).toBeVisible();
-    await expect(page.getByTestId('offline-ready')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('update-banner')).toHaveCount(0);
+    // The offline note was already shown once, so the new version does not repeat it.
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId('offline-ready')).toHaveCount(0);
   } finally {
     writeFileSync(swFile, originalSw);
   }

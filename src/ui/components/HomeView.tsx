@@ -4,15 +4,16 @@ import type { Attempt, AyahRange, SurahMeta, WordUnit } from '../../types';
 import type { PracticeDraft, PracticeInputMode } from '../../db';
 import {
   displayWordUnchecked,
-  dueCards,
+  dueNowCards,
   getAyah,
   partsFor,
   surahNameGlyph,
   surahProgress,
   type LearningCard,
 } from '../services';
-import { formatNextDate, formatRange } from '../utils/format';
+import { formatRange, formatWhen } from '../utils/format';
 import { BottomSheet } from './BottomSheet';
+import { ConfirmSheet } from './ConfirmSheet';
 import { InstallAppActions } from './InstallApp';
 import type { InstallInfo } from '../utils/install';
 import { useRemembered } from '../utils/viewState';
@@ -67,6 +68,8 @@ interface HomeViewProps {
   draft: PracticeDraft | null;
   retryQueue: AyahRange[];
   practiceMode: PracticeInputMode;
+  readFirst: boolean;
+  onReadFirstChange: (value: boolean) => void;
   onStartPractice: (range: AyahRange, mode: 'practice' | 'joining', inputMethod?: PracticeInputMode) => void;
   onResumeDraft: () => void;
   onDiscardDraft: () => void;
@@ -83,6 +86,8 @@ export function HomeView({
   draft,
   retryQueue,
   practiceMode,
+  readFirst,
+  onReadFirstChange,
   onStartPractice,
   onResumeDraft,
   onDiscardDraft,
@@ -102,6 +107,7 @@ export function HomeView({
   };
   const [selectedSurah, setSelectedSurah] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [fromText, setFromText] = useState<string>('1');
   const [toText, setToText] = useState<string>(String(Math.min(3, defaultSurah.ayahs)));
   const [sheetMethod, setSheetMethod] = useState<PracticeInputMode>(practiceMode);
@@ -122,7 +128,8 @@ export function HomeView({
 
   const activeSurah = (selectedSurah !== null ? surahs.find((s) => s.n === selectedSurah) : undefined) ?? defaultSurah;
   const now = Date.now();
-  const due = dueCards(cards, now);
+  const due = dueNowCards(cards, now);
+  const dueIds = new Set(due.map((c) => c.id));
   const hasHistory = cards.length > 0 || attempts.length > 0 || !!draft;
 
   const progressList = useMemo(
@@ -177,8 +184,8 @@ export function HomeView({
   const nextDueRange = nonRetryDue[0]?.range ?? retryQueue[0] ?? due[0]?.range ?? null;
 
   // Split into due-now (mushaf order, retries last) and coming-up (chronological) so copy matches order.
-  const dueNowCards = [...cards]
-    .filter((c) => c.due <= now || retryKeys.has(`${c.range.surah}:${c.range.from}-${c.range.to}`))
+  const dueNowList = [...cards]
+    .filter((c) => dueIds.has(c.id) || retryKeys.has(`${c.range.surah}:${c.range.from}-${c.range.to}`))
     .sort(
       (a, b) =>
         Number(retryKeys.has(`${a.range.surah}:${a.range.from}-${a.range.to}`)) -
@@ -189,7 +196,7 @@ export function HomeView({
     );
 
   const comingUpCards = [...cards]
-    .filter((c) => c.due > now && !retryKeys.has(`${c.range.surah}:${c.range.from}-${c.range.to}`))
+    .filter((c) => !dueIds.has(c.id) && !retryKeys.has(`${c.range.surah}:${c.range.from}-${c.range.to}`))
     .sort(
       (a, b) =>
         a.due - b.due ||
@@ -266,6 +273,15 @@ export function HomeView({
   };
 
   const range = normalizedRange();
+  const hasNewAyahs = useMemo(() => {
+    const known = new Set<number>();
+    for (const at of attempts) {
+      if (at.range.surah !== range.surah) continue;
+      for (let a = at.range.from; a <= at.range.to; a += 1) known.add(a);
+    }
+    for (let a = range.from; a <= range.to; a += 1) if (!known.has(a)) return true;
+    return false;
+  }, [attempts, range.surah, range.from, range.to]);
   const surah112 = surahs.find((s) => s.n === 112);
 
   return (
@@ -282,7 +298,7 @@ export function HomeView({
           <div className="home-intro-copy">
             <h2 className="home-intro-title">Memorise the Quran by writing it from memory</h2>
             <p className="home-intro-desc">
-              Choose an ayah, write it from memory, and the app checks every word.
+              Read an ayah, hide it, then write it. The app checks every word.
             </p>
           </div>
           <HomePreview />
@@ -324,7 +340,7 @@ export function HomeView({
             Unfinished <strong className="tabular">{formatRange(draft.range)}</strong>
           </span>
           <div className="row">
-            <button type="button" className="btn btn-sm btn-quiet" onClick={onDiscardDraft}>
+            <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDiscardOpen(true)}>
               Discard
             </button>
             <button type="button" className="btn btn-sm btn-primary" onClick={onResumeDraft}>
@@ -360,9 +376,9 @@ export function HomeView({
             </button>
           </div>
 
-          {dueNowCards.length > 1 && (
+          {dueNowList.length > 1 && (
             <ul className="list-clean">
-              {dueNowCards.slice(0, 6).map((card) => {
+              {dueNowList.slice(0, 6).map((card) => {
                 const s = surahs.find((x) => x.n === card.range.surah);
                 const isRetry = retryKeys.has(`${card.range.surah}:${card.range.from}-${card.range.to}`);
                 return (
@@ -405,7 +421,7 @@ export function HomeView({
                       {s && <span className="muted" style={{ fontWeight: 400 }}>{s.nameEn}</span>}
                     </div>
                     <div className="muted tabular" style={{ fontSize: '0.75rem' }}>
-                      {formatNextDate(card.due, now)}
+                      {formatWhen(card.due, now)}
                     </div>
                   </div>
                   <button
@@ -473,7 +489,6 @@ export function HomeView({
         <p className="home-progress-line tabular" data-testid="home-progress-line">
           {startedAyahs} {startedAyahs === 1 ? 'ayah' : 'ayahs'} practised
           {surahsStarted > 0 ? ` · ${surahsStarted} ${surahsStarted === 1 ? 'surah' : 'surahs'}` : ''}
-          {due.length > 0 ? ` · ${due.length} due` : ''}
         </p>
       )}
 
@@ -498,7 +513,6 @@ export function HomeView({
             const p = progressBySurah.get(s.n);
             const isSelected = selectedSurah !== null && s.n === selectedSurah;
             const started = p?.started ?? 0;
-            const pct = s.ayahs > 0 ? Math.round((started / s.ayahs) * 100) : 0;
             return (
               <button
                 key={s.n}
@@ -515,7 +529,7 @@ export function HomeView({
                     <span className="surah-name-en">{s.nameEn}</span>
                     <span className="surah-meta tabular">
                       {s.meaningEn} · {s.ayahs} ayahs
-                      {started > 0 ? ` · ${pct}%` : ''}
+                      {started > 0 ? ` · ${started} practised` : ''}
                     </span>
                   </div>
                 </div>
@@ -536,6 +550,20 @@ export function HomeView({
       </section>
 
       {/* Quiet saved cards list already handled by Coming up above */}
+
+      <ConfirmSheet
+        open={discardOpen && draft !== null}
+        title="Discard this practice?"
+        text={draft ? `Your writing for ${formatRange(draft.range)} will be deleted and not counted.` : ''}
+        cancelLabel="Keep it"
+        confirmLabel="Discard"
+        onCancel={() => setDiscardOpen(false)}
+        onConfirm={() => {
+          setDiscardOpen(false);
+          onDiscardDraft();
+        }}
+        testId="discard-sheet"
+      />
 
       <BottomSheet
         open={sheetOpen}
@@ -618,6 +646,29 @@ export function HomeView({
             ))}
           </div>
         </div>
+
+        {hasNewAyahs && (
+          <div className="sheet-option-group">
+            <span className="settings-group-title">New ayahs</span>
+            <div className="method-switch is-pair" role="radiogroup" aria-label="New ayahs">
+              {([
+                { value: true, label: 'Read first' },
+                { value: false, label: 'I know them already' },
+              ]).map(({ value, label }) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={`method-switch-btn ${readFirst === value ? 'is-active' : ''}`}
+                  aria-pressed={readFirst === value}
+                  data-testid={value ? 'sheet-read-first' : 'sheet-from-memory'}
+                  onClick={() => onReadFirstChange(value)}
+                >
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="sheet-option-group">
           <button

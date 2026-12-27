@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { checkLetters, toWriting } from './helpers';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
@@ -195,6 +196,7 @@ test.describe('Colour themes (Ink, Lapis, Plum)', () => {
           const discard = page.getByRole('button', { name: 'Discard' });
           if (await discard.isVisible().catch(() => false)) {
             await discard.click();
+            await page.getByTestId('confirm-yes').click();
             await expect(start112).toBeVisible();
             await start112.click();
           } else {
@@ -203,6 +205,7 @@ test.describe('Colour themes (Ink, Lapis, Plum)', () => {
             await page.getByTestId('start-practice-btn').click();
           }
         }
+        await toWriting(page);
         await expect(page.getByTestId('letter-keyboard')).toBeVisible();
         await page.waitForTimeout(150);
         await page.screenshot({ path: path.join(OUT_DIR, `${tag}-practice-letters-390x844.png`) });
@@ -221,7 +224,7 @@ test.describe('Colour themes (Ink, Lapis, Plum)', () => {
         await page.getByTestId('switch-mode-letters').click();
         await page.waitForTimeout(100);
         await page.locator('.kb-key').first().dispatchEvent('pointerdown');
-        await page.getByTestId('kb-check').click();
+        await checkLetters(page);
         await expect(page.getByTestId('letters-check-results')).toBeVisible();
         await page.waitForTimeout(150);
         await page.screenshot({ path: path.join(OUT_DIR, `${tag}-result-390x844.png`) });
@@ -259,6 +262,7 @@ test.describe('Colour themes (Ink, Lapis, Plum)', () => {
           const discard = page.getByRole('button', { name: 'Discard' });
           if (await discard.isVisible().catch(() => false)) {
             await discard.click();
+            await page.getByTestId('confirm-yes').click();
             await expect(start112).toBeVisible();
             await start112.click();
           } else {
@@ -267,6 +271,7 @@ test.describe('Colour themes (Ink, Lapis, Plum)', () => {
             await page.getByTestId('start-practice-btn').click();
           }
         }
+        await toWriting(page);
         await expect(page.getByTestId('letter-keyboard')).toBeVisible();
         await page.waitForTimeout(150);
         await page.screenshot({ path: path.join(OUT_DIR, `${tag}-practice-letters-${vpTag}.png`) });
@@ -284,6 +289,7 @@ test.describe('Colour themes (Ink, Lapis, Plum)', () => {
     const discardBtn = page.getByRole('button', { name: 'Discard' });
     if (await discardBtn.isVisible().catch(() => false)) {
       await discardBtn.click();
+      await page.getByTestId('confirm-yes').click();
     }
     await expect(page.getByTestId('home-intro')).toBeVisible();
     await page.waitForTimeout(150);

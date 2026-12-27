@@ -42,6 +42,7 @@ test('first load is usable within about 3 seconds on 4x CPU and slow 4G; only fi
   await page.getByLabel('From ayah').fill('1');
   await page.getByLabel('To ayah').fill('1');
   await page.getByTestId('start-practice-btn').click();
+  await page.getByTestId('hide-and-write-btn').click({ timeout: 15_000 });
   await expect(page.getByTestId('letters-stage')).toBeVisible({ timeout: 15_000 });
   const latency = await page.evaluate(
     () =>

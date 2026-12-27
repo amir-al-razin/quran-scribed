@@ -63,6 +63,7 @@ test('subfolder production build: manifest, fonts, data, model, service worker a
   await page.getByLabel('From ayah').fill('1');
   await page.getByLabel('To ayah').fill('1');
   await page.getByTestId('start-practice-btn').click();
+  await page.getByTestId('hide-and-write-btn').click();
   await expect(page.getByTestId('letters-stage')).toBeVisible();
   const wordFont = await page.locator('.compose-word').evaluate((el) => getComputedStyle(el).fontFamily);
   expect(wordFont).toContain('UthmanicHafs');

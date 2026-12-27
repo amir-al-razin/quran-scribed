@@ -32,6 +32,8 @@ export interface AppSettings {
   reminderTime: string;
   notificationsEnabled: boolean;
   includeInkInBackup: boolean;
+  /** Show an ayah never practised before, to read it, before it has to be written. */
+  readFirst: boolean;
   hasSeenPersistencePrompt: boolean;
 }
 
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reminderTime: '07:00',
   notificationsEnabled: false,
   includeInkInBackup: false,
+  readFirst: true,
   hasSeenPersistencePrompt: false,
 };
 
@@ -71,7 +74,7 @@ export interface WordStat {
   lastSeen: number;
 }
 
-export type PracticeStage = 'cue' | 'write' | 'check' | 'rate';
+export type PracticeStage = 'read' | 'cue' | 'write' | 'check' | 'rate';
 
 export interface DraftExtraWord {
   typedIndex: number;
@@ -92,6 +95,11 @@ export interface DraftAyahItem {
   guidedWrongWords?: number[];
   results: WordResult[];
   extraWords?: DraftExtraWord[];
+  /** Marks from the first Check. The answer is shown after it, so later tries never raise the score. */
+  firstResults?: WordResult[];
+  firstExtraCount?: number;
+  /** Times the ayah was opened to read again after writing had started. */
+  looks?: number;
 }
 
 export interface PracticeDraft {

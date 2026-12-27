@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { clustersToKeys, solution, textToClusters } from '../src/compose/index';
 import type { WordUnit } from '../src/types';
-import { openHome, openSurahSheet, startPractice, typeWordKeys } from './helpers';
+import { openHome, openSurahSheet, startPractice, typeWordKeys, checkLetters } from './helpers';
 
 test.describe('Alif, keyboard, Home button, and range input fixes', () => {
   test('Item 6: range inputs accept exact typed numbers on a phone-size viewport without concatenating', async ({ page }) => {
@@ -67,7 +67,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
     await typeWordKeys(page, ['L:ي', 'L:و', 'L:م']);
     await page.getByTestId('kb-space').dispatchEvent('pointerdown');
     await typeWordKeys(page, ['L:ا', 'L:ل', 'L:د', 'L:ي', 'L:ن']);
-    await page.getByTestId('kb-check').click();
+    await checkLetters(page);
     await expect(page.getByTestId('check-status')).toContainText('Every word right');
 
     // Back to write and switch to full level: dagger-alef key is offered.
@@ -94,7 +94,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
     await typeWordKeys(page, ['L:ي', 'M:fatha', 'L:و', 'M:sukun', 'L:م', 'M:kasra']);
     await page.getByTestId('kb-space').dispatchEvent('pointerdown');
     await typeWordKeys(page, ['L:ا', 'L:ل', 'L:د', 'M:shadda', 'M:kasra', 'L:ي', 'L:ن', 'M:kasra']);
-    await page.getByTestId('kb-check').click();
+    await checkLetters(page);
     await expect(page.getByTestId('check-status')).toContainText('Every word right');
 
     // 2:14 letters level: shows both ya and alif maqsura apart; wrong hamza stays "close" with exact message & highlight.
@@ -108,7 +108,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
 
     // Type 2:14 word 9 (إلى) using plain alif (ا ل ى) to trigger "close" + exact hint.
     await typeWordKeys(page, ['L:ا', 'L:ل', 'L:ى']);
-    await page.getByTestId('kb-check').click();
+    await checkLetters(page);
     await expect(page.getByTestId('check-word-8')).toHaveAttribute('data-mark', 'close');
     await expect(page.getByTestId('check-reason-8')).toContainText('Needs hamza below the alif');
     await expect(page.getByTestId('check-highlight-8')).toBeVisible();
@@ -135,7 +135,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
       await page.getByTestId('kb-space').dispatchEvent('pointerdown');
       await typeText(page, text);
     }
-    await page.getByTestId('kb-check').click();
+    await checkLetters(page);
     await expect(page.getByTestId('check-word-1')).toHaveAttribute('data-mark', 'correct');
     await expect(page.getByTestId('check-word-2')).toHaveAttribute('data-mark', 'close');
     await expect(page.getByTestId('check-reason-2')).toHaveText('Damma is missing on the ha (soft)');
@@ -153,7 +153,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
       await page.getByTestId('kb-space').dispatchEvent('pointerdown');
       await typeText(page, text);
     }
-    await page.getByTestId('kb-check').click();
+    await checkLetters(page);
     await expect(page.getByTestId('check-word-0')).toHaveAttribute('data-mark', 'correct');
     await expect(page.getByTestId('check-reason-1')).toHaveText('Letters differ');
     await expect(page.getByTestId('check-reason-2')).toHaveText('Use plain alif (no hamza)');
@@ -226,7 +226,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
         ...(i < list.length - 1 ? ['[data-testid="kb-space"]'] : []),
       ]),
     ]);
-    await page.getByTestId('kb-check').click();
+    await checkLetters(page);
     await expect(page.getByTestId('check-status')).toContainText('Every word right');
   });
 

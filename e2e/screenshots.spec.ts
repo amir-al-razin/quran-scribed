@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { openHome, openSurahSheet, startPractice, typeWordKeys } from './helpers';
+import { openHome, openSurahSheet, startPractice, typeWordKeys, checkLetters, toWriting } from './helpers';
 
 const OUT_DIR = resolve(process.cwd(), 'docs/screenshots/v2/final');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -51,6 +51,7 @@ for (const vp of VIEWPORTS) {
       await page.getByLabel('From ayah').fill('1');
       await page.getByLabel('To ayah').fill('1');
       await page.getByTestId('start-practice-btn').click();
+      await toWriting(page);
       await expect(page.getByTestId('letters-stage')).toBeVisible();
       await shot(page, 'letters-112-start', vp.name, theme);
 
@@ -73,7 +74,7 @@ for (const vp of VIEWPORTS) {
       // Wrong result: finish last word wrong, check.
       await page.getByTestId('kb-backspace').dispatchEvent('pointerdown');
       await typeWordKeys(page, ['L:د']);
-      await page.getByTestId('kb-check').click();
+      await checkLetters(page);
       await expect(page.getByTestId('letters-check-results')).toBeVisible();
       await shot(page, 'check-wrong', vp.name, theme);
 

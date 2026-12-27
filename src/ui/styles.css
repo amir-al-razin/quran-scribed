@@ -1264,6 +1264,10 @@ a:hover {
 }
 
 .practice-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--bg);
   height: calc(52px + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) calc(var(--s-2) + env(safe-area-inset-right, 0px)) 0 calc(var(--s-2) + env(safe-area-inset-left, 0px));
   display: flex;
@@ -1316,7 +1320,6 @@ a:hover {
   flex: 1;
   min-height: 160px;
   overflow-y: auto;
-  overscroll-behavior: contain;
   padding: var(--s-4) calc(var(--s-4) + env(safe-area-inset-right, 0px)) var(--s-3) calc(var(--s-4) + env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
@@ -2021,10 +2024,9 @@ a:hover {
   min-height: 0;
 }
 
+/* The page itself scrolls. An inner scroll area here swallowed every swipe that started on the results. */
 .check-scroll {
   flex: 1;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   padding: var(--s-5) calc(var(--s-4) + env(safe-area-inset-right, 0px)) var(--s-8) calc(var(--s-4) + env(safe-area-inset-left, 0px));
   max-width: 780px;
   width: 100%;
@@ -2539,6 +2541,12 @@ a:hover {
   cursor: crosshair;
 }
 
+/* Finished writing is only looked at, so a finger on it scrolls. */
+.lawh-canvas.is-readonly {
+  touch-action: auto;
+  cursor: default;
+}
+
 .lawh-footer {
   padding: var(--s-2) var(--s-3);
   border-top: 1px solid var(--hairline);
@@ -2558,7 +2566,7 @@ a:hover {
 
 .check-writing-pane {
   position: sticky;
-  top: var(--s-2);
+  top: calc(52px + env(safe-area-inset-top, 0px) + var(--s-2));
   z-index: 5;
   background: var(--bg);
 }
@@ -2571,7 +2579,7 @@ a:hover {
   }
 
   .check-writing-pane {
-    top: var(--s-4);
+    top: calc(52px + var(--s-4));
   }
 }
 
@@ -3007,6 +3015,7 @@ a:hover {
 }
 
 .progress-track {
+  position: relative;
   height: 4px;
   width: 100%;
   background: var(--surface-quiet);
@@ -3015,9 +3024,15 @@ a:hover {
 }
 
 .progress-fill {
-  height: 100%;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
   background: var(--accent-fill);
   border-radius: 999px;
+}
+
+.progress-fill.is-practised {
+  opacity: 0.28;
 }
 
 /* ---------------- Settings ---------------- */
@@ -4303,4 +4318,178 @@ input[type='range'] {
 [data-palette='ink'] .progress-bar-fill,
 [data-palette='ink'] .surah-progress-fill {
   background: var(--accent-fill);
+}
+
+/* ---------------- Read first, then hide and write ---------------- */
+
+.read-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.read-scroll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-5, 20px);
+  padding: var(--s-6) var(--s-4);
+}
+
+.read-scroll::before,
+.read-scroll::after {
+  content: '';
+  margin: auto;
+}
+
+.read-tip,
+.read-translation {
+  margin: 0;
+  max-width: 560px;
+  text-align: center;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.read-tip {
+  color: var(--text-muted);
+}
+
+.read-prev {
+  align-items: center;
+  text-align: center;
+  opacity: 0.72;
+}
+
+.read-prev .ar-text {
+  font-size: 1.5rem;
+}
+
+.read-ayah {
+  font-family: var(--font-ar-hafs);
+  max-width: 720px;
+  text-align: center;
+  font-size: clamp(1.875rem, 8vw, 2.5rem);
+  line-height: 2.1;
+  color: var(--text);
+}
+
+.read-ayah.is-long {
+  font-size: 1.625rem;
+  line-height: 2.2;
+}
+
+.read-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--hairline);
+  background: var(--bg);
+}
+
+.read-hide-btn {
+  width: 100%;
+  max-width: 420px;
+  min-height: 48px;
+}
+
+.check-first-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 480px) {
+  .practice-home-btn span {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .mushaf-controls {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .mushaf-page-input {
+    width: 52px;
+    flex-shrink: 0;
+  }
+
+  .mushaf-surah-btn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .mushaf-hide-btn {
+    flex-shrink: 0;
+  }
+
+  .mushaf-surah-num {
+    display: none;
+  }
+}
+
+.saved-note {
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crash-screen {
+  min-height: 100dvh;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: var(--s-6) var(--s-4);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s-3);
+}
+
+.crash-screen h1,
+.crash-screen p {
+  margin: 0;
+}
+
+.crash-screen h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.credits-details summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--accent-deep);
+}
+
+.credits-details summary::before {
+  content: '+';
+  width: 18px;
+}
+
+.credits-details[open] summary::before {
+  content: '\2212';
+}
+
+.method-switch.is-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The page behind an open sheet stays still; the sheet's own content scrolls. */
+.sheet-backdrop {
+  touch-action: none;
+}
+
+.sheet-body {
+  touch-action: pan-y;
 }

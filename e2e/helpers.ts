@@ -28,6 +28,7 @@ export async function startPractice(
     mode?: 'practice' | 'joining';
     method?: 'letters' | 'canvas' | 'paper';
     autoCheck?: 'decline' | 'accept' | 'leave-open';
+    readFirst?: boolean;
   }
 ): Promise<void> {
   if (!(await page.getByTestId('surah-search-input').isVisible().catch(() => false))) {
@@ -36,6 +37,11 @@ export async function startPractice(
   await openSurahSheet(page, opts.surah);
   await page.getByLabel('From ayah').fill(String(opts.from));
   await page.getByLabel('To ayah').fill(String(opts.to));
+  // Most tests write straight away; opts.readFirst keeps the default step that shows a new ayah first.
+  if (!opts.readFirst && (await page.getByTestId('sheet-from-memory').isVisible())) {
+    await page.getByTestId('sheet-from-memory').click();
+    await expect(page.getByTestId('sheet-from-memory')).toHaveAttribute('aria-pressed', 'true');
+  }
   if (opts.mode === 'joining') {
     await page.getByTestId('start-joining-btn').click();
   } else {
@@ -127,4 +133,27 @@ export async function finishHandwritingAyahs(page: Page, ayahCount: number): Pro
     await page.getByRole('button', { name: 'Rest are correct' }).click();
     await page.getByTestId('continue-to-rate-btn').click();
   }
+}
+
+/** Leave the reading step of a new ayah. */
+export async function hideAndWrite(page: Page): Promise<void> {
+  await page.getByTestId('hide-and-write-btn').click();
+  await expect(page.getByTestId('read-stage')).toBeHidden();
+}
+
+/** Check a letters answer that may be only partly written. */
+export async function checkLetters(page: Page): Promise<void> {
+  await page.getByTestId('kb-check').click();
+  const results = page.getByTestId('letters-check-results');
+  const early = page.getByTestId('early-check-sheet');
+  await expect(results.or(early)).toBeVisible();
+  if (await early.isVisible()) await page.getByTestId('confirm-yes').click();
+  await expect(results).toBeVisible();
+}
+
+/** Get to writing, whether or not the ayah is shown to read first. */
+export async function toWriting(page: Page): Promise<void> {
+  const reading = page.getByTestId('read-stage');
+  await expect(reading.or(page.getByTestId('method-switch'))).toBeVisible();
+  if (await reading.isVisible()) await hideAndWrite(page);
 }

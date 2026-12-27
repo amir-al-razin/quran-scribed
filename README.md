@@ -29,14 +29,15 @@ npm run check
 ## How to use it
 
 1. **Choose a portion** on Home: search for a surah, tap it, and its ayah range opens in a sheet with **Practise** and **Joining drill** (which shows the end of the previous ayah as a cue). Surahs with due revision appear first.
-2. **Practice top bar**: one slim bar holds Back, the ayah reference with range progress, Hint, and Options. Below it, **Letters**, **Handwriting** and **Paper photo** are always visible, and switching keeps your work. Options holds the marks level (**Letters only** or **Letters and marks**) and feedback style (**From memory** or **Guided**), and remembers the choice.
-3. **Letters** (default): build each word from the letters that ayah needs, then press Space. Long ayahs are split into parts at word boundaries; a thin progress line near the ayah moves to the next part by itself when a part's words are finished, and Back or the arrow goes back. Check shows the whole ayah as running Arabic coloured by word, then only the words that were not correct with **You wrote**, **Correct** and a plain reason. Tap any word to change its mark.
-4. **Handwriting**: write right to left on the ruled lines with a stylus or finger. Use **Pen**, **Erase**, **Undo**, **Line**, or **Clear** (with Undo). Unfinished work saves automatically. The first time you press **Check** in Handwriting it offers on-device automatic checking: one download of about 23 MB, then it works offline and strokes never leave the device. It marks a word **Correct** only when it is confident; every other word stays neutral and says **Please check** for you to tap. Paper photos always stay self-check. The download can be cancelled, retried, turned off, or removed in Settings.
-5. **Paper photo**: choose or take a photo; the app detects and straightens the page locally, lets you adjust the four corners or keep the original, and cleans the image. Check compares your photo beside the expected words for self-check (tap a word to cycle Correct, Close, Wrong, Please check; **Rest are correct** fills the rest). Automatic checking is not used on paper photos.
-6. **Rate step**: review the suggested rating (**Again**, **Hard**, **Good**, or **Easy** — Easy is never suggested) and pick one. Rating is unavailable while any word still says **Please check**. If a multi-ayah range has only one weak ayah, you can give it its own card.
-7. **Mushaf**: browse all 604 pages (15-line Madani layout), with surah, juz and page in a quiet line, the app's own searchable surah picker, a cover-for-recall toggle, and weak words softly marked. Tap any word to practise its ayah.
-8. **Progress**: view your last 14 days of revision and per-surah coverage (each ayah counted once even when ranges overlap).
-9. **Settings**: switch colour theme (**Ink** default, **Lapis**, or **Plum**), light/dark/system theme, translation language (English by default, or Bangla), stylus-only vs finger + stylus, line height, longest revision gap, reminder time and `.ics` calendar file, device storage protection, JSON backup export/import (merge or replace), automatic handwriting check download/removal, and source credits.
+2. **Read first**: an ayah you have not practised before is shown so you can read it, then **Hide and write**. Choose **I know them already** when picking a portion to skip this. **Read** in the top bar shows the ayah again and counts as a hint.
+3. **Practice top bar**: one slim bar holds Back, the ayah reference with range progress, Hint, and Options. Below it, **Letters**, **Handwriting** and **Paper photo** are always visible while writing, and switching keeps your work. Options holds the marks level (**Letters only** or **Letters and marks**) and feedback style (**From memory** or **Guided**), and remembers the choice.
+4. **Letters** (default): build each word from the letters that ayah needs, then press Space. Long ayahs are split into parts at word boundaries; a thin progress line near the ayah moves to the next part by itself when a part's words are finished, and Back or the arrow goes back. Check shows the whole ayah as running Arabic coloured by word, then only the words that were not correct with **You wrote**, **Correct** and a plain reason. Tap any word to change its mark.
+5. **Handwriting**: write right to left on the ruled lines with a stylus or finger. Use **Pen**, **Erase**, **Undo**, **Line**, or **Clear** (with Undo). Unfinished work saves automatically. The first time you press **Check** in Handwriting it offers on-device automatic checking: one download of about 23 MB, then it works offline and strokes never leave the device. It marks a word **Correct** only when it is confident; every other word stays neutral and says **Please check** for you to tap. Paper photos always stay self-check. The download can be cancelled, retried, turned off, or removed in Settings.
+6. **Paper photo**: choose or take a photo; the app detects and straightens the page locally, lets you adjust the four corners or keep the original, and cleans the image. Check compares your photo beside the expected words for self-check (tap a word to cycle Correct, Close, Wrong, Please check; **Rest are correct** fills the rest). Automatic checking is not used on paper photos.
+7. **Rate step**: the first Check of each ayah is what counts, because the answer is shown after it. Pick **Again**, **Hard**, **Good** or **Easy**; each shows when the portion comes back. If one or two ayahs were clearly harder than the rest, you can add them to revision on their own.
+8. **Mushaf**: browse all 604 pages (15-line Madani layout), with surah, juz and page in a quiet line, the app's own searchable surah picker, a cover-for-recall toggle, and weak words softly marked. Tap any word to practise its ayah.
+9. **Progress**: view your last 14 days of revision and per-surah coverage (each ayah counted once even when ranges overlap), and remove a portion from revision.
+10. **Settings**: switch colour theme (**Ink** default, **Lapis**, or **Plum**), light/dark/system theme, translation language (English by default, or Bangla), stylus-only vs finger + stylus, line height, longest revision gap, reminder time and `.ics` calendar file, device storage protection, JSON backup export/import (merge or replace), automatic handwriting check download/removal, and source credits.
 
 ## Offline use and reminders
 
@@ -44,21 +45,17 @@ After the first load, the service worker caches the app shell, fonts, Arabic tex
 
 A closed web app cannot send notifications by itself. Download the `.ics` calendar file from **Settings** to get reliable daily offline reminders through your phone or computer calendar, or turn on open-tab alerts while the app stays open.
 
-## Module status
+## How handwriting is checked
 
-- **Data (`src/data/index.ts`)**: Connected (real Tanzil Uthmani and Simple-Clean text, QuranEnc English and Bangla translations, 604-page Madani V1 layout and page fonts, self-hosted UthmanicHafs, Surah Names, Figtree and Noto Sans Bengali fonts).
-- **Compare (`src/compare/index.ts`)**: Connected.
-- **Recognition (`src/recognition/index.ts`)**: Connected on the web as a conservative on-device word recogniser (PP-OCRv5 Arabic ONNX + ONNX Runtime Web WASM, about 23 MB downloaded once on request and cached offline; no strokes leave the device). It marks **Correct** only for confidently matched words (3+ letters) and leaves every other word **Please check**; it never marks a word wrong or claims more than that. On the public stroke-calligraphy test set it confirmed only 16.8% of correct words at 0.70% false positives, and on clean finger-written word images 67.6% at 0.34% false positives, so real learner lines may often need tapping. Paper photos stay self-check. Unit tests cover scoring/segmentation and end-to-end browser tests use the real model, including download, cancellation, offline reuse and removal.
-- **Learning (`src/learning/index.ts`)**: Connected (real FSRS-7 scheduler, rating suggestions, weak-ayah splitting, streak, 14-day stats, `.ics` calendar builder, validated backup export/import, `mutashabihat` look-alike lookup, and `diffWords`). No dev stubs remain.
+On-device word recognition (PP-OCRv5 Arabic ONNX with ONNX Runtime Web, about 23 MB downloaded once on request). It marks a word **Correct** only when it is confident and leaves every other word for you to mark; it never marks a word wrong. On a public calligraphic stroke test set it confirmed 16.8% of correct words at 0.70% false positives, and on clean finger-written words 67.6% at 0.34%. Those sets (ARBML/Calliar and MuhammadWael/Arabic-words-dataset, both MIT) were used for measuring only and are not included. Paper photos are always marked by you.
 
-## What was not tested
+## Not yet tested on real hardware
 
-- Real phone hardware (touch latency, mobile browser chrome, soft keyboard, install-to-home-screen prompt).
-- Real stylus hardware (active pen pressure curves, hardware tilt, real palm resting).
-- Physical camera capture and lighting on handwritten paper photos (tested only with a synthetic canvas image upload).
-- Safari on a real iPhone (only WebKit in Playwright) and Firefox.
+Stylus pressure and palm rejection, photographing real handwritten pages in poor light, and Safari on a real iPhone (tested with WebKit in Playwright only).
 
 ## Sources and credits
+
+The King Fahd Complex fonts are taken unmodified from `quran/quran.com-frontend-next`, whose `package.json` states MIT but which has no root licence file.
 
 The mushaf fonts, page layout data and parts of the design come from [Quran.com](https://quran.com) and its open repositories. The Quran text is from [Tanzil](https://tanzil.net) and the translations are from [QuranEnc](https://quranenc.com).
 

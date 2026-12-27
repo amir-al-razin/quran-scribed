@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { typedToText } from '../src/compose/index';
-import { finishHandwritingAyahs, openHome, startPractice, typeWordKeys } from './helpers';
+import { finishHandwritingAyahs, openHome, startPractice, typeWordKeys, checkLetters } from './helpers';
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -94,7 +94,7 @@ test('all phone sizes and landscape have no sideways scroll, safe targets, and 1
     await expect(page.getByTestId('practice-options-sheet')).toBeHidden();
 
     await typeWordKeys(page, ['L:ق', 'L:و']);
-    await page.getByTestId('kb-check').click();
+    await checkLetters(page);
     await expect(page.getByTestId('letters-check-results')).toBeVisible();
     await auditLayout(page, `check ${width}x${height}`);
     const bottomBar = await page.locator('.check-bottom-bar').boundingBox();
@@ -211,7 +211,7 @@ test('Android back closes sheets and steps back within practice without leaving 
 
   await typeWordKeys(page, ['L:ق']);
   await page.getByTestId('hint-btn').click();
-  await page.getByTestId('kb-check').click();
+  await checkLetters(page);
   await expect(page.getByTestId('letters-check-results')).toBeVisible();
   await page.goBack();
   await expect(page.getByTestId('letters-stage')).toBeVisible();

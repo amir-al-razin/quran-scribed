@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { drawStroke, openHome, openSurahSheet, startPractice, typeWordKeys } from './helpers';
+import { drawStroke, openHome, openSurahSheet, startPractice, typeWordKeys, checkLetters } from './helpers';
 
 const OUT_DIR = resolve(process.cwd(), 'docs/screenshots/v2/audit');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -27,7 +27,7 @@ test('S1: extra word is flagged at its place, blocks Every word right, and lower
   await typeWordKeys(page, ['L:أ', 'L:ح', 'L:د']);
   await page.getByTestId('kb-space').dispatchEvent('pointerdown');
   await typeWordKeys(page, ['L:أ', 'L:ح', 'L:د']);
-  await page.getByTestId('kb-check').click();
+  await checkLetters(page);
 
   await expect(page.getByTestId('check-status')).not.toContainText('Every word right');
   await expect(page.getByTestId('check-status')).toContainText('1 extra');
@@ -37,8 +37,8 @@ test('S1: extra word is flagged at its place, blocks Every word right, and lower
 
   // Must lower score on rating screen and suggest Hard (not Good).
   await page.getByTestId('continue-to-rate-btn').click();
-  await expect(page.getByText(/Suggested:.*Hard/)).toBeVisible();
-  await expect(page.getByText(/Score 80%/)).toBeVisible();
+  await expect(page.getByTestId('rate-btn-hard')).toHaveClass(/is-suggested/);
+  await expect(page.getByTestId('rate-summary')).toContainText('4 of 5 words right');
   await expect(page.getByText(/0\.85|0\.60|1\.00/)).toHaveCount(0);
   await shot(page, 'm6-rating-hard-390x844-light');
 });
@@ -56,7 +56,7 @@ test('S2: swapped words report order mistake with accurate You wrote text in eac
   await typeWordKeys(page, ['L:ا', 'L:ل', 'L:ل', 'L:ه']);
   await page.getByTestId('kb-space').dispatchEvent('pointerdown');
   await typeWordKeys(page, ['L:أ', 'L:ح', 'L:د']);
-  await page.getByTestId('kb-check').click();
+  await checkLetters(page);
 
   await expect(page.getByTestId('check-status')).toContainText('2 of 4 right');
   const swapCard = page.getByTestId('check-swap-0-1');
@@ -135,7 +135,7 @@ test('M1-M8 UI checks and screenshots at 390x844 and 360x740 light and dark', as
   await page.getByTestId('rate-btn-good').click();
   await page.locator('.bottom-nav').getByRole('button', { name: 'Progress' }).click();
   await expect(page.getByText('Portions due')).toBeVisible();
-  await expect(page.getByText(/\d+ ayahs? due/)).toBeVisible();
+  await expect(page.getByText(/\d+ of \d+ remembered/)).toBeVisible();
   await shot(page, 'm1-progress-360x740-dark');
 });
 

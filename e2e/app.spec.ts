@@ -78,7 +78,8 @@ test('handwriting flow with cue, hint, strokes, manual marks, rating and queue',
   await page.getByTestId('rate-btn-hard').click();
 
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Revision queue' })).toContainText('1:1');
+  // Practised a moment ago, so it rests until its next step instead of being asked again at once.
+  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('1:1');
   expect(errors).toEqual([]);
 });
 
@@ -332,6 +333,7 @@ test('rapid settings taps persist, 200% text scales, credits and Amiri removal a
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await page.getByRole('button', { name: 'Stylus only', exact: true }).click();
 
+  await page.getByText('All sources and licences').click();
   const settingsText = await page.locator('main').innerText();
   expect(settingsText).toContain('Waqar144');
   expect(settingsText).not.toContain('vv2');
@@ -367,8 +369,37 @@ test('home due list renders in mushaf order; mushaf shows meta and app surah pic
   await page.getByTestId('rate-btn-hard').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
 
-  await expect(page.getByRole('region', { name: 'Revision queue' })).toContainText('114:4-6');
+  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('114:4-6');
   await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('114:6');
+
+  // The next day both are due, and the list follows the mushaf.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('quran-scribed');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('cards', 'readwrite');
+          const store = tx.objectStore('cards');
+          const all = store.getAll();
+          all.onsuccess = () => {
+            for (const c of all.result) {
+              store.put({ ...c, due: Date.now() - 3_600_000, lastReviewAt: Date.now() - 86_400_000 });
+            }
+          };
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      })
+  );
+  await page.reload();
+  const queue = page.getByRole('region', { name: 'Revision queue' });
+  await expect(queue).toContainText('2 portions due');
+  await expect(queue.getByRole('listitem').nth(0)).toContainText('114:4-6');
+  await expect(queue.getByRole('listitem').nth(1)).toContainText('114:6');
 
   await goTab(page, 'Mushaf');
   await page.getByLabel('Page number').fill('187');

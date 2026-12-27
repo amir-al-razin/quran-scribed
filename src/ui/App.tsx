@@ -14,8 +14,9 @@ import {
   type PracticeDraft,
   type PracticeInputMode,
 } from '../db';
-import { dueCards, getSurahs, type LearningCard } from './services';
+import { dueNowCards, getSurahs, type LearningCard } from './services';
 import { applyTheme } from './utils/theme';
+import { formatRange, formatWhen } from './utils/format';
 import { HomeView } from './components/HomeView';
 import { PracticeView } from './components/PracticeView';
 import { MushafView } from './components/MushafView';
@@ -71,6 +72,8 @@ export function App() {
   const [offlineData, setOfflineData] = useState<OfflineDataStatus>(() => getOfflineDataStatus());
   const [showOfflineReady, setShowOfflineReady] = useState(false);
   const offlineNotifiedRef = useRef(false);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  const [, setTick] = useState(0);
   const [installDismissed, setInstallDismissed] = useState(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -126,6 +129,24 @@ export function App() {
 
   useEffect(() => subscribeOfflineDataStatus(setOfflineData), []);
 
+  // Portions become due while the app stays open or waits in the background.
+  useEffect(() => {
+    if (tab === 'practice') return;
+    const refresh = () => setTick((n) => n + 1);
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [tab]);
+
+  useEffect(() => {
+    if (!savedNote) return;
+    const timer = window.setTimeout(() => setSavedNote(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [savedNote]);
+
   useEffect(() => {
     if (offlineData.state !== 'ready') {
       offlineNotifiedRef.current = false;
@@ -133,6 +154,14 @@ export function App() {
     }
     if (offlineNotifiedRef.current) return;
     offlineNotifiedRef.current = true;
+    // Worth saying once, not on every visit. The phone app is always offline-ready.
+    if (isNativeApp()) return;
+    try {
+      if (window.localStorage.getItem('quran-scribe-offline-told') === '1') return;
+      window.localStorage.setItem('quran-scribe-offline-told', '1');
+    } catch {
+      // without storage it is simply said again
+    }
     setShowOfflineReady(true);
     const timer = window.setTimeout(() => setShowOfflineReady(false), 5000);
     return () => window.clearTimeout(timer);
@@ -266,7 +295,7 @@ export function App() {
     if (isNativeAndroid()) return;
     if (!settings.notificationsEnabled || typeof Notification === 'undefined') return;
     if (Notification.permission !== 'granted') return;
-    const due = dueCards(cards, Date.now());
+    const due = dueNowCards(cards, Date.now());
     if (due.length === 0) return;
 
     const timer = window.setInterval(() => {
@@ -342,7 +371,7 @@ export function App() {
     setTab('home');
   };
 
-  const handlePracticeComplete = async (completedRange: AyahRange, ratedAgain: boolean) => {
+  const handlePracticeComplete = async (completedRange: AyahRange, ratedAgain: boolean, nextDue: number) => {
     const key = rangeKey(completedRange);
     setResumeDraft(null);
     setActiveRange(null);
@@ -355,7 +384,19 @@ export function App() {
     }
 
     await reloadDbState();
+    const when = formatWhen(nextDue);
+    setSavedNote(
+      ratedAgain
+        ? `Saved. Try ${formatRange(completedRange)} again when you are ready`
+        : `Saved. ${formatRange(completedRange)} comes back ${/^(In|Tomorrow|Right)/.test(when) ? when[0].toLowerCase() + when.slice(1) : `on ${when}`}`
+    );
     setTab('home');
+  };
+
+  const handleRemovePortion = async (card: LearningCard) => {
+    await db.cards.delete(card.id);
+    setRetryQueue((prev) => prev.filter((r) => rangeKey(r) !== rangeKey(card.range)));
+    await reloadDbState();
   };
 
   const openPracticeTab = () => {
@@ -369,7 +410,7 @@ export function App() {
       handleStartPractice(activeRange, activeMode);
       return;
     }
-    const due = dueCards(cards, Date.now());
+    const due = dueNowCards(cards, Date.now());
     const retryKeys = new Set(retryQueue.map(rangeKey));
     const nonRetryDue = due.filter((c) => !retryKeys.has(rangeKey(c.range)));
     if (nonRetryDue.length > 0) {
@@ -442,7 +483,7 @@ export function App() {
   ];
 
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
-  const dueCount = dueCards(cards, Date.now()).length;
+  const dueCount = dueNowCards(cards, Date.now()).length;
   const hasHistory = cards.length > 0 || attempts.length > 0;
   const offlineReady = showOfflineReady;
   const showInstallOffer =
@@ -487,7 +528,7 @@ export function App() {
           <BrandMark />
           <span>Quran Scribe</span>
         </button>
-        {(isOffline || hasHistory) && (
+        {(isOffline || (dueCount > 0 && tab !== 'home')) && (
           <span className="muted tabular" style={{ fontSize: '0.75rem' }}>
             {isOffline ? 'Offline' : `${dueCount} due`}
           </span>
@@ -509,10 +550,12 @@ export function App() {
                 draft={draft}
                 retryQueue={retryQueue}
                 practiceMode={settings.practiceMode}
+                readFirst={settings.readFirst}
+                onReadFirstChange={(value) => void handleUpdateSettings({ readFirst: value })}
                 onStartPractice={handleStartPractice}
                 onResumeDraft={handleResumeDraft}
                 onDiscardDraft={handleDiscardDraft}
-                offlineReady={offlineReady}
+                offlineReady={offlineReady && !savedNote}
                 installInfo={installInfo}
                 showInstallOffer={showInstallOffer}
                 onDismissInstall={handleDismissInstall}
@@ -542,7 +585,12 @@ export function App() {
             )}
 
             {tab === 'progress' && (
-              <ProgressView surahs={surahs} attempts={attempts} cards={cards} />
+              <ProgressView
+                surahs={surahs}
+                attempts={attempts}
+                cards={cards}
+                onRemovePortion={(card) => void handleRemovePortion(card)}
+              />
             )}
 
             {tab === 'settings' && (
@@ -557,6 +605,12 @@ export function App() {
           </>
         )}
       </main>
+
+      {savedNote && tab === 'home' && (
+        <p className="offline-ready-line saved-note" role="status" data-testid="saved-note">
+          {savedNote}
+        </p>
+      )}
 
       {updateReady && tab !== 'practice' && !showOnboarding && (
         <div className="update-banner" role="status" data-testid="update-banner">

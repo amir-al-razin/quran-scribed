@@ -1,25 +1,35 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import type { Attempt, SurahMeta } from '../../types';
 import {
   currentStreak,
-  dueCards,
+  dueNowCards,
   last14Days,
   surahProgress,
   type LearningCard,
 } from '../services';
-import { formatDayLabel, formatShortDate } from '../utils/format';
+import { formatDayLabel, formatRange, formatShortDate, formatWhen } from '../utils/format';
+import { ConfirmSheet } from './ConfirmSheet';
 
 interface ProgressViewProps {
   surahs: SurahMeta[];
   attempts: Attempt[];
   cards: LearningCard[];
+  onRemovePortion: (card: LearningCard) => void;
 }
 
-export function ProgressView({ surahs, attempts, cards }: ProgressViewProps) {
+export function ProgressView({ surahs, attempts, cards, onRemovePortion }: ProgressViewProps) {
   const now = Date.now();
   const days = useMemo(() => last14Days(attempts, now), [attempts, now]);
   const maxDayCount = Math.max(1, ...days.map((d) => d.ayahsWritten || d.sessions));
-  const due = dueCards(cards, now);
+  const due = dueNowCards(cards, now);
+  const [removing, setRemoving] = useState<LearningCard | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const portions = useMemo(
+    () => [...cards].sort((a, b) => a.range.surah - b.range.surah || a.range.from - b.range.from || a.range.to - b.range.to),
+    [cards]
+  );
+  const dueIds = new Set(due.map((c) => c.id));
   const streak = useMemo(() => currentStreak(attempts, now), [attempts, now]);
 
   const progressRows = useMemo(() => {
@@ -30,7 +40,8 @@ export function ProgressView({ surahs, attempts, cards }: ProgressViewProps) {
       .map((p) => ({
         progress: p,
         surah: metaByNum.get(p.surah),
-        percent: p.totalAyahs > 0 ? Math.min(100, Math.round((p.started / p.totalAyahs) * 100)) : 0,
+        practised: p.totalAyahs > 0 ? Math.min(100, (p.started / p.totalAyahs) * 100) : 0,
+        strong: p.totalAyahs > 0 ? Math.min(100, (p.solid / p.totalAyahs) * 100) : 0,
       }));
   }, [cards, attempts, surahs, now]);
 
@@ -96,7 +107,7 @@ export function ProgressView({ surahs, attempts, cards }: ProgressViewProps) {
       <section className="section-block" aria-label="Progress by surah">
         <h2 className="section-heading">By surah</h2>
         <ul className="list-clean">
-          {progressRows.map(({ progress, surah, percent }) => (
+          {progressRows.map(({ progress, surah, practised, strong }) => (
             <li
               key={progress.surah}
               className="list-row"
@@ -108,21 +119,79 @@ export function ProgressView({ surahs, attempts, cards }: ProgressViewProps) {
                   {surah?.nameEn ?? `Surah ${progress.surah}`}
                 </div>
                 <div className="muted tabular" style={{ fontSize: '0.8125rem' }}>
-                  {progress.started} / {progress.totalAyahs} ({percent}%)
+                  {progress.started > 0
+                    ? `${progress.solid} of ${progress.totalAyahs} remembered`
+                    : `${progress.totalAyahs} ayahs`}
                 </div>
               </div>
               <div className="progress-track">
-                <div className="progress-fill" style={{ width: `${percent}%` }} />
+                <div className="progress-fill is-practised" style={{ width: `${practised}%` }} />
+                <div className="progress-fill" style={{ width: `${strong}%` }} />
               </div>
               {progress.started > 0 && (
                 <div className="muted tabular" style={{ fontSize: '0.75rem' }}>
-                  {progress.solid} solid · {progress.weak} weak · {progress.due} {progress.due === 1 ? 'ayah' : 'ayahs'} due
+                  {progress.started} practised{progress.weak > 0 ? ` · ${progress.weak} still weak` : ''}
                 </div>
               )}
             </li>
           ))}
         </ul>
       </section>
+
+      {portions.length > 0 && (
+        <section className="section-block" aria-label="Your portions">
+          <h2 className="section-heading">Your portions</h2>
+          <ul className="list-clean">
+            {(showAll ? portions : portions.slice(0, 8)).map((card) => (
+              <li key={card.id} className="list-row">
+                <div className="stack-xs">
+                  <div style={{ fontSize: '0.875rem', fontWeight: 500 }} className="tabular">
+                    {formatRange(card.range)}{' '}
+                    <span className="muted" style={{ fontWeight: 400 }}>
+                      {surahs.find((x) => x.n === card.range.surah)?.nameEn}
+                    </span>
+                  </div>
+                  <div className="muted tabular" style={{ fontSize: '0.75rem' }}>
+                    {dueIds.has(card.id) ? 'Due now' : formatWhen(card.due, now)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-icon btn-sm"
+                  onClick={() => setRemoving(card)}
+                  aria-label={`Remove ${formatRange(card.range)} from revision`}
+                  data-testid={`remove-portion-${card.range.surah}-${card.range.from}-${card.range.to}`}
+                >
+                  <Trash2 size={16} strokeWidth={1.6} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {portions.length > 8 && !showAll && (
+            <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setShowAll(true)}>
+              Show all {portions.length}
+            </button>
+          )}
+        </section>
+      )}
+
+      <ConfirmSheet
+        open={removing !== null}
+        title="Stop revising this portion?"
+        text={
+          removing
+            ? `${formatRange(removing.range)} will no longer come back for revision. Your past practice stays in your progress.`
+            : ''
+        }
+        cancelLabel="Keep it"
+        confirmLabel="Remove"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          if (removing) onRemovePortion(removing);
+          setRemoving(null);
+        }}
+        testId="remove-portion-sheet"
+      />
     </div>
   );
 }

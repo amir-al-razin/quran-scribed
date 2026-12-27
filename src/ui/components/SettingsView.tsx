@@ -65,7 +65,7 @@ const RECOGNITION_MODEL_CREDIT = {
   version: 'mobile-rec ONNX',
   licence: 'Apache-2.0',
   url: 'https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx',
-  attribution: 'On-device single-word recogniser (8 MB model; 23 MB total with runtime). Downloaded only on request, stays on this device.',
+  attribution: 'Reads handwriting on this device.',
 };
 
 const ONNX_RUNTIME_CREDIT = {
@@ -74,33 +74,14 @@ const ONNX_RUNTIME_CREDIT = {
   version: '1.31.1',
   licence: 'MIT',
   url: 'https://www.npmjs.com/package/onnxruntime-web',
-  attribution: 'WASM inference runtime (15 MB) used by the handwriting recogniser worker.',
+  attribution: 'Runs the handwriting model on this device.',
 };
-
-const EVALUATION_DATA_CREDITS = [
-  {
-    id: 'eval-calliar',
-    name: 'Calliar online Arabic strokes (evaluation only)',
-    version: 'test split',
-    licence: 'MIT',
-    url: 'https://github.com/ARBML/Calliar',
-    attribution: 'Used to measure the handwriting recogniser; not bundled and never uploaded.',
-  },
-  {
-    id: 'eval-mw-words',
-    name: 'MuhammadWael/Arabic-words-dataset (evaluation only)',
-    version: 'test split',
-    licence: 'MIT',
-    url: 'https://github.com/MuhammadWael/Arabic-words-dataset',
-    attribution: 'Clean finger-written word images used to measure the recogniser; not bundled.',
-  },
-];
 
 const QURAN_COM_CREDIT = {
   id: 'quran-com-frontend',
-  name: 'Quran.com Frontend',
-  version: 'Next',
-  licence: 'MIT (design tokens, font configs & V1 layout references)',
+  name: 'Quran.com',
+  version: 'frontend-next',
+  licence: 'MIT',
   url: 'https://github.com/quran/quran.com-frontend-next',
   attribution: 'Design system, colors, Figtree/Surah name/Mushaf font setup adapted from quran.com-frontend-next.',
 };
@@ -365,7 +346,6 @@ export function SettingsView({
     ...baseSources,
     RECOGNITION_MODEL_CREDIT,
     ONNX_RUNTIME_CREDIT,
-    ...EVALUATION_DATA_CREDITS,
   ];
 
   return (
@@ -804,7 +784,7 @@ export function SettingsView({
 
         <div className="setting-row">
           <div className="setting-info">
-            <span className="setting-name">Include ink strokes in backup</span>
+            <span className="setting-name">Include handwriting in backup</span>
           </div>
           <label className="qs-checkbox-hit">
             <input
@@ -812,7 +792,7 @@ export function SettingsView({
               className="qs-checkbox"
               checked={settings.includeInkInBackup}
               onChange={(e) => void onUpdateSettings({ includeInkInBackup: e.target.checked })}
-              aria-label="Include ink strokes in backup"
+              aria-label="Include handwriting in backup"
             />
           </label>
         </div>
@@ -901,45 +881,82 @@ export function SettingsView({
         )}
       </section>
 
-      <section className="settings-group" aria-label="Credits and sources">
-        <h2 className="settings-group-title">Sources & credits</h2>
-        <ul className="list-clean">
-          {allSources.map((src) => (
-            <li key={src.id} className="list-row">
-              <div className="stack-xs">
-                <div style={{ fontSize: '0.875rem', fontWeight: 500 }}>{src.name}</div>
-                <div className="muted" style={{ fontSize: '0.75rem' }}>
-                  {src.licence} · {/^\d/.test(src.version) ? `v${src.version}` : src.version}
-                </div>
-                <div className="muted" style={{ fontSize: '0.75rem' }}>
-                  {src.attribution}
-                </div>
-              </div>
-              <a
-                href={src.url}
-                target="_blank"
-                rel="noreferrer"
-                style={{ fontSize: '0.8125rem', flexShrink: 0 }}
-              >
-                Source
-              </a>
-            </li>
-          ))}
-        </ul>
-        <div className="setting-row" style={{ marginTop: 8 }}>
-          <div className="setting-info">
-            <span className="setting-name">About Quran Scribe</span>
-            <span className="setting-desc">An illustrated introduction to how it works.</span>
+      <section className="settings-group" aria-label="About">
+        <h2 className="settings-group-title">About</h2>
+        {[
+          {
+            name: 'How Quran Scribe works',
+            desc: 'An illustrated introduction.',
+            // Capacitor's local server only finds these pages by their full file name.
+            href: `${import.meta.env.BASE_URL}welcome/${isNativeApp() ? 'index.html' : ''}`,
+            action: 'Open',
+          },
+          {
+            name: 'Privacy',
+            desc: 'Your writing and progress stay on this device.',
+            href: `${import.meta.env.BASE_URL}privacy/${isNativeApp() ? 'index.html' : ''}`,
+            action: 'Read',
+          },
+          {
+            name: 'Report a problem',
+            desc: `Opens GitHub. Version ${__APP_VERSION__}.`,
+            href: `https://github.com/amir-al-razin/quran-scribed/issues/new?body=${encodeURIComponent(
+              `What happened:\n\nWhat I expected:\n\nVersion ${__APP_VERSION__}${isNativeApp() ? ' (Android app)' : ' (web)'}`
+            )}`,
+            action: 'Report',
+            external: true,
+          },
+        ].map((row) => (
+          <div key={row.name} className="setting-row">
+            <div className="setting-info">
+              <span className="setting-name">{row.name}</span>
+              <span className="setting-desc">{row.desc}</span>
+            </div>
+            <a
+              href={row.href}
+              {...(row.external ? { target: '_blank', rel: 'noreferrer' } : {})}
+              className="btn btn-sm"
+              aria-label={`${row.action}: ${row.name}`}
+              style={{ flexShrink: 0, textDecoration: 'none' }}
+            >
+              {row.action}
+            </a>
           </div>
-          <a
-            // Capacitor's local server only finds this page by its full file name.
-            href={`${import.meta.env.BASE_URL}welcome/${isNativeApp() ? 'index.html' : ''}`}
-            className="btn btn-sm"
-            style={{ flexShrink: 0, textDecoration: 'none' }}
-          >
-            Open
-          </a>
-        </div>
+        ))}
+      </section>
+
+      <section className="settings-group" aria-label="Credits and sources">
+        <h2 className="settings-group-title">Credits</h2>
+        <p className="secondary" style={{ margin: 0, fontSize: '0.875rem', lineHeight: 1.55 }}>
+          Mushaf fonts, layout and design from Quran.com and the King Fahd Complex.
+          Quran text from Tanzil. Translations
+          from QuranEnc.
+        </p>
+        <details className="credits-details">
+          <summary>All sources and licences</summary>
+          <ul className="list-clean">
+            {allSources.map((src) => (
+              <li key={src.id} className="list-row">
+                <div className="stack-xs">
+                  <div style={{ fontSize: '0.875rem', fontWeight: 500 }}>{src.name}</div>
+                  <div className="muted" style={{ fontSize: '0.75rem' }}>{src.attribution}</div>
+                  <div className="muted" style={{ fontSize: '0.75rem' }}>
+                    {src.licence} · {/^\d/.test(src.version) ? `v${src.version}` : src.version}
+                  </div>
+                </div>
+                <a
+                  href={src.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Source: ${src.name}`}
+                  style={{ fontSize: '0.8125rem', flexShrink: 0 }}
+                >
+                  Source
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
       </section>
     </div>
   );

@@ -42,7 +42,7 @@ function browserHint(): string {
     return 'This browser cannot install web apps. On Mac use Chrome or Edge; on iPhone or iPad use Share, then Add to Home Screen.';
   }
   if (/Chrome|Chromium|Edg/i.test(ua)) {
-    return "Use your browser menu's Install option; if it is missing, update Chrome or Edge.";
+    return 'Open your browser menu, then choose Install app or Add to Home screen.';
   }
   return 'Open this site in Chrome or Edge to install it as an app.';
 }

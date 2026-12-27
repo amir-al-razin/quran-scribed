@@ -295,13 +295,16 @@ export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
           aria-label="Choose surah"
           data-testid="mushaf-surah-picker-btn"
         >
-          <span>{currentSurah ? `${currentSurah.n}. ${currentSurah.nameEn}` : 'Surah'}</span>
+          <span>
+            {currentSurah && <span className="mushaf-surah-num">{currentSurah.n}. </span>}
+            {currentSurah?.nameEn ?? 'Surah'}
+          </span>
           <ChevronDown size={15} strokeWidth={1.6} aria-hidden="true" />
         </button>
 
         <button
           type="button"
-          className={`btn btn-sm ${covered ? 'btn-primary' : ''}`}
+          className={`btn btn-sm mushaf-hide-btn ${covered ? 'btn-primary' : ''}`}
           onClick={() => setCovered(!covered)}
           aria-pressed={covered}
           aria-label={covered ? 'Uncover page' : 'Cover page for recall'}

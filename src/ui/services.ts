@@ -72,6 +72,7 @@ export const {
   previewRatings,
   applyRating,
   dueCards,
+  dueNowCards,
   splitWeakAyahs,
   surahProgress,
   last14Days,

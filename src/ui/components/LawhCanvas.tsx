@@ -144,6 +144,7 @@ export function LawhCanvas({
 
   const activePointerRef = useRef<number | null>(null);
   const activePenIdRef = useRef<number | null>(null);
+  const panRef = useRef<{ id: number; y: number; moved: boolean; target: Element } | null>(null);
   const activeStrokeRef = useRef<Stroke | null>(null);
   const strokesRef = useRef<Stroke[]>(ink?.strokes ?? []);
   const replayRafRef = useRef<number | null>(null);
@@ -301,10 +302,34 @@ export function LawhCanvas({
     }
   };
 
+  // One finger writes, so two fingers scroll. With Stylus only on, one finger scrolls.
+  const beginPan = (ev: PointerEvent) => {
+    let el: HTMLElement | null = canvasRef.current?.parentElement ?? null;
+    while (el && !(/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1)) {
+      el = el.parentElement;
+    }
+    panRef.current = {
+      id: ev.pointerId,
+      y: ev.clientY,
+      moved: false,
+      target: el && el !== document.body ? el : document.scrollingElement ?? document.documentElement,
+    };
+    canvasRef.current?.setPointerCapture(ev.pointerId);
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (readOnly) return;
     e.preventDefault();
     const ev = e.nativeEvent;
+
+    if (ev.pointerType === 'touch' && !ev.isPrimary && activePenIdRef.current === null && !panRef.current) {
+      // A second finger: drop the mark the first one began and scroll instead.
+      activePointerRef.current = null;
+      activeStrokeRef.current = null;
+      paint();
+      beginPan(ev);
+      return;
+    }
 
     if (!ev.isPrimary) return;
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
@@ -316,7 +341,7 @@ export function LawhCanvas({
     }
 
     if (inputMode === 'stylus-only' && ev.pointerType === 'touch') {
-      setStatusMessage('Stylus only is on. Switch in Settings to draw by finger.');
+      beginPan(ev);
       return;
     }
 
@@ -341,6 +366,17 @@ export function LawhCanvas({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (readOnly) return;
     const ev = e.nativeEvent;
+    const pan = panRef.current;
+    if (pan?.id === ev.pointerId) {
+      e.preventDefault();
+      const dy = pan.y - ev.clientY;
+      if (Math.abs(dy) > 4) pan.moved = true;
+      if (pan.moved) {
+        pan.target.scrollTop += dy;
+        pan.y = ev.clientY;
+      }
+      return;
+    }
     if (activePointerRef.current !== ev.pointerId) return;
     e.preventDefault();
 
@@ -362,6 +398,13 @@ export function LawhCanvas({
   // Normal pointerup commits the active stroke.
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const ev = e.nativeEvent;
+    if (panRef.current?.id === ev.pointerId) {
+      if (!panRef.current.moved && inputMode === 'stylus-only') {
+        setStatusMessage('Stylus only is on. Switch in Settings to draw by finger.');
+      }
+      panRef.current = null;
+      return;
+    }
     if (activePenIdRef.current === ev.pointerId) {
       activePenIdRef.current = null;
     }
@@ -379,6 +422,7 @@ export function LawhCanvas({
   // pointercancel discards the active in-progress stroke without touching finished strokes.
   const handlePointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const ev = e.nativeEvent;
+    if (panRef.current?.id === ev.pointerId) panRef.current = null;
     if (activePenIdRef.current === ev.pointerId) {
       activePenIdRef.current = null;
     }
@@ -393,6 +437,7 @@ export function LawhCanvas({
   // lostpointercapture after pointerup must NEVER delete or duplicate a finished stroke.
   const handleLostPointerCapture = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const ev = e.nativeEvent;
+    if (panRef.current?.id === ev.pointerId) panRef.current = null;
     if (activePenIdRef.current === ev.pointerId) {
       activePenIdRef.current = null;
     }
@@ -609,7 +654,7 @@ export function LawhCanvas({
       >
         <canvas
           ref={canvasRef}
-          className="lawh-canvas"
+          className={`lawh-canvas ${readOnly ? 'is-readonly' : ''}`}
           style={{
             width: readOnly ? `${displayWidth}px` : '100%',
             height: `${displayHeight}px`,

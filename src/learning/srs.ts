@@ -243,3 +243,15 @@ export function dueCards(cards: LearningCard[], now: TimeInput): LearningCard[] 
     .slice()
     .sort(compareMushafCards);
 }
+
+/**
+ * Cards to offer now. A portion already practised today whose next short step is still ahead
+ * (for example ten minutes later) rests until then, so finishing it does not ask for it again at once.
+ */
+export function dueNowCards(cards: LearningCard[], now: TimeInput): LearningCard[] {
+  const nowMs = toMs(now, 'now');
+  const today = new Date(nowMs).toDateString();
+  return dueCards(cards, now).filter(
+    (c) => c.due <= nowMs || c.lastReviewAt === null || new Date(c.lastReviewAt).toDateString() !== today,
+  );
+}

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { toWriting } from './helpers';
 
 test('rename to Quran Scribe keeps existing data and shows no old spelling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -73,6 +74,8 @@ test('rename to Quran Scribe keeps existing data and shows no old spelling', asy
   await bottomNav.getByRole('button', { name: 'Home' }).click();
   await expect(page.getByTestId('home-start-112')).toBeVisible();
   await page.getByTestId('home-start-112').click();
+  await checkNoOldName('Read');
+  await toWriting(page);
   await expect(page.getByTestId('letter-keyboard')).toBeVisible();
   await checkNoOldName('Practice');
 });

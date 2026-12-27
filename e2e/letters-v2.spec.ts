@@ -2,12 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { WordUnit } from '../src/types';
-import {
-  openHome,
-  startPractice,
-  typeFirstPartWords,
-  typeWordKeys,
-} from './helpers';
+import { openHome, startPractice, typeFirstPartWords, typeWordKeys, checkLetters } from './helpers';
 
 function loadAyah(surah: number, ayah: number): WordUnit[] {
   const file = resolve(process.cwd(), `public/data/ayahs/${String(surah).padStart(3, '0')}.json`);
@@ -93,7 +88,7 @@ test('letters mode: pointer, physical Arabic keyboard, edit word, backspace, che
 
   // Check is dimmed until something is typed; here it is enabled.
   await expect(page.getByTestId('kb-check')).toBeEnabled();
-  await page.getByTestId('kb-check').click();
+  await checkLetters(page);
   await expect(page.getByTestId('letters-check-results')).toBeVisible();
   await expect(page.getByTestId('check-status')).toHaveText('Every word right');
   await expect(page.locator('.check-errors-list')).toHaveCount(0);
@@ -168,7 +163,7 @@ test('marks level shows mark keys and reports missing marks as close', async ({ 
 
   await expect(page.locator('[data-key-kind="mark"]').first()).toBeVisible();
   await typeWordKeys(page, ['L:ق', 'L:ل']);
-  await page.getByTestId('kb-check').click();
+  await checkLetters(page);
   await expect(page.getByTestId('check-word-0')).toHaveAttribute('data-mark', 'close');
   await expect(page.locator('.check-errors-list')).toContainText('Damma is missing on the qaf');
 });
@@ -187,7 +182,7 @@ test('guided feedback marks words live and a wrong word cannot become fully corr
   await page.getByTestId('compose-word-0').click();
   await page.getByTestId('kb-backspace').dispatchEvent('pointerdown');
   await typeWordKeys(page, ['L:ل']);
-  await page.getByTestId('kb-check').click();
+  await checkLetters(page);
   await expect(page.getByTestId('check-word-0')).toHaveAttribute('data-mark', 'close');
 });
 
@@ -204,7 +199,7 @@ test('wrong result shows running ayah, only non-correct words with you wrote/cor
   await page.getByTestId('kb-space').dispatchEvent('pointerdown');
   await typeWordKeys(page, ['L:أ', 'L:ح', 'L:د']);
 
-  await page.getByTestId('kb-check').click();
+  await checkLetters(page);
   await expect(page.getByTestId('check-status')).toContainText('3 of 4 right');
   await expect(page.locator('.check-running-ayah .check-run-word')).toHaveCount(4);
   await expect(page.getByTestId('check-word-1')).toHaveAttribute('data-mark', 'wrong');
@@ -276,7 +271,7 @@ test('hint reveals a word, draft persists across reload, and look-alike ayah use
   const firstKey = page.locator('[data-key-kind="letter"]').first();
   const firstKeyId = await firstKey.getAttribute('data-key-id');
   await typeWordKeys(page, [firstKeyId!]);
-  await page.getByTestId('kb-check').click();
+  await checkLetters(page);
   await expect(page.getByText('Look-alike ayah')).toBeVisible();
   const mutText = await page.locator('.mutashabihat-text').first().innerText();
   expect(mutText).toMatch(/[\u064B-\u0652\u0670]/);

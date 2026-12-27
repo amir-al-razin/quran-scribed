@@ -1,4 +1,4 @@
-import { readdirSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -33,8 +33,13 @@ function omitUnusedAmiriFont(): Plugin {
   };
 }
 
+/** One version for web and Android: the name set in the Android build file. */
+const appVersion =
+  readFileSync(resolve(__dirname, 'android/app/build.gradle'), 'utf8').match(/versionName\s+"([^"]+)"/)?.[1] ?? 'dev';
+
 export default defineConfig({
   base,
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   plugins: [
     react(),
     welcomeDataPlugin(resolve(__dirname)),
@@ -124,7 +129,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/\/welcome(?:\/|$)/, /\/welcome\/index\.html$/],
+        navigateFallbackDenylist: [/\/privacy(?:\/|$)/, /\/welcome(?:\/|$)/, /\/welcome\/index\.html$/],
         globPatterns: [
           '**/*.{js,css,html,svg,png,woff2,ttf,otf,wasm}',
           'data/surahs.json',

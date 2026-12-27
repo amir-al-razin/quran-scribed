@@ -55,6 +55,17 @@ export function formatNextDate(dueMs: number, nowMs: number = Date.now()): strin
   return dueDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+/** When a portion comes back, in plain words: "Right away", "In 10 min", "In 3 hours", "Tomorrow", "12 Jan". */
+export function formatWhen(dueMs: number, nowMs: number = Date.now()): string {
+  const minutes = Math.round((dueMs - nowMs) / 60_000);
+  const day = formatNextDate(dueMs, nowMs);
+  if (minutes < 1) return 'Right away';
+  if (minutes < 60) return `In ${minutes} min`;
+  if (day !== 'Today') return day;
+  const hours = Math.round(minutes / 60);
+  return `In ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+}
+
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);

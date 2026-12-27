@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { openHome, startPractice, typeWordKeys } from './helpers';
+import { openHome, startPractice, typeWordKeys, toWriting } from './helpers';
 
 const OUT_DIR = resolve(process.cwd(), 'docs/screenshots/v2/firstrun');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -44,6 +44,8 @@ test('three-step first run works for all three writing modes and does not return
     await page.getByTestId('onboarding-start').click();
 
     // Lands straight in real Al-Ikhlas practice in the chosen mode.
+    await expect(page.getByTestId('read-stage')).toBeVisible(); // a first-time user reads it first
+    await toWriting(page);
     await expect(page.getByTestId('method-switch')).toBeVisible();
     await expect(page.getByTestId(`switch-mode-${method}`)).toHaveAttribute('aria-pressed', 'true');
 
@@ -224,6 +226,7 @@ test('capture firstrun and practice mode screenshots across 360x740, 390x844, li
 
     // Jump straight into Letters practice
     await page.getByTestId('onboarding-start').click();
+    await toWriting(page);
     await expect(page.getByTestId('letters-stage')).toBeVisible();
     await page.waitForTimeout(150);
     await shot(page, `practice-letters-${cfg.name}`);

@@ -1,6 +1,6 @@
 export * from './types';
 export { suggestRating } from './rating';
-export { newCard, previewRatings, applyRating, dueCards } from './srs';
+export { newCard, previewRatings, applyRating, dueCards, dueNowCards } from './srs';
 export {
   splitWeakAyahs,
   surahProgress,

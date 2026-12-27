@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { openHome, startPractice, typeWordKeys } from './helpers';
+import { openHome, startPractice, typeWordKeys, checkLetters } from './helpers';
 
 const OUT_DIR = resolve(process.cwd(), 'docs/screenshots/v2/lang');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -82,7 +82,7 @@ for (const vp of VIEWPORTS) {
       await typeWordKeys(page, ['L:ا', 'L:ل', 'L:ل', 'L:ه']);
       await page.getByTestId('kb-space').dispatchEvent('pointerdown');
       await typeWordKeys(page, ['L:أ', 'L:د']);
-      await page.getByTestId('kb-check').click();
+      await checkLetters(page);
       await expect(page.getByTestId('letters-check-results')).toBeVisible();
       await shot(page, 'result-112-en', vp.name, theme);
 
@@ -108,7 +108,7 @@ for (const vp of VIEWPORTS) {
       await typeWordKeys(page, ['L:ا', 'L:ل', 'L:ل', 'L:ه']);
       await page.getByTestId('kb-space').dispatchEvent('pointerdown');
       await typeWordKeys(page, ['L:أ', 'L:د']);
-      await page.getByTestId('kb-check').click();
+      await checkLetters(page);
       await expect(page.getByTestId('letters-check-results')).toBeVisible();
       await shot(page, 'result-112-bn', vp.name, theme);
 
