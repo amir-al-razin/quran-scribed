@@ -84,8 +84,10 @@ export const {
   dueNowCards,
   splitWeakAyahs,
   surahProgress,
-  last14Days,
-  currentStreak,
+  STRONG_DAYS,
+  ayahRuns,
+  nextInSurah,
+  quranMap,
   weakWords,
   buildIcs,
   similarAyahs,
@@ -108,14 +110,13 @@ export const {
 } = realLearning;
 
 export type { PlanDay, PlanKind, StudyPlan } from '../learning/plan';
+export type { AyahState, SurahMap } from '../learning/quran-map';
 export type { ReturnTime } from '../learning/finish';
 
 export type {
   LearningCard,
   WeakAyahSuggestion,
   SurahProgress,
-  DayStat,
-  StreakInfo,
   WeakWord,
   BackupFile,
   BackupData,

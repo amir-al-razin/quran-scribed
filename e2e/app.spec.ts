@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { WordUnit } from '../src/types';
-import { drawStroke, finishHandwritingAyahs, openHome, startPractice, typeWordKeys, openSurahList, openMore } from './helpers';
+import { openMushafPage, drawStroke, finishHandwritingAyahs, openHome, startPractice, typeWordKeys, openSurahList, openMore } from './helpers';
 
 const surah1Words = JSON.parse(
   readFileSync(resolve(process.cwd(), 'public/data/ayahs/001.json'), 'utf8')
@@ -396,14 +396,13 @@ test('home due list renders in mushaf order; mushaf shows meta and app surah pic
   await expect(queue.getByRole('listitem').nth(1)).toContainText('An-Nas, ayah 6');
 
   await goTab(page, 'Mushaf');
-  await page.getByLabel('Page number').fill('187');
-  await expect(page.getByTestId('mushaf-sheet')).toHaveAttribute('aria-label', 'Mushaf page 187');
+  await openMushafPage(page, 187);
   await expect(page.getByTestId('mushaf-meta')).toContainText('At-Tawba');
   await expect(page.getByTestId('mushaf-meta')).toContainText('Juz');
   await expect(page.getByTestId('mushaf-meta')).toContainText('Page 187');
   await expect(page.locator('select[aria-label="Jump to surah"]')).toHaveCount(0);
 
-  await page.getByTestId('mushaf-surah-picker-btn').click();
+  await page.getByTestId('mushaf-goto-btn').click();
   await expect(page.getByTestId('mushaf-surah-sheet')).toBeVisible();
   await page.getByTestId('mushaf-surah-search').fill('112');
   await page.getByTestId('mushaf-surah-row-112').click();
@@ -423,13 +422,13 @@ test('mushaf lines never wrap or overflow on dense pages across 390, 820 and 144
   for (const w of widths) {
     await page.setViewportSize({ width: w, height: 900 });
     for (const p of pagesToTest) {
-      await page.getByLabel('Page number').fill(String(p));
-      await expect(page.getByTestId('mushaf-sheet')).toHaveAttribute('aria-label', `Mushaf page ${p}`);
+      await openMushafPage(page, p);
       await page.waitForTimeout(100);
 
       const issues = await page.evaluate(() => {
         const problems: string[] = [];
-        const lines = Array.from(document.querySelectorAll('.mushaf-line')) as HTMLElement[];
+        if (document.documentElement.scrollWidth > window.innerWidth) problems.push('the screen is wider than the window');
+        const lines = Array.from(document.querySelectorAll('.is-current .mushaf-line')) as HTMLElement[];
         for (const line of lines) {
           const lineNum = line.dataset.line ?? '?';
           if (line.scrollWidth > line.clientWidth + 2) {
@@ -526,7 +525,7 @@ test('makes zero requests to any foreign origin across all screens', async ({ pa
   await goTab(page, 'Mushaf');
   await expect(page.locator('.mushaf-word').first()).toBeVisible();
   await goTab(page, 'Progress');
-  await expect(page.getByText('Last 14 days')).toBeVisible();
+  await expect(page.getByTestId('quran-map')).toBeVisible();
   await goTab(page, 'Settings');
   await expect(page.getByText('Theme', { exact: true })).toBeVisible();
 
@@ -555,7 +554,7 @@ test('offline mode works after first load including mushaf and translations', as
   await expect(page.locator('.mushaf-word').first()).toBeVisible();
 
   await goTab(page, 'Progress');
-  await expect(page.getByText('Last 14 days')).toBeVisible();
+  await expect(page.getByTestId('quran-map')).toBeVisible();
 
   await goTab(page, 'Settings');
   await expect(page.getByText('Theme', { exact: true })).toBeVisible();

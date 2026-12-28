@@ -6,6 +6,7 @@ import {
   fakeAudio,
   hideAndWrite,
   openHome,
+  openMushafPage,
   sound,
   startPractice,
 } from './helpers';
@@ -183,21 +184,20 @@ test('a played recording is deleted within a week, when the app opens', async ({
   await expect.poll(async () => (await cached(page)).length).toBe(0);
 });
 
-test('mushaf: listen from a chosen ayah to the end of the page, with the playing ayah marked', async ({ page }) => {
+test('mushaf: listen from a chosen ayah onwards, with the playing ayah marked', async ({ page }) => {
   const audio = await fakeAudio(page, 0.8);
   await openHome(page);
   await go(page, 'Mushaf');
-  await page.getByLabel('Page number').fill('604');
-  await expect(page.getByTestId('mushaf-sheet')).toHaveAttribute('data-font-ready', 'true');
+  await openMushafPage(page, 604);
   const word = (ayah: string) => page.locator(`[data-ayah="${ayah}"]`).first();
   const marked = () =>
     page.evaluate(() => [...new Set([...document.querySelectorAll<HTMLElement>('.is-marked')].map((e) => e.dataset.ayah))]);
-  const widths = () => page.evaluate(() => [...document.querySelectorAll('.mushaf-word')].map((e) => Math.round(e.getBoundingClientRect().width * 10)));
+  const widths = () => page.evaluate(() => [...document.querySelectorAll('.is-current .mushaf-word')].map((e) => Math.round(e.getBoundingClientRect().width * 10)));
   const before = await widths();
   expect(audio.asked).toEqual([]);
 
   await word('114:4').click();
-  await expect(page.getByTestId('mushaf-selected')).toContainText('114:4');
+  await expect(page.getByTestId('mushaf-selected')).toHaveText(/An-Nas\s*ayah 4/);
   await expect(page.getByTestId('mushaf-selected').getByRole('button', { name: 'Practise' })).toBeVisible();
   await page.getByTestId('mushaf-listen-ayah').click();
   for (const ayah of ['114:4', '114:5', '114:6']) await expect.poll(marked, { intervals: [50] }).toEqual([ayah]);
@@ -212,13 +212,13 @@ test('mushaf: listen from a chosen ayah to the end of the page, with the playing
   await expect(listen(page)).toHaveText('Pause');
   await expect.poll(() => audio.asked.slice(3)).toEqual(['112001', '112002', '112003']);
   await word('113:2').click();
-  await expect(page.getByTestId('mushaf-selected')).toContainText('113:2');
+  await expect(page.getByTestId('mushaf-selected')).toHaveText(/Al-Falaq\s*ayah 2/);
   expect(await marked()).toEqual(['112:1']);
   expect((await sound(page)).playing).toBe(true);
   await word('113:2').click();
   await expect(page.getByTestId('mushaf-player')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Previous page' }).click();
+  await page.getByTestId('mushaf-stop').click();
   await expect(page.getByTestId('mushaf-player')).toHaveCount(0);
   expect((await sound(page)).playing).toBe(false);
 
@@ -228,7 +228,7 @@ test('mushaf: listen from a chosen ayah to the end of the page, with the playing
   expect((await sound(page)).playing).toBe(false);
 
   await go(page, 'Mushaf');
-  await page.locator('.mushaf-word').first().click();
+  await page.locator('.is-current .mushaf-word').first().click();
   await page.getByTestId('mushaf-selected').getByRole('button', { name: 'Practise' }).click();
   await expect(page.locator('.practice-topbar')).toBeVisible();
 });

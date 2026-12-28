@@ -62,6 +62,16 @@ describe('exportBackup and parseBackup', () => {
     expect(parsePlan(parseBackup(exportBackup(data, NOW)).extras?.plan)).toBeNull();
   });
 
+  it('still reads data that holds a streak from an older version', () => {
+    const old = backupObject();
+    old.settings = { theme: 'dark', streak: { current: 7, longest: 12, lastDay: '2026-01-09' } };
+    old.extras = { streak: 7 };
+    const parsed = parseBackup(JSON.stringify(old));
+    expect(parsed.cards).toHaveLength(1);
+    expect(parsed.attempts).toHaveLength(1);
+    expect(parsed.settings).toMatchObject({ theme: 'dark' });
+  });
+
   it('imports legacy backups created before the rename (app: "quran-scribed")', () => {
     const legacy = backupObject();
     legacy.app = 'quran-scribed';

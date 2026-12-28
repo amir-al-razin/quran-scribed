@@ -1,197 +1,186 @@
-import { useMemo, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { ArrowRight, ChevronRight } from 'lucide-react';
 import type { Attempt, SurahMeta } from '../../types';
-import {
-  currentStreak,
-  dueNowCards,
-  last14Days,
-  surahProgress,
-  type LearningCard,
-} from '../services';
-import { formatDayLabel, formatRange, formatShortDate, formatWhen } from '../utils/format';
-import { ConfirmSheet } from './ConfirmSheet';
+import { quranMap, STRONG_DAYS, type LearningCard, type SurahMap } from '../services';
+import { countOf, surahName } from '../utils/planText';
+import { recall, remember } from '../utils/viewState';
 
 interface ProgressViewProps {
   surahs: SurahMeta[];
   attempts: Attempt[];
   cards: LearningCard[];
-  onRemovePortion: (card: LearningCard) => void;
+  longestWait: number;
+  startLabel: string;
+  onStart: () => void;
+  onOpenSurah: (surah: number) => void;
 }
 
-export function ProgressView({ surahs, attempts, cards, onRemovePortion }: ProgressViewProps) {
-  const now = Date.now();
-  const days = useMemo(() => last14Days(attempts, now), [attempts, now]);
-  const maxDayCount = Math.max(1, ...days.map((d) => d.ayahsWritten || d.sessions));
-  const due = dueNowCards(cards, now);
-  const [removing, setRemoving] = useState<LearningCard | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const portions = useMemo(
-    () => [...cards].sort((a, b) => a.range.surah - b.range.surah || a.range.from - b.range.from || a.range.to - b.range.to),
-    [cards]
+const SHOWN = 4;
+
+/**
+ * Most people begin with the short surahs, so the map starts there and the first ayah learned is seen
+ * at once. For someone who began in the first half of the surahs it starts at Al-Fatihah.
+ */
+function startsAtFatihah(cards: LearningCard[], attempts: Attempt[]): boolean {
+  let at = Infinity;
+  let surah = 114;
+  const see = (s: number, when: number) => {
+    // Everybody learns Al-Fatihah, so it says nothing about where someone began.
+    if (s !== 1 && when < at) [at, surah] = [when, s];
+  };
+  for (const a of attempts) see(a.range.surah, a.at);
+  for (const c of cards) see(c.range.surah, c.createdAt ?? c.lastReviewAt ?? Infinity);
+  return surah <= 57;
+}
+
+/** What the two fillings mean. The same words stand on the map and in one surah. */
+export function MapKey({ longestWait, due = false }: { longestWait: number; due?: boolean }) {
+  const days = Math.min(STRONG_DAYS, longestWait);
+  return (
+    <ul className="map-key" aria-label="What the squares mean">
+      <li>
+        <span className="map-swatch is-learned" aria-hidden="true" />
+        Learned
+      </li>
+      <li>
+        <span className="map-swatch is-strong" aria-hidden="true" />
+        Strong: rests {days === 14 ? '2 weeks' : countOf(days, 'day')} or more
+      </li>
+      {due && (
+        <li>
+          <span className="map-swatch is-due" aria-hidden="true" />
+          Due now
+        </li>
+      )}
+    </ul>
   );
-  const dueIds = new Set(due.map((c) => c.id));
-  const streak = useMemo(() => currentStreak(attempts, now), [attempts, now]);
+}
 
-  const progressRows = useMemo(() => {
-    const all = surahProgress(cards, attempts, surahs, now);
-    const metaByNum = new Map(surahs.map((s) => [s.n, s]));
-    return all
-      .filter((p) => p.started > 0 || p.surah === 1 || p.surah >= 112)
-      .map((p) => ({
-        progress: p,
-        surah: metaByNum.get(p.surah),
-        practised: p.totalAyahs > 0 ? Math.min(100, (p.started / p.totalAyahs) * 100) : 0,
-        strong: p.totalAyahs > 0 ? Math.min(100, (p.solid / p.totalAyahs) * 100) : 0,
-      }));
-  }, [cards, attempts, surahs, now]);
+/** How much of the square is filled. One ayah always shows, and a full square means every ayah. */
+function filled(count: number, total: number): string {
+  if (count === 0) return '0%';
+  if (count === total) return '100%';
+  return `${Math.min(92, Math.max(10, (count / total) * 100)).toFixed(1)}%`;
+}
 
-  const totalStartedAyahs = useMemo(() => {
-    return surahProgress(cards, attempts, surahs, now).reduce((sum, p) => sum + p.started, 0);
-  }, [cards, attempts, surahs, now]);
+function describe(s: SurahMap, name: string): string {
+  const parts = [s.learned === 0 ? 'not started' : `${s.learned} of ${countOf(s.total, 'ayah')} learned`];
+  if (s.strong > 0) parts.push(`${s.strong} strong`);
+  if (s.dueCount > 0) parts.push(`${s.dueCount} due now`);
+  return `${name}: ${parts.join(', ')}`;
+}
+
+export function ProgressView({ surahs, attempts, cards, longestWait, startLabel, onStart, onOpenSurah }: ProgressViewProps) {
+  // Counting again every minute is enough for what becomes due.
+  const minute = Math.floor(Date.now() / 60_000);
+  const map = useMemo(
+    () => quranMap(cards, attempts, Date.now(), longestWait),
+    [cards, attempts, minute, longestWait]
+  );
+  const shown = useMemo(() => (startsAtFatihah(cards, attempts) ? map : [...map].reverse()), [map, cards, attempts]);
+  const started = map.filter((s) => s.learned > 0).sort((a, b) => b.lastPractised - a.lastPractised || a.surah - b.surah);
+  const learned = started.reduce((sum, s) => sum + s.learned, 0);
+  const [showAll, setShowAll] = useState(() => recall('progress.all', false));
+  const [focusable, setFocusable] = useState(() => recall('progress.surah', started[0]?.surah ?? shown[0]!.surah));
+  const gridRef = useRef<HTMLUListElement | null>(null);
+
+  // Tab reaches the map once; the arrow keys move inside it.
+  const onKeyDown = (e: KeyboardEvent) => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const next = shown[shown.findIndex((s) => s.surah === focusable) + by]?.surah;
+    if (!next) return;
+    setFocusable(next);
+    grid.querySelector<HTMLElement>(`[data-surah="${next}"]`)?.focus();
+  };
 
   return (
-    <div className="stack-lg">
+    <div className="progress-screen">
       <h1 className="sr-only">Progress</h1>
-      <div className="stats-row" role="region" aria-label="Summary figures">
-        <div className="stat-cell">
-          <span className="stat-label">Streak</span>
-          <span className="stat-value">{streak.days}</span>
-        </div>
-        <div className="stat-cell">
-          <span className="stat-label">Ayahs</span>
-          <span className="stat-value">{totalStartedAyahs}</span>
-        </div>
-        <div className="stat-cell">
-          <span className="stat-label">Portions due</span>
-          <span className="stat-value">{due.length}</span>
-        </div>
-      </div>
 
-      <section className="section-block" aria-label="Last 14 days">
-        <div className="row-between">
-          <h2 className="section-heading">Last 14 days</h2>
-          <span className="muted tabular" style={{ fontSize: '0.75rem' }}>
-            {days.length > 0 ? `${formatShortDate(days[0].date)} - ${formatShortDate(days[days.length - 1].date)}` : ''}
-          </span>
-        </div>
-
-        <div className="chart-14" role="img" aria-label="Revision activity over the last 14 days">
-          {days.map((d) => {
-            const val = d.ayahsWritten || d.sessions;
-            const pct = val > 0 ? Math.max(8, Math.round((val / maxDayCount) * 100)) : 4;
-            return (
-              <div
-                key={d.date}
-                className="chart-col"
-                title={`${d.date}: ${d.sessions} sessions, ${d.ayahsWritten} ayahs, ${d.wordsCorrect} correct words`}
-              >
-                <div className="chart-bar-wrap">
-                  <div
-                    className={`chart-bar ${val > 0 ? 'has-value' : ''}`}
-                    style={{ height: `${pct}%` }}
-                  />
-                </div>
-                <span className="chart-bar-label">{formatDayLabel(d.date)}</span>
-              </div>
-            );
-          })}
-        </div>
-
-        {attempts.length === 0 && (
-          <p className="muted" style={{ margin: 0, fontSize: '0.8125rem' }}>
-            {streak.message}
+      {learned === 0 ? (
+        <div className="progress-empty">
+          <p className="progress-line" data-testid="progress-line">
+            This is the whole Quran, one square for each surah. They fill in as you learn.
           </p>
-        )}
-      </section>
+          <button type="button" className="btn btn-primary" onClick={onStart} data-testid="progress-start">
+            <span>{startLabel}</span>
+            <ArrowRight size={16} strokeWidth={1.6} aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <div className="progress-head">
+          <p className="progress-line tabular" data-testid="progress-line">
+            {countOf(learned, 'ayah')} learned, {countOf(started.length, 'surah')} started
+          </p>
+          <MapKey longestWait={longestWait} />
+        </div>
+      )}
 
-      <section className="section-block" aria-label="Progress by surah">
-        <h2 className="section-heading">By surah</h2>
-        <ul className="list-clean">
-          {progressRows.map(({ progress, surah, practised, strong }) => (
-            <li
-              key={progress.surah}
-              className="list-row"
-              style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
+      <ul className="quran-map" ref={gridRef} aria-label="Map of the Quran" data-testid="quran-map" onKeyDown={onKeyDown}>
+        {shown.map((s) => (
+          <li key={s.surah}>
+            <button
+              type="button"
+              className={`map-cell ${s.learned === 0 ? 'is-empty' : s.strong === s.total ? 'is-full' : ''}`}
+              data-surah={s.surah}
+              data-testid={`map-surah-${s.surah}`}
+              tabIndex={s.surah === focusable ? 0 : -1}
+              aria-label={describe(s, surahName(surahs, s.surah))}
+              onClick={() => onOpenSurah(s.surah)}
+              onFocus={() => setFocusable(s.surah)}
+              style={
+                { '--learned': filled(s.learned, s.total), '--strong': filled(s.strong, s.total) } as CSSProperties
+              }
             >
-              <div className="row-between">
-                <div style={{ fontSize: '0.875rem', fontWeight: 500 }}>
-                  <span className="tabular muted" style={{ marginInlineEnd: 8 }}>{progress.surah}.</span>
-                  {surah?.nameEn ?? `Surah ${progress.surah}`}
-                </div>
-                <div className="muted tabular" style={{ fontSize: '0.8125rem' }}>
-                  {progress.started > 0
-                    ? `${progress.solid} of ${progress.totalAyahs} remembered`
-                    : `${progress.totalAyahs} ayahs`}
-                </div>
-              </div>
-              <div className="progress-track">
-                <div className="progress-fill is-practised" style={{ width: `${practised}%` }} />
-                <div className="progress-fill" style={{ width: `${strong}%` }} />
-              </div>
-              {progress.started > 0 && (
-                <div className="muted tabular" style={{ fontSize: '0.75rem' }}>
-                  {progress.started} practised{progress.weak > 0 ? ` · ${progress.weak} still weak` : ''}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+              <span className="map-square" aria-hidden="true">
+                {s.learned > 0 && <span className="map-learned" />}
+                {s.strong > 0 && <span className="map-strong" />}
+                <span className="map-number tabular">{s.surah}</span>
+              </span>
+              <span className="map-name" aria-hidden="true">
+                {surahName(surahs, s.surah)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
 
-      {portions.length > 0 && (
-        <section className="section-block" aria-label="Your portions">
-          <h2 className="section-heading">Your portions</h2>
+      {started.length > 0 && (
+        <section className="section-block" aria-label="Surahs you started">
+          <h2 className="section-heading">Surahs you started</h2>
           <ul className="list-clean">
-            {(showAll ? portions : portions.slice(0, 8)).map((card) => (
-              <li key={card.id} className="list-row">
-                <div className="stack-xs">
-                  <div style={{ fontSize: '0.875rem', fontWeight: 500 }} className="tabular">
-                    {formatRange(card.range)}{' '}
-                    <span className="muted" style={{ fontWeight: 400 }}>
-                      {surahs.find((x) => x.n === card.range.surah)?.nameEn}
-                    </span>
-                  </div>
-                  <div className="muted tabular" style={{ fontSize: '0.75rem' }}>
-                    {dueIds.has(card.id) ? 'Due now' : formatWhen(card.due, now)}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-quiet btn-icon btn-sm"
-                  onClick={() => setRemoving(card)}
-                  aria-label={`Remove ${formatRange(card.range)} from revision`}
-                  data-testid={`remove-portion-${card.range.surah}-${card.range.from}-${card.range.to}`}
-                >
-                  <Trash2 size={16} strokeWidth={1.6} aria-hidden="true" />
+            {(showAll ? started : started.slice(0, SHOWN)).map((s) => (
+              <li key={s.surah}>
+                <button type="button" className="portion-row" onClick={() => onOpenSurah(s.surah)} data-testid={`started-${s.surah}`}>
+                  <span className="portion-row-name">{surahName(surahs, s.surah)}</span>
+                  <span className="portion-row-when tabular">
+                    {s.learned === s.total ? `All ${s.total} ayahs` : `${s.learned} of ${countOf(s.total, 'ayah')}`}
+                  </span>
+                  <ChevronRight size={16} strokeWidth={1.6} aria-hidden="true" />
                 </button>
               </li>
             ))}
           </ul>
-          {portions.length > 8 && !showAll && (
-            <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setShowAll(true)}>
-              Show all {portions.length}
+          {started.length > SHOWN && !showAll && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => {
+                remember('progress.all', true);
+                setShowAll(true);
+              }}
+            >
+              Show all {started.length}
             </button>
           )}
         </section>
       )}
-
-      <ConfirmSheet
-        open={removing !== null}
-        title="Stop revising this portion?"
-        text={
-          removing
-            ? `${formatRange(removing.range)} will no longer come back for revision. Your past practice stays in your progress.`
-            : ''
-        }
-        cancelLabel="Keep it"
-        confirmLabel="Remove"
-        onCancel={() => setRemoving(null)}
-        onConfirm={() => {
-          if (removing) onRemovePortion(removing);
-          setRemoving(null);
-        }}
-        testId="remove-portion-sheet"
-      />
     </div>
   );
 }

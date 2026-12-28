@@ -6,10 +6,10 @@ export { newCard, previewRatings, applyRating, dueCards, dueNowCards } from './s
 export {
   splitWeakAyahs,
   surahProgress,
-  last14Days,
-  currentStreak,
   weakWords,
 } from './progress';
+export { STRONG_DAYS, ayahRuns, nextInSurah, quranMap } from './quran-map';
+export type { AyahState, SurahMap } from './quran-map';
 export { buildIcs } from './ics';
 export { exportBackup, parseBackup } from './backup';
 export { similarAyahs } from './mutashabihat';

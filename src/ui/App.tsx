@@ -35,6 +35,7 @@ import { SurahListView } from './components/SurahListView';
 import { PracticeView } from './components/PracticeView';
 import { MushafView } from './components/MushafView';
 import { ProgressView } from './components/ProgressView';
+import { SurahProgressView } from './components/SurahProgressView';
 import { SettingsView } from './components/SettingsView';
 import { MoreView } from './components/MoreView';
 import { PlanSheet } from './components/PlanSheet';
@@ -50,15 +51,16 @@ import {
   type OfflineDataStatus,
 } from './utils/offlinePrefetch';
 import { withBase } from './utils/base';
-import { recall, remember } from './utils/viewState';
+import { recall, remember, useRemembered } from './utils/viewState';
 import { isNativeAndroid, isNativeApp } from './utils/platform';
 import { syncDailyReminder } from './utils/reminders';
 import { keepRecitationsShort } from '../audio/store';
 
-type TabId = 'home' | 'surahs' | 'practice' | 'mushaf' | 'progress' | 'settings' | 'more';
+type TabId = 'home' | 'surahs' | 'practice' | 'mushaf' | 'progress' | 'settings' | 'more' | 'surah';
 
 /** Screens opened from another one. Back leads there. */
-const PARENT: Partial<Record<TabId, 'home' | 'settings'>> = { surahs: 'home', more: 'settings' };
+type ParentId = 'home' | 'settings' | 'progress';
+const PARENT: Partial<Record<TabId, ParentId>> = { surahs: 'home', more: 'settings', surah: 'progress' };
 
 /** The screen to open first: the same one after a reload or coming back from the About page. */
 function initialTab(): TabId {
@@ -80,6 +82,8 @@ export function App() {
   const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
   const [tab, setTab] = useState<TabId>(initialTab);
   const [surahs, setSurahs] = useState<SurahMeta[]>([]);
+  /** The surah whose progress is open. */
+  const [surahShown, setSurahShown] = useRemembered('progress.surah', 112);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [cards, setCards] = useState<LearningCard[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
@@ -290,7 +294,7 @@ export function App() {
   const afterSub = useRef<(() => void) | null>(null);
   useEffect(() => {
     const parent = PARENT[tab];
-    if (tab === 'home' || tab === 'settings') remember(`sub.${tab}`, null);
+    if (tab === 'home' || tab === 'settings' || tab === 'progress') remember(`sub.${tab}`, null);
     if (!parent) return;
     remember(`sub.${parent}`, tab);
     if (!window.history.state?.qsSub) window.history.pushState({ qsSub: true }, '');
@@ -317,8 +321,8 @@ export function App() {
     if (!onItsWay) window.history.go(state.__qsSheet ? -2 : -1);
   };
 
-  /** Home or Settings, on the screen where it was left. Pressed there, it goes to the first one. */
-  const goTo = (id: 'home' | 'settings') => {
+  /** Home, Progress or Settings, on the screen where it was left. Pressed there, it goes to the first one. */
+  const goTo = (id: ParentId) => {
     if (tab === id) return;
     if (PARENT[tab] === id) leaveSub(() => setTab(id));
     else leaveSub(() => setTab(recall<TabId | null>(`sub.${id}`, null) ?? id));
@@ -630,7 +634,7 @@ export function App() {
     { id: 'home', label: 'Home', icon: Home, onClick: () => goTo('home') },
     { id: 'practice', label: 'Practise', icon: Keyboard, onClick: () => leaveSub(openPracticeTab) },
     { id: 'mushaf', label: 'Mushaf', icon: BookOpen, onClick: () => leaveSub(() => setTab('mushaf')) },
-    { id: 'progress', label: 'Progress', icon: BarChart3, onClick: () => leaveSub(() => setTab('progress')) },
+    { id: 'progress', label: 'Progress', icon: BarChart3, onClick: () => goTo('progress') },
     { id: 'settings', label: 'Settings', icon: Settings, onClick: () => goTo('settings') },
   ];
 
@@ -675,7 +679,7 @@ export function App() {
         </div>
       </aside>
 
-      <header className={`mobile-topbar ${tab === 'practice' || PARENT[tab] ? 'is-hidden' : ''}`}>
+      <header className={`mobile-topbar ${tab === 'practice' || tab === 'mushaf' || PARENT[tab] ? 'is-hidden' : ''}`}>
         <button type="button" className="brand" onClick={() => leaveSub(() => setTab('home'))}>
           <BrandMark />
           <span>Quran Scribe</span>
@@ -687,7 +691,7 @@ export function App() {
         )}
       </header>
 
-      <main className={`main-area ${tab === 'practice' ? 'is-practicing' : ''}`}>
+      <main className={`main-area ${tab === 'practice' ? 'is-practicing' : tab === 'mushaf' ? 'is-mushaf' : ''}`}>
         {!ready ? (
           <p className="muted" style={{ margin: '24px 0', fontSize: '0.875rem' }}>
             Loading...
@@ -768,6 +772,26 @@ export function App() {
                 surahs={surahs}
                 attempts={attempts}
                 cards={cards}
+                longestWait={settings.maxIntervalDays}
+                startLabel={draft ? 'Go on where you left off' : hasPlan ? 'Start today' : 'Start with Al-Ikhlas'}
+                onStart={openPracticeTab}
+                onOpenSurah={(n) => {
+                  if (n !== surahShown) remember('scroll.surah', 0);
+                  setSurahShown(n);
+                  setTab('surah');
+                }}
+              />
+            )}
+
+            {tab === 'surah' && (
+              <SurahProgressView
+                surah={surahShown}
+                surahs={surahs}
+                attempts={attempts}
+                cards={cards}
+                longestWait={settings.maxIntervalDays}
+                onBack={() => leaveSub(() => setTab('progress'))}
+                onPractise={(range) => leaveSub(() => handleStartPractice(range, 'practice'))}
                 onRemovePortion={(card) => void handleRemovePortion(card)}
               />
             )}

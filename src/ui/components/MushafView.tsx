@@ -1,22 +1,24 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Mic, PenLine, Play, X } from 'lucide-react';
-import type { AyahRange, AyahRef, SurahMeta } from '../../types';
-import { getWeakWordsForPage } from '../../db';
 import {
-  BASMALA_HAFS,
-  getMushafPage,
-  isPageFontReady,
-  loadPageFont,
-  pageFontFamily,
-  pageFontUrl,
-  surahNameGlyph,
-  type MushafV1Page,
-} from '../services';
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Mic, PenLine, Play, Search, X } from 'lucide-react';
+import type { AyahRange, AyahRef, SurahMeta } from '../../types';
+import { pageOf, rangesBetween } from '../services';
 import { juzOfPage } from '../utils/juz';
+import { kindOf, mayStart, pagesTurned } from '../utils/pageSwipe';
+import { ayahsText, surahName } from '../utils/planText';
 import { useRemembered } from '../utils/viewState';
 import { adjust, play, stop, usePlayer } from '../../audio/player';
 import { getReciter } from '../../audio/reciters';
 import { ayahTitle, PlayButton, PlayerMessage, ReciterSheet, type AudioSettings } from './AyahPlayer';
+import { ayahsOfPage, loadedPage, MushafPage, preparePage, type PageRoom } from './MushafPage';
 import { SurahPickerSheet } from './SurahPickerSheet';
 
 interface MushafViewProps {
@@ -27,6 +29,9 @@ interface MushafViewProps {
 }
 
 const LAST_PAGE_KEY = 'quran-scribe-mushaf-page';
+const TIPS_KEY = 'quran-scribe-mushaf-tips';
+const OWNER = 'mushaf';
+const SLIDE_MS = 220;
 
 /** The page last read, also after closing the app. */
 function lastPage(): number {
@@ -38,31 +43,53 @@ function lastPage(): number {
   }
 }
 
-/** Quran.com code_v1 line width / font size ratio: 67vh / 4.5vh ≈ 14.8889 */
-const V1_WIDTH_RATIO = 14.9;
-const V1_LINE_HEIGHT_RATIO = 1.52;
+/** What the reader has found out already: s = swiping, t = tapping for the buttons. */
+function knownTips(): string {
+  try {
+    return window.localStorage.getItem(TIPS_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
 
-const OWNER = 'mushaf';
+const sameAyah = (a: AyahRef | null, b: AyahRef | null) => a?.surah === b?.surah && a?.ayah === b?.ayah;
+const onPage = (page: number, ayah: AyahRef) => ayahsOfPage(loadedPage(page)).some((a) => sameAyah(a, ayah));
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: MushafViewProps) {
   const [pageNum, setPageNum] = useState(lastPage);
-  const [pageData, setPageData] = useState<MushafV1Page | null>(null);
-  const [weakMap, setWeakMap] = useState<Map<string, 'weak' | 'close'>>(new Map());
-  const [fontReady, setFontReady] = useState(false);
+  const around = useDeferredValue(pageNum);
+  /** Goes up when a page has loaded, because its surah names and ayahs are then known. */
+  const [, setLoaded] = useState(0);
   const [covered, setCovered] = useRemembered('mushaf.covered', false);
-  const [selectedAyah, setSelectedAyah] = useState<{ surah: number; ayah: number } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [selected, setSelected] = useRemembered<AyahRef | null>('mushaf.selected', null);
+  const [hidden, setHidden] = useState(false);
+  const [tips, setTips] = useState(knownTips);
+  const [goToOpen, setGoToOpen] = useState(false);
   const [reciterOpen, setReciterOpen] = useState(false);
+  const [room, setRoom] = useState<PageRoom | null>(null);
   const player = usePlayer(OWNER);
   const listening = player.status !== 'idle';
-  const [dims, setDims] = useState<{ fontSize: number; lineWidth: number }>({
-    fontSize: 24,
-    lineWidth: 358,
-  });
 
   const shellRef = useRef<HTMLDivElement | null>(null);
-  const sheetRef = useRef<HTMLElement | null>(null);
+  const pagerRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const pageRef = useRef(pageNum);
+  const drag = useRef<{ id: number; x: number; y: number; page: boolean; lastX: number; lastT: number; speed: number } | null>(null);
+  const sliding = useRef<(() => void) | null>(null);
+  const noClickBefore = useRef(0);
+  const swipedAt = useRef(0);
+
+  const learnTip = (tip: 's' | 't') => {
+    if (tips.includes(tip)) return;
+    const next = tips + tip;
+    setTips(next);
+    try {
+      window.localStorage.setItem(TIPS_KEY, next);
+    } catch {
+      // It is then said again next time.
+    }
+  };
 
   useEffect(() => {
     try {
@@ -72,213 +99,246 @@ export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: Mu
     }
   }, [pageNum]);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setSelectedAyah(null);
-    setFontReady(isPageFontReady(pageNum));
-
-    (async () => {
-      const data = await getMushafPage(pageNum);
-      const refs: Array<{ surah: number; ayah: number; index: number }> = [];
-      for (const line of data.lines) {
-        if (line.type === 'text') {
-          for (const g of line.glyphs) {
-            if (g.t === 'w') {
-              const indices = g.ws && g.ws.length > 0 ? g.ws : [g.w];
-              for (const wi of indices) {
-                refs.push({ surah: g.s, ayah: g.a, index: wi });
-              }
-            }
-          }
-        }
-      }
-      const weak = await getWeakWordsForPage(refs);
-      if (!active) return;
-      setPageData(data);
-      setWeakMap(weak);
-      setLoading(false);
-
-      // Load V1 page font for current page, then preload neighbours.
-      // Offline, only attempt a page font when it is already in the offline cache,
-      // so the Hafs fallback appears without a failed network request.
-      const canTryFont = async (n: number): Promise<boolean> => {
-        if (typeof navigator === 'undefined' || navigator.onLine) return true;
-        if (typeof caches === 'undefined') return false;
-        try {
-          const cache = await caches.open('quran-scribed-mushaf-v1-fonts');
-          return Boolean(await cache.match(pageFontUrl(n)));
-        } catch {
-          return false;
-        }
-      };
-
-      try {
-        if (await canTryFont(pageNum)) {
-          await loadPageFont(pageNum);
-          if (!active) return;
-          setFontReady(true);
-          const neighbors = [pageNum + 1, pageNum - 1].filter((n) => n >= 1 && n <= 604);
-          for (const n of neighbors) {
-            if (await canTryFont(n)) {
-              void loadPageFont(n).catch(() => {
-                // Best-effort neighbor preload.
-              });
-            }
-          }
-        }
-      } catch {
-        // Fallback Hafs text stays visible if font cannot load.
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [pageNum]);
-
-  // Turning the page or leaving the mushaf ends the sound.
-  useEffect(() => () => stop(OWNER), [pageNum]);
-
-  // Keep the playing ayah in view, unless the reader has scrolled somewhere else.
-  const lastPlayingRef = useRef<string | null>(null);
-  const playingKey = player.ayah ? `${player.ayah.surah}:${player.ayah.ayah}` : null;
-  useEffect(() => {
-    const inView = (k: string | null) => {
-      const el = k ? sheetRef.current?.querySelector<HTMLElement>(`[data-ayah="${k}"]`) : null;
-      if (!el) return null;
-      const box = el.getBoundingClientRect();
-      return { el, visible: box.bottom > 60 && box.top < window.innerHeight - 160 };
-    };
-    const before = inView(lastPlayingRef.current);
-    const current = inView(playingKey);
-    lastPlayingRef.current = playingKey;
-    if (before?.visible && current && !current.visible) {
-      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      current.el.scrollIntoView({ block: 'center', behavior: calm ? 'instant' : 'smooth' });
-    }
-  }, [playingKey]);
-
-  /**
-   * Compute font size & line width from available width AND height (on desktop)
-   * so a 15-line page fits naturally and stretched lines never float apart.
-   * Formula follows Quran.com's code_v1 maps: lineWidth ≈ fontSize * 14.9.
-   */
-  const computeDimensions = useCallback(() => {
-    const shell = shellRef.current;
-    if (!shell) return;
-    const availW = Math.max(260, shell.clientWidth - 4);
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 844;
-    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
-
-    // Limit by width using Quran.com's ~14.9 ratio.
-    const fontByWidth = availW / V1_WIDTH_RATIO;
-
-    // On desktop, also limit by height so a 15-line page (including taller surah headers on p.604) fits cleanly.
-    const weightedLines = pageData
-      ? pageData.lines.reduce((sum, l) => sum + (l.type === 'surah-header' ? 1.55 : l.type === 'basmala' ? 1.05 : 1.0), 0)
-      : 15;
-    const maxSheetHeight = isDesktop ? Math.max(420, vh - 165) : 9999;
-    const fontByHeight = maxSheetHeight / (Math.max(10, weightedLines) * V1_LINE_HEIGHT_RATIO);
-
-    const fontSize = Math.max(16, Math.min(34, fontByWidth, fontByHeight));
-    const lineWidth = Math.min(availW, Math.round(fontSize * V1_WIDTH_RATIO));
-
-    setDims({
-      fontSize: Math.round(fontSize * 10) / 10,
-      lineWidth,
-    });
-  }, [pageData]);
+  const onLoaded = useCallback((page: number) => {
+    setLoaded((n) => n + 1);
+    // One page further than the neighbours, for a reader who turns quickly.
+    if (page === pageRef.current) void preparePage(page + 2);
+  }, []);
 
   useLayoutEffect(() => {
-    computeDimensions();
-  }, [computeDimensions, loading, fontReady]);
-
-  useEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
-    const ro = new ResizeObserver(() => computeDimensions());
+    const measure = () => {
+      const next = {
+        width: Math.max(260, shell.clientWidth - 4),
+        height: window.innerHeight,
+        desktop: window.innerWidth >= 900,
+      };
+      // On a phone the height does not count, so a moving address bar changes nothing.
+      setRoom((r) =>
+        r && r.width === next.width && r.desktop === next.desktop && (!next.desktop || r.height === next.height) ? r : next
+      );
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(shell);
-    window.addEventListener('resize', computeDimensions);
+    window.addEventListener('resize', measure);
     return () => {
       ro.disconnect();
-      window.removeEventListener('resize', computeDimensions);
+      window.removeEventListener('resize', measure);
     };
-  }, [computeDimensions]);
+  }, []);
 
-  // After V1 font is ready, ensure no justified line overflows its column width.
-  useLayoutEffect(() => {
-    if (!fontReady || loading || !pageData) return;
-    const sheet = sheetRef.current;
-    if (!sheet) return;
-    const lines = sheet.querySelectorAll<HTMLElement>('.mushaf-line');
-    let maxNatural = 0;
-    lines.forEach((line) => {
-      // Measure sum of child glyph widths (natural unstretched line width)
-      let sum = 0;
-      const children = line.children;
-      for (let i = 0; i < children.length; i += 1) {
-        sum += (children[i] as HTMLElement).getBoundingClientRect().width;
-      }
-      if (sum > maxNatural) maxNatural = sum;
-    });
-    if (maxNatural > dims.lineWidth + 1 && dims.lineWidth > 0) {
-      const ratio = (dims.lineWidth - 2) / maxNatural;
-      const nextFont = Math.max(14, Math.floor(dims.fontSize * ratio * 10) / 10);
-      if (nextFont < dims.fontSize - 0.1) {
-        setDims((prev) => ({ ...prev, fontSize: nextFont }));
-      }
-    } else if (maxNatural > 0 && maxNatural < dims.lineWidth * 0.94) {
-      if (pageNum <= 2) {
-        // Pages 1 and 2 contain centred short lines; scale the font so they use the width.
-        const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
-        const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
-        const weightedLines = pageData
-          ? pageData.lines.reduce(
-              (sum, l) => sum + (l.type === 'surah-header' ? 1.55 : l.type === 'basmala' ? 1.05 : 1.0),
-              0
-            )
-          : 15;
-        const maxSheetHeight = isDesktop ? Math.max(420, vh - 165) : 9999;
-        const maxFontByHeight = maxSheetHeight / (Math.max(10, weightedLines) * V1_LINE_HEIGHT_RATIO);
-        const cap = isDesktop ? 52 : 44;
-        const ratio = (dims.lineWidth - 2) / maxNatural;
-        const target = Math.min(
-          cap,
-          maxFontByHeight,
-          Math.floor(dims.fontSize * ratio * 10) / 10
-        );
-        if (target > dims.fontSize + 0.2) {
-          setDims((prev) => ({ ...prev, fontSize: target }));
-        }
-      } else {
-        // Tighten column width to match the page's natural widest line so short lines don't stretch
-        const tightened = Math.ceil(maxNatural + 4);
-        if (tightened < dims.lineWidth - 6) {
-          setDims((prev) => ({ ...prev, lineWidth: tightened }));
-        }
-      }
-    }
-  }, [fontReady, loading, pageData, dims.lineWidth, dims.fontSize]);
+  /* ---------------- Turning pages ---------------- */
 
-  const changePage = (next: number) => {
-    setPageNum(Math.max(1, Math.min(604, Math.floor(next) || 1)));
+  const shift = (x: number, animate: boolean) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.style.transition = animate ? `transform ${SLIDE_MS}ms cubic-bezier(0.2, 0.7, 0.3, 1)` : 'none';
+    track.style.transform = x === 0 && !animate ? '' : `translate3d(${x}px, 0, 0)`;
   };
 
-  const pageAyahs: AyahRef[] = [];
-  for (const line of pageData?.lines ?? []) {
-    if (line.type !== 'text') continue;
-    for (const g of line.glyphs) {
-      const last = pageAyahs[pageAyahs.length - 1];
-      if (last?.surah !== g.s || last.ayah !== g.a) pageAyahs.push({ surah: g.s, ayah: g.a });
-    }
-  }
+  /** Show the pages at the sides. They begin at the top of the screen, also when this one is scrolled. */
+  const showBeside = (on: boolean) => {
+    const pager = pagerRef.current;
+    if (!pager) return;
+    pager.classList.toggle('is-moving', on);
+    pager.style.setProperty('--lift', on ? `${window.scrollY}px` : '0px');
+  };
 
-  const listenFrom = (start: number) => {
-    setSelectedAyah(null);
+  // The new page takes the place where it already is, in the same frame.
+  useLayoutEffect(() => {
+    if (pageRef.current === pageNum) return;
+    pageRef.current = pageNum;
+    shift(0, false);
+    showBeside(false);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pageNum]);
+
+  const goTo = (page: number) => {
+    const next = Math.max(1, Math.min(604, page));
+    sliding.current = null;
+    if (next === pageRef.current) return;
+    setSelected(null);
+    setPageNum(next);
+  };
+
+  /** Let the page glide to its place: the next one, the one before, or back where it was. */
+  const slide = (target: number) => {
+    const from = pageRef.current;
+    const finish = () => {
+      if (sliding.current !== finish) return;
+      sliding.current = null;
+      if (target === from) {
+        shift(0, false);
+        showBeside(false);
+      } else goTo(target);
+    };
+    sliding.current = finish;
+    if (calm()) {
+      finish();
+      return;
+    }
+    showBeside(true);
+    // Read once, so the browser glides from here even when nothing was dragged.
+    void trackRef.current?.getBoundingClientRect();
+    shift(Math.sign(target - from) * (pagerRef.current?.clientWidth ?? 0), true);
+    window.setTimeout(finish, SLIDE_MS + 20);
+  };
+
+  const readingStarted = () => {
+    // Covered pages are uncovered again and again, so then the buttons stay.
+    if (!covered && window.innerWidth < 900) setHidden(true);
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    // A new touch is a real one, however soon it comes after a swipe.
+    noClickBefore.current = 0;
+    if (e.pointerType === 'mouse') return;
+    if (!e.isPrimary) {
+      if (drag.current?.page) slide(pageRef.current);
+      drag.current = null;
+      return;
+    }
+    sliding.current?.();
+    if (!mayStart(e.clientX, window.innerWidth)) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, page: false, lastX: e.clientX, lastT: e.timeStamp, speed: 0 };
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    if (!d.page) {
+      const kind = kindOf(dx, e.clientY - d.y);
+      if (kind === 'undecided') return;
+      if (kind === 'scroll') {
+        drag.current = null;
+        return;
+      }
+      d.page = true;
+      pagerRef.current?.setPointerCapture?.(e.pointerId);
+      showBeside(true);
+    }
+    const dt = e.timeStamp - d.lastT;
+    if (dt > 0) d.speed = (e.clientX - d.lastX) / dt;
+    d.lastX = e.clientX;
+    d.lastT = e.timeStamp;
+    const last = dx > 0 ? pageRef.current === 604 : pageRef.current === 1;
+    shift(last ? dx * 0.2 : dx, false);
+  };
+
+  const onPointerEnd = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (!d.page) return;
+    swipedAt.current = Date.now();
+    noClickBefore.current = Date.now() + 400;
+    // A finger that rested before it was lifted did not flick.
+    const speed = e.timeStamp - d.lastT > 100 ? 0 : d.speed;
+    const by = e.type === 'pointerup' ? pagesTurned(d.lastX - d.x, speed, pagerRef.current?.clientWidth ?? 360) : 0;
+    const target = pageRef.current + by;
+    if (by === 0 || target < 1 || target > 604) {
+      slide(pageRef.current);
+      return;
+    }
+    learnTip('s');
+    readingStarted();
+    slide(target);
+  };
+
+  // For about half a second after a flick, Chrome gives no click for a tap anywhere on the screen.
+  // Such a tap is passed on here.
+  useEffect(() => {
+    let touch: { target: Element; x: number; y: number } | null = null;
+    const down = (e: globalThis.PointerEvent) => {
+      const soon = Date.now() - swipedAt.current < 1200;
+      touch = soon && e.isPrimary && e.pointerType === 'touch' && e.target instanceof Element ? { target: e.target, x: e.clientX, y: e.clientY } : null;
+    };
+    const up = (e: globalThis.PointerEvent) => {
+      const t = touch;
+      if (!t || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10) return;
+      window.setTimeout(() => {
+        // Still set: no click came by itself. A word of the page that has just left is not meant.
+        if (touch !== t || !t.target.isConnected || t.target.closest('[inert]')) return;
+        t.target.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+      }, 60);
+    };
+    const click = () => {
+      touch = null;
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('click', click, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('click', click, true);
+    };
+  }, []);
+
+  // Scrolling by hand is reading as well. A page moved by the app is not.
+  const readingRef = useRef(readingStarted);
+  readingRef.current = readingStarted;
+  useEffect(() => {
+    let byHand = 0;
+    let from = window.scrollY;
+    const hand = () => {
+      if (Date.now() - byHand > 1500) from = window.scrollY;
+      byHand = Date.now();
+    };
+    const onScroll = () => {
+      if (Date.now() - byHand < 1500 && Math.abs(window.scrollY - from) > 24) readingRef.current();
+    };
+    window.addEventListener('touchmove', hand, { passive: true });
+    window.addEventListener('wheel', hand, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('touchmove', hand);
+      window.removeEventListener('wheel', hand);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  const goToRef = useRef(goTo);
+  goToRef.current = goTo;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') setHidden(false);
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || document.querySelector('.sheet-backdrop')) return;
+      if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
+      // As in a mushaf, the next page is on the left.
+      if (e.key === 'ArrowLeft') goToRef.current(pageRef.current + 1);
+      else if (e.key === 'ArrowRight') goToRef.current(pageRef.current - 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const onEmptyPlace = (e: MouseEvent) => {
+    if ((e.target as Element).closest('button, a')) return;
+    if (hidden) {
+      learnTip('t');
+      setHidden(false);
+      setSelected(null);
+    } else if (selected) setSelected(null);
+    else if (window.innerWidth < 900) setHidden(true);
+  };
+
+  /* ---------------- Listening ---------------- */
+
+  // Leaving the mushaf ends the sound.
+  useEffect(() => () => stop(OWNER), []);
+
+  const listenFrom = (ayah: AyahRef | undefined) => {
+    if (!ayah) return;
+    setSelected(null);
     play({
       owner: OWNER,
-      ayahs: pageAyahs.slice(start),
+      ayahs: rangesBetween(ayah, { surah: 114, ayah: 6 }).flatMap((r) =>
+        Array.from({ length: r.to - r.from + 1 }, (_, i) => ({ surah: r.surah, ayah: r.from + i }))
+      ),
       reciter: audio.reciter,
       speed: audio.audioSpeed,
       repeat: 1,
@@ -286,241 +346,214 @@ export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: Mu
     });
   };
 
-  const marked = player.ayah ?? selectedAyah;
-
-  const weakCount = Array.from(weakMap.values()).filter((v) => v === 'weak').length;
-  const pageSurahNums = (() => {
-    if (!pageData) return [] as number[];
-    const nums: number[] = [];
-    for (const line of pageData.lines) {
-      if (line.type === 'surah-header') {
-        if (!nums.includes(line.surah)) nums.push(line.surah);
-      } else if (line.type === 'text') {
-        for (const g of line.glyphs) {
-          if (!nums.includes(g.s)) nums.push(g.s);
-        }
-      }
+  // The page follows the sound, unless the reader has turned or scrolled somewhere else.
+  const heardRef = useRef<AyahRef | null>(null);
+  const heardKey = player.ayah ? `${player.ayah.surah}:${player.ayah.ayah}` : null;
+  useEffect(() => {
+    const now = player.ayah;
+    const before = heardRef.current;
+    heardRef.current = now;
+    if (!now) return;
+    const page = pageRef.current;
+    if (!onPage(page, now)) {
+      if (!before || !onPage(page, before)) return;
+      void pageOf(now).then((next) => {
+        if (!sameAyah(heardRef.current, now) || pageRef.current !== page || drag.current || sliding.current) return;
+        if (Math.abs(next - page) === 1) slide(next);
+        else goTo(next);
+      });
+      return;
     }
-    return nums;
-  })();
-  const currentSurahNum = pageSurahNums[0] ?? null;
-  const currentSurah = surahs.find((s) => s.n === currentSurahNum) ?? null;
-  const pageSurahNames = pageSurahNums
-    .map((n) => surahs.find((s) => s.n === n)?.nameEn ?? `Surah ${n}`)
-    .join(' · ');
-  const juz = juzOfPage(pageNum);
+    const bar = shellRef.current?.querySelector('.mushaf-selected-banner')?.getBoundingClientRect().top ?? window.innerHeight;
+    const top = 88;
+    const place = (a: AyahRef) => {
+      const words = trackRef.current?.querySelectorAll<HTMLElement>(`.is-current [data-ayah="${a.surah}:${a.ayah}"]`);
+      if (!words?.length) return null;
+      const from = words[0]!.getBoundingClientRect().top;
+      const to = words[words.length - 1]!.getBoundingClientRect().bottom;
+      return { from, to };
+    };
+    const old = place(before ?? now);
+    const here = place(now);
+    if (!old || !here || old.to < top || old.from > window.innerHeight) return;
+    if (here.from >= top && here.to <= bar - 8) return;
+    // The whole ayah above the bar if it fits there, otherwise from its first line.
+    const by = here.to - here.from > bar - 8 - top ? here.from - top : Math.min(here.to - bar + 8, here.from - top);
+    window.scrollBy({ top: by, behavior: calm() ? 'instant' : 'smooth' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heardKey]);
 
-  const fontFamily = fontReady ? `'${pageFontFamily(pageNum)}', var(--font-ar-hafs)` : 'var(--font-ar-hafs)';
+  /* ---------------- What is on the page ---------------- */
+
+  const data = loadedPage(pageNum);
+  const pageAyahs = ayahsOfPage(data);
+  const pageSurahs: number[] = [];
+  for (const line of data?.lines ?? []) {
+    for (const n of line.type === 'text' ? line.glyphs.map((g) => g.s) : line.type === 'surah-header' ? [line.surah] : []) {
+      if (!pageSurahs.includes(n)) pageSurahs.push(n);
+    }
+  }
+  const markedAyah = player.ayah ?? selected;
+  const marked = markedAyah ? `${markedAyah.surah}:${markedAyah.ayah}` : null;
+  const heardHere = player.ayah !== null && onPage(pageNum, player.ayah);
+  // The page being read comes first. The others wait until it is there.
+  const mounted = room
+    ? [...new Set(data ? [pageNum, around, around + 1, around - 1] : [pageNum])].filter((n) => n >= 1 && n <= 604)
+    : [];
+
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const onWord = useCallback(
+    (ayah: AyahRef) => setSelected(sameAyah(selectedRef.current, ayah) ? null : ayah),
+    [setSelected]
+  );
+
+  const tip = hidden
+    ? tips.includes('t')
+      ? null
+      : 'Tap an empty place to see the buttons again.'
+    : tips.includes('s')
+      ? null
+      : 'Swipe right for the next page.';
+
+  const nameOf = (a: AyahRef) => (
+    <span className="mushaf-banner-name">
+      <strong>{surahName(surahs, a.surah)}</strong>
+      <span className="tabular">{ayahsText({ from: a.ayah, to: a.ayah })}</span>
+    </span>
+  );
 
   return (
-    <div ref={shellRef} className="mushaf-shell">
-      <div className="mushaf-controls" role="toolbar" aria-label="Mushaf controls">
-        <button
-          type="button"
-          className="btn btn-sm btn-icon"
-          onClick={() => changePage(pageNum - 1)}
-          disabled={pageNum <= 1}
-          aria-label="Previous page"
-        >
-          <ChevronLeft size={18} strokeWidth={1.6} aria-hidden="true" />
-        </button>
-        <input
-          type="number"
-          className="input tabular mushaf-page-input"
-          min={1}
-          max={604}
-          value={pageNum}
-          onChange={(e) => changePage(Number(e.target.value))}
-          aria-label="Page number"
-        />
-        <button
-          type="button"
-          className="btn btn-sm btn-icon"
-          onClick={() => changePage(pageNum + 1)}
-          disabled={pageNum >= 604}
-          aria-label="Next page"
-        >
-          <ChevronRight size={18} strokeWidth={1.6} aria-hidden="true" />
-        </button>
+    <div ref={shellRef} className={`mushaf-shell ${hidden ? 'is-reading' : ''}`}>
+      <h1 className="sr-only">Mushaf</h1>
+      <div className="mushaf-top">
+        <p className="mushaf-meta-line tabular" data-testid="mushaf-meta" role="status">
+          <span className="mushaf-meta-names">{pageSurahs.map((n) => surahName(surahs, n)).join(' · ')}</span>
+          <span>Juz {juzOfPage(pageNum)}</span>
+          <span aria-hidden="true">·</span>
+          <span>Page {pageNum}</span>
+        </p>
 
-        <button
-          type="button"
-          className="btn btn-sm mushaf-surah-btn"
-          onClick={() => setPickerOpen(true)}
-          aria-label="Choose surah"
-          data-testid="mushaf-surah-picker-btn"
-        >
-          <span>
-            {currentSurah && <span className="mushaf-surah-num">{currentSurah.n}. </span>}
-            {currentSurah?.nameEn ?? 'Surah'}
-          </span>
-          <ChevronDown size={15} strokeWidth={1.6} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          className={`btn btn-sm mushaf-hide-btn ${covered ? 'btn-primary' : ''}`}
-          onClick={() => setCovered(!covered)}
-          aria-pressed={covered}
-          aria-label={covered ? 'Uncover page' : 'Cover page for recall'}
-          title={covered ? 'Uncover page' : 'Cover for recall'}
-        >
-          {covered ? (
-            <Eye size={16} strokeWidth={1.6} aria-hidden="true" />
-          ) : (
-            <EyeOff size={16} strokeWidth={1.6} aria-hidden="true" />
-          )}
-          <span>{covered ? 'Show' : 'Hide'}</span>
-        </button>
-      </div>
-
-      <div className="mushaf-meta-line tabular" data-testid="mushaf-meta">
-        <span>{pageSurahNames || 'Surah'}</span>
-        <span aria-hidden="true">·</span>
-        <span>Juz {juz}</span>
-        <span aria-hidden="true">·</span>
-        <span>Page {pageNum}</span>
-        {weakCount > 0 && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>{weakCount} weak {weakCount === 1 ? 'word' : 'words'}</span>
-          </>
+        <div className="mushaf-controls" role="toolbar" aria-label="Mushaf controls" data-testid="mushaf-controls">
+          <button
+            type="button"
+            className="btn btn-icon mushaf-arrow"
+            onClick={() => goTo(pageNum + 1)}
+            disabled={pageNum >= 604}
+            aria-label="Next page"
+            title="Next page"
+          >
+            <ChevronLeft size={18} strokeWidth={1.6} aria-hidden="true" />
+          </button>
+          <button type="button" className="btn" onClick={() => setGoToOpen(true)} data-testid="mushaf-goto-btn" aria-label="Go to a surah, page or juz">
+            <Search size={16} strokeWidth={1.6} aria-hidden="true" />
+            <span>Go to</span>
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => listenFrom(pageAyahs[0])}
+            disabled={!data || heardHere}
+            aria-label="Listen from this page"
+            data-testid="mushaf-listen-page"
+          >
+            <Play size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>Listen</span>
+          </button>
+          <button
+            type="button"
+            className={`btn ${covered ? 'btn-primary' : ''}`}
+            onClick={() => setCovered(!covered)}
+            aria-pressed={covered}
+            aria-label={covered ? 'Uncover page' : 'Cover page for recall'}
+            title={covered ? 'Uncover page' : 'Cover for recall'}
+          >
+            {covered ? (
+              <Eye size={16} strokeWidth={1.6} aria-hidden="true" />
+            ) : (
+              <EyeOff size={16} strokeWidth={1.6} aria-hidden="true" />
+            )}
+            <span>{covered ? 'Show' : 'Hide'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-icon mushaf-arrow"
+            onClick={() => goTo(pageNum - 1)}
+            disabled={pageNum <= 1}
+            aria-label="Previous page"
+            title="Previous page"
+          >
+            <ChevronRight size={18} strokeWidth={1.6} aria-hidden="true" />
+          </button>
+        </div>
+        {hidden && (
+          <button type="button" className="sr-only" onClick={() => setHidden(false)}>
+            Show the buttons
+          </button>
         )}
       </div>
 
-      <section
-        ref={sheetRef}
-        className={`mushaf-sheet ${covered ? 'is-covered' : ''}`}
-        style={
-          {
-            '--mushaf-font-size': `${dims.fontSize}px`,
-            '--mushaf-line-width': `${dims.lineWidth}px`,
-          } as React.CSSProperties
-        }
-        aria-label={`Mushaf page ${pageNum}`}
-        data-testid="mushaf-sheet"
-        data-font-ready={fontReady ? 'true' : 'false'}
+      <div
+        className="mushaf-area"
+        data-testid="mushaf-area"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onClickCapture={(e) => {
+          if (Date.now() >= noClickBefore.current) return;
+          e.stopPropagation();
+          e.preventDefault();
+        }}
+        onClick={onEmptyPlace}
       >
-        {loading || !pageData ? (
-          <p className="muted" style={{ margin: 'auto', fontSize: '0.875rem' }}>
-            Loading page {pageNum}...
-          </p>
-        ) : (
-          pageData.lines.map((line) => {
-            if (line.type === 'surah-header') {
-              const s = surahs.find((x) => x.n === line.surah);
+        <div ref={pagerRef} className="mushaf-pager">
+          <div ref={trackRef} className="mushaf-track">
+            {mounted.map((n) => {
+              const side = n === pageNum ? 'is-current' : n > pageNum ? 'is-next' : 'is-previous';
               return (
                 <div
-                  key={line.line}
-                  className="mushaf-surah-banner"
-                  aria-label={s ? `Surah ${s.nameEn}` : `Surah ${line.surah}`}
+                  key={n}
+                  className={`mushaf-place ${side} ${Math.abs(n - pageNum) > 1 ? 'is-far' : ''}`}
+                  inert={n !== pageNum}
                 >
-                  {surahNameGlyph(line.surah)}
+                  <MushafPage
+                    page={n}
+                    current={n === pageNum}
+                    room={room!}
+                    surahs={surahs}
+                    covered={covered}
+                    marked={marked}
+                    onWord={onWord}
+                    onLoaded={onLoaded}
+                  />
                 </div>
               );
-            }
-            if (line.type === 'basmala') {
-              return (
-                <div key={line.line} className="mushaf-basmala">
-                  {BASMALA_HAFS}
-                </div>
-              );
-            }
-            return (
-              <div
-                key={line.line}
-                className={`mushaf-line ${line.centered ? 'is-centered' : ''} ${!fontReady ? 'is-fallback' : ''}`}
-                style={{ fontFamily }}
-                data-line={line.line}
-              >
-                {line.glyphs.map((glyph, idx) => {
-                  let status: 'weak' | 'close' | undefined;
-                  if (glyph.t === 'w') {
-                    const indices = glyph.ws && glyph.ws.length > 0 ? glyph.ws : [glyph.w];
-                    for (const wi of indices) {
-                      const st = weakMap.get(`${glyph.s}:${glyph.a}:${wi}`);
-                      if (st === 'weak') {
-                        status = 'weak';
-                        break;
-                      }
-                      if (st === 'close') status = 'close';
-                    }
-                  }
-                  const text = fontReady ? glyph.c : glyph.h;
-                  const accessibleName = covered
-                    ? glyph.t === 'e'
-                      ? 'Hidden ayah marker'
-                      : 'Hidden word'
-                    : glyph.t === 'e'
-                      ? `End of ayah ${glyph.a}`
-                      : glyph.h;
-                  return (
-                    <button
-                      key={`${glyph.s}:${glyph.a}:${idx}`}
-                      type="button"
-                      className={`mushaf-word ${glyph.t === 'e' ? 'is-ayah-end' : ''} ${status === 'weak' ? 'is-weak' : status === 'close' ? 'is-close' : ''} ${marked?.surah === glyph.s && marked.ayah === glyph.a ? 'is-marked' : ''}`}
-                      data-ayah={`${glyph.s}:${glyph.a}`}
-                      onClick={() =>
-                        setSelectedAyah(
-                          listening && selectedAyah?.surah === glyph.s && selectedAyah.ayah === glyph.a
-                            ? null
-                            : { surah: glyph.s, ayah: glyph.a }
-                        )
-                      }
-                      aria-label={accessibleName}
-                      title={`${glyph.s}:${glyph.a}`}
-                    >
-                      {text}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })
+            })}
+          </div>
+        </div>
+        {tip && (
+          <p className="mushaf-tip" data-testid="mushaf-tip">
+            {tip}
+          </p>
         )}
-      </section>
+      </div>
 
-      {!listening && !loading && (
-        <button
-          type="button"
-          className="btn btn-quiet btn-sm mushaf-listen-page"
-          onClick={() => listenFrom(0)}
-          data-testid="mushaf-listen-page"
-        >
-          <Play size={15} strokeWidth={1.8} aria-hidden="true" />
-          <span>Listen to this page</span>
-        </button>
-      )}
-
-      {selectedAyah ? (
+      {selected ? (
         <div className="mushaf-selected-banner" data-testid="mushaf-selected">
-          <span style={{ fontSize: '0.875rem' }}>
-            Ayah <strong className="tabular">{selectedAyah.surah}:{selectedAyah.ayah}</strong>
-          </span>
+          {nameOf(selected)}
           <span className="mushaf-banner-actions">
-            <button
-              type="button"
-              className="btn btn-sm"
-              data-testid="mushaf-listen-ayah"
-              onClick={() =>
-                listenFrom(
-                  Math.max(0, pageAyahs.findIndex((a) => a.surah === selectedAyah.surah && a.ayah === selectedAyah.ayah))
-                )
-              }
-            >
+            <button type="button" className="btn btn-sm" data-testid="mushaf-listen-ayah" onClick={() => listenFrom(selected)}>
               <Play size={15} strokeWidth={1.8} aria-hidden="true" />
               <span>Listen</span>
             </button>
             <button
               type="button"
               className="btn btn-sm btn-primary"
-              onClick={() =>
-                onPracticeRange({
-                  surah: selectedAyah.surah,
-                  from: selectedAyah.ayah,
-                  to: selectedAyah.ayah,
-                })
-              }
+              onClick={() => {
+                setSelected(null);
+                onPracticeRange({ surah: selected.surah, from: selected.ayah, to: selected.ayah });
+              }}
             >
               <PenLine size={15} strokeWidth={1.6} aria-hidden="true" />
               <span>Practise</span>
@@ -529,20 +562,29 @@ export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: Mu
         </div>
       ) : listening && player.ayah ? (
         <div className="mushaf-selected-banner" role="group" aria-label="Listening" data-testid="mushaf-player">
-          <span className="mushaf-banner-now">
-            <strong className="tabular">{player.ayah.surah}:{player.ayah.ayah}</strong>
+          {heardHere ? (
+            nameOf(player.ayah)
+          ) : (
             <button
               type="button"
-              className="player-option"
+              className="mushaf-banner-back"
+              onClick={() => player.ayah && void pageOf(player.ayah).then(goTo)}
+              data-testid="mushaf-back-to-sound"
+              aria-label={`Go to the page being read: ${ayahTitle(surahs, player.ayah)}`}
+            >
+              {nameOf(player.ayah)}
+            </button>
+          )}
+          <span className="mushaf-banner-actions">
+            <button
+              type="button"
+              className="btn btn-quiet btn-icon btn-sm"
               onClick={() => setReciterOpen(true)}
               aria-label={`Reciter: ${getReciter(audio.reciter).name}. Press to change.`}
               data-testid="player-reciter"
             >
-              <Mic size={14} strokeWidth={1.8} aria-hidden="true" />
-              <span>{getReciter(audio.reciter).short}</span>
+              <Mic size={17} strokeWidth={1.6} aria-hidden="true" />
             </button>
-          </span>
-          <span className="mushaf-banner-actions">
             <PlayButton state={player} onPlay={() => {}} className="btn btn-sm" />
             <button
               type="button"
@@ -557,13 +599,6 @@ export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: Mu
           <PlayerMessage state={player} />
         </div>
       ) : null}
-
-      <footer
-        className="mushaf-footer"
-        style={{ width: `${dims.lineWidth}px`, maxWidth: '100%' }}
-      >
-        <span className="tabular">{pageNum}</span>
-      </footer>
 
       <ReciterSheet
         open={reciterOpen}
@@ -580,11 +615,13 @@ export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: Mu
       />
 
       <SurahPickerSheet
-        open={pickerOpen}
+        open={goToOpen}
+        title="Go to"
         surahs={surahs}
-        currentSurah={currentSurahNum}
-        onClose={() => setPickerOpen(false)}
-        onSelect={(s) => changePage(s.startPage)}
+        currentSurah={pageSurahs[0] ?? null}
+        onClose={() => setGoToOpen(false)}
+        onSelect={(s) => goTo(s.startPage)}
+        onSelectPage={goTo}
       />
     </div>
   );

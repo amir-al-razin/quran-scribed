@@ -53,21 +53,6 @@ export interface SurahProgress {
   due: number;
 }
 
-export interface DayStat {
-  /** Local calendar day, YYYY-MM-DD. */
-  date: string;
-  ayahsWritten: number;
-  wordsCorrect: number;
-  sessions: number;
-}
-
-export interface StreakInfo {
-  days: number;
-  practisedToday: boolean;
-  label: string;
-  message: string;
-}
-
 export interface WeakWord {
   surah: number;
   ayah: number;

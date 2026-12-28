@@ -20,6 +20,7 @@ async function auditLayout(page: Page, label: string): Promise<void> {
       const s = getComputedStyle(el);
       if (!(r.width > 0 && r.height > 0) || s.visibility === 'hidden' || s.display === 'none') continue;
       if (el.closest('.sr-only') || el.classList.contains('mushaf-word')) continue;
+      if (s.clipPath === 'inset(50%)') continue; // on a touch screen only for a screen reader, like .sr-only
       const target = el.closest('.qs-checkbox-hit') ?? el;
       const tr = target.getBoundingClientRect();
       if (tr.width < 43.5 || tr.height < 43.5) {
@@ -104,7 +105,7 @@ test('all phone sizes and landscape have no sideways scroll, safe targets, and 1
     await page.getByRole('button', { name: 'Back to home' }).click();
     await expect(page.getByTestId('choose-surah')).toBeVisible();
     await goTab(page, 'Mushaf');
-    await expect(page.locator('.mushaf-word').first()).toBeVisible();
+    await expect(page.locator('.is-current .mushaf-word').first()).toBeVisible();
     await auditLayout(page, `mushaf ${width}x${height}`);
     const mushafOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1
@@ -112,7 +113,7 @@ test('all phone sizes and landscape have no sideways scroll, safe targets, and 1
     expect(mushafOverflow).toBe(false);
 
     await goTab(page, 'Progress');
-    await expect(page.getByText('Last 14 days')).toBeVisible();
+    await expect(page.getByTestId('quran-map')).toBeVisible();
     await auditLayout(page, `progress ${width}x${height}`);
 
     await goTab(page, 'Settings');

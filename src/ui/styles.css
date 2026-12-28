@@ -2845,61 +2845,237 @@ a:hover {
  *   - docs/reference/quran-com/src_components_QuranReader_ReadingView_PageFooter.module.scss
  */
 
+/*
+ * The text has a fixed place under one quiet line. The buttons and the navigation lie on empty space
+ * around it, so nothing on the page moves when they go or come back.
+ */
+.main-area.is-mushaf {
+  --mushaf-bar: 52px;
+  display: flex;
+  flex-direction: column;
+  padding-top: 0;
+  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px));
+}
+
 .mushaf-shell {
+  flex: 1;
   width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--s-3);
 }
 
-.mushaf-controls {
-  width: 100%;
-  max-width: 560px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-
-.mushaf-page-input {
-  width: 64px;
-  text-align: center;
-  padding: 0 var(--s-1);
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-
-.mushaf-page-input::-webkit-inner-spin-button,
-.mushaf-page-input::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-.mushaf-surah-btn {
-  flex: 1 1 120px;
-  min-width: 120px;
-  justify-content: space-between;
-  gap: var(--s-2);
-}
-
-.mushaf-surah-btn span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.mushaf-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  align-self: stretch;
+  margin-inline: calc(-1 * var(--s-4));
 }
 
 .mushaf-meta-line {
-  width: 100%;
-  max-width: 560px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
   gap: 6px;
+  height: calc(30px + env(safe-area-inset-top, 0px));
+  margin: 0;
+  padding: env(safe-area-inset-top, 0px) var(--s-4) 0;
+  background: var(--bg);
   font-size: 0.75rem;
   color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.mushaf-meta-names {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mushaf-controls {
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+  height: var(--mushaf-bar);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-4);
+  background: var(--bg);
+  border-bottom: 1px solid var(--hairline);
+  transition: opacity var(--t-fast) var(--ease);
+}
+
+.mushaf-controls .btn:not(.btn-icon) {
+  flex: 1;
+  min-width: 0;
+  padding-inline: var(--s-2);
+  white-space: nowrap;
+}
+
+/* A finger swipes, so the arrows are only for a mouse. A screen reader finds them everywhere. */
+.mushaf-arrow {
+  flex-shrink: 0;
+}
+
+@media (max-width: 899px) and (hover: none), (max-width: 899px) and (pointer: coarse) {
+  .mushaf-arrow {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (max-width: 480px) {
+  .mushaf-controls .btn:not(.btn-icon) svg {
+    display: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .mushaf-shell.is-reading .mushaf-controls,
+  .app-shell:has(.mushaf-shell.is-reading) .bottom-nav {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+.mushaf-area {
+  flex: 1;
+  align-self: stretch;
+  /* The browser scrolls up and down by itself; sideways belongs to the pages. */
+  touch-action: pan-y pinch-zoom;
+  /* On a tall phone the page sits a little lower. The room for the bar below stays free. */
+  padding-top: calc(
+    var(--mushaf-bar) +
+      max(var(--s-1), (100svh - 30px - var(--mushaf-bar) - var(--nav-height) - 96px - min(100vw - 36px, 507px) * 1.53) / 2)
+  );
+  /* It reaches the edges of the screen, also where the bottom bar was, so a tap there brings the buttons back. */
+  --edge-left: calc(var(--s-4) + env(safe-area-inset-left, 0px));
+  --edge-right: calc(var(--s-4) + env(safe-area-inset-right, 0px));
+  --edge-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px));
+  margin: 0 calc(-1 * var(--edge-right)) calc(-1 * var(--edge-bottom)) calc(-1 * var(--edge-left));
+  padding-right: var(--edge-right);
+  padding-bottom: var(--edge-bottom);
+  padding-left: var(--edge-left);
+}
+
+.mushaf-pager {
+  margin-inline: calc(-1 * var(--s-4));
+  overflow-x: clip;
+}
+
+.mushaf-track {
+  position: relative;
+}
+
+.mushaf-place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-inline: var(--s-4);
+}
+
+.mushaf-place:not(.is-current) {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.mushaf-place.is-next {
+  transform: translate(-100%, var(--lift, 0));
+}
+
+.mushaf-place.is-previous {
+  transform: translate(100%, var(--lift, 0));
+}
+
+.mushaf-pager.is-moving .mushaf-place:not(.is-far) {
+  visibility: visible;
+  overflow: visible;
+}
+
+.mushaf-wait {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.mushaf-wait p {
+  margin: 0;
+}
+
+/* Most pages are there at once, so waiting is only mentioned when there is a wait. */
+.mushaf-wait.is-loading {
+  animation: mushaf-wait 0s linear 400ms both;
+}
+
+@keyframes mushaf-wait {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mushaf-plain-note,
+.mushaf-tip {
+  margin: 0;
+  padding-top: var(--s-2);
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mushaf-tip {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .main-area.is-mushaf {
+    padding: var(--s-4) var(--s-8) var(--s-4);
+  }
+
+  .mushaf-top {
+    position: static;
+    width: 100%;
+    max-width: 507px;
+    align-self: center;
+    margin: 0;
+  }
+
+  .mushaf-meta-line {
+    padding-inline: 0;
+  }
+
+  .mushaf-controls {
+    position: static;
+    padding: 0;
+    border: 0;
+  }
+
+  .mushaf-area {
+    margin: 0;
+    padding: 0;
+  }
 }
 
 /* No card, no border, no ruled lines: page background + text + surah header + footer */
@@ -3011,17 +3187,6 @@ a:hover {
   text-underline-offset: 0.18em;
 }
 
-.mushaf-footer {
-  width: var(--mushaf-line-width, 100%);
-  max-width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-top: var(--s-2);
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
 .mushaf-selected-banner {
   position: sticky;
   bottom: calc(var(--nav-height) + var(--s-3) + env(safe-area-inset-bottom, 0px));
@@ -3046,77 +3211,234 @@ a:hover {
 
 /* ---------------- Progress ---------------- */
 
-.stats-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline);
-}
-
-.stat-cell {
-  padding: var(--s-4) var(--s-3);
+.progress-screen {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  border-right: 1px solid var(--hairline);
+  gap: var(--s-4);
 }
 
-.stat-cell:last-child {
-  border-right: 0;
+.progress-head,
+.progress-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
 }
 
-.stat-label {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+.progress-empty {
+  gap: var(--s-3);
 }
 
-.stat-value {
-  font-size: var(--text-2xl);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
+.progress-empty .btn {
+  align-self: flex-start;
 }
 
-.chart-14 {
+.progress-line {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: 1.45;
+}
+
+.map-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.map-key li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+}
+
+/* Learned is striped and strong is solid, so colour is never the only difference. */
+.map-swatch.is-learned,
+.map-learned,
+.ayah-cell.is-learned {
+  background: repeating-linear-gradient(135deg, var(--correct-border) 0 2px, var(--correct-bg) 2px 5px);
+}
+
+.map-swatch.is-strong,
+.map-strong,
+.ayah-cell.is-strong {
+  background: var(--correct-fg);
+  color: var(--bg);
+}
+
+.map-swatch.is-due {
+  border: 2px solid var(--text);
+}
+
+/* Eight in a row: on a 360 px phone each surah is then a full 44 px to tap. */
+.quran-map {
   display: grid;
-  grid-template-columns: repeat(14, minmax(0, 1fr));
-  gap: 4px;
-  height: 112px;
-  align-items: end;
-  padding-top: var(--s-2);
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  margin: 0 calc(-1 * var(--s-3));
+  padding: 0;
+  list-style: none;
 }
 
-.chart-col {
+.map-cell {
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 100%;
+  width: 100%;
+  min-height: 44px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+}
+
+.map-square {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.map-cell:hover .map-square {
+  border-color: var(--text);
+}
+
+.map-cell.is-empty .map-square {
+  border-color: transparent;
+  background: var(--surface-quiet);
+}
+
+.map-cell.is-empty:hover .map-square {
+  border-color: var(--border-strong);
+}
+
+/* The number stands on its own ground, so the edge of a filling never runs through it. */
+.map-number {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  min-width: 24px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--bg);
+  line-height: 18px;
+  text-align: center;
+  font-size: 0.8125rem;
+  transform: translate(-50%, -50%);
+}
+
+.is-empty .map-number {
+  background: none;
+  color: var(--text-secondary);
+}
+
+.is-full .map-number {
+  background: none;
+  color: var(--bg);
+}
+
+.map-learned,
+.map-strong {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+}
+
+.map-learned {
+  height: var(--learned);
+}
+
+.map-strong {
+  height: var(--strong);
+}
+
+.map-name {
+  display: none;
+}
+
+@media (max-width: 351px) {
+  .quran-map {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 760px) {
+  .quran-map {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    margin: 0 -2px;
+    row-gap: 2px;
+  }
+
+  .map-square {
+    height: 34px;
+  }
+
+  .map-name {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.6875rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+}
+
+.surah-go {
+  align-self: stretch;
+}
+
+@media (min-width: 600px) {
+  .surah-go {
+    align-self: flex-start;
+    min-width: 240px;
+  }
+}
+
+.ayah-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
   gap: 4px;
 }
 
-.chart-bar-wrap {
-  flex: 1;
-  width: 100%;
+.ayah-cell {
+  position: relative;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
+  height: 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 0.75rem;
 }
 
-.chart-bar {
-  width: 100%;
-  max-width: 18px;
-  border-radius: 3px 3px 0 0;
-  background: var(--surface-active);
+.ayah-cell.is-new {
+  border-color: transparent;
+  background: var(--surface-quiet);
+  color: var(--text-secondary);
 }
 
-.chart-bar.has-value {
-  background: var(--accent-fill);
+.ayah-cell.is-due {
+  border: 2px solid var(--text);
 }
 
-.chart-bar-label {
-  font-size: 0.65rem;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
+.ayah-cell.is-strong.is-due {
+  box-shadow: inset 0 0 0 1px var(--bg);
 }
 
 .progress-track {
@@ -3134,10 +3456,6 @@ a:hover {
   inset-inline-start: 0;
   background: var(--accent-fill);
   border-radius: 999px;
-}
-
-.progress-fill.is-practised {
-  opacity: 0.28;
 }
 
 /* ---------------- Settings ---------------- */
@@ -4549,31 +4867,6 @@ input[type='range'] {
   }
 }
 
-@media (max-width: 480px) {
-  .mushaf-controls {
-    flex-wrap: nowrap;
-    gap: 6px;
-  }
-
-  .mushaf-page-input {
-    width: 52px;
-    flex-shrink: 0;
-  }
-
-  .mushaf-surah-btn {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  .mushaf-hide-btn {
-    flex-shrink: 0;
-  }
-
-  .mushaf-surah-num {
-    display: none;
-  }
-}
-
 .saved-note {
   width: max-content;
   max-width: calc(100vw - 32px);
@@ -4721,29 +5014,48 @@ input[type='range'] {
   box-shadow: 0 0 0 2px var(--accent-tint);
 }
 
-.mushaf-listen-page {
-  margin-top: calc(-1 * var(--s-2));
-}
-
 .mushaf-selected-banner {
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  margin-block: var(--s-3);
 }
 
-.mushaf-banner-now,
 .mushaf-banner-actions {
   display: flex;
   align-items: center;
+  gap: var(--s-2);
+}
+
+.mushaf-selected-banner[data-testid='mushaf-player'] .mushaf-banner-actions {
   gap: var(--s-1);
 }
 
-.mushaf-banner-now strong {
-  font-weight: 500;
-  font-size: 0.875rem;
+.mushaf-banner-name {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
 }
 
-.mushaf-banner-actions {
-  gap: var(--s-2);
+.mushaf-banner-name strong {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.mushaf-banner-back {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.goto-row {
+  min-height: 48px;
 }
 
 /* ---------------- Daily plan ---------------- */

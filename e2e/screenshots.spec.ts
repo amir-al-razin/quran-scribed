@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { openHome, openSurahSheet, startPractice, typeWordKeys, checkLetters, toWriting } from './helpers';
+import { openHome, openMushafPage, openSurahSheet, startPractice, typeWordKeys, checkLetters, toWriting } from './helpers';
 
 const OUT_DIR = resolve(process.cwd(), 'docs/screenshots/v2/final');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -88,9 +88,8 @@ for (const vp of VIEWPORTS) {
       // Mushaf page 5.
       await page.getByRole('button', { name: 'Back to home' }).click();
       await goTab(page, 'Mushaf');
-      await page.getByLabel('Page number').fill('5');
-      await expect(page.getByTestId('mushaf-sheet')).toHaveAttribute('aria-label', 'Mushaf page 5');
-      await expect(page.locator('.mushaf-word').first()).toBeVisible();
+      await openMushafPage(page, 5);
+      await expect(page.locator('.is-current .mushaf-word').first()).toBeVisible();
       await page.waitForTimeout(500);
       await shot(page, 'mushaf-p5', vp.name, theme);
     });

@@ -268,7 +268,7 @@ test.describe('putting the words in order', () => {
     expect((await attempts(page))[0]).toMatchObject({ input: 'letters', how: ['letters', 'words'], rating: 'hard' });
 
     await page.getByRole('button', { name: 'Progress' }).filter({ visible: true }).first().click();
-    await expect(page.getByRole('region', { name: 'Progress by surah' })).toContainText('0 of 4 remembered');
+    await expect(by(page, 'started-112')).toContainText('2 of 4 ayahs');
     await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click();
     await openMore(page);
     const [download] = await Promise.all([page.waitForEvent('download'), by(page, 'export-backup-btn').click()]);

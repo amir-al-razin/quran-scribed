@@ -1,9 +1,7 @@
 import type { AyahRange, Attempt, Mark, Rating, SurahMeta } from '../types';
 import { RATINGS } from './constants';
 import type {
-  DayStat,
   LearningCard,
-  StreakInfo,
   SurahProgress,
   TimeInput,
   WeakAyahSuggestion,
@@ -11,13 +9,10 @@ import type {
   WordCounts,
 } from './types';
 import {
-  addLocalDays,
   assertValidRange,
   clampRange,
   hasOwn,
   isDueCard,
-  localDayKey,
-  rangeLength,
   toMs,
 } from './util';
 
@@ -197,92 +192,6 @@ export function surahProgress(
       weak: weak.get(surah)!.size,
       due: due.get(surah)!.size,
     }));
-}
-
-/** Last 14 local calendar days, oldest first, today last, zero days included. */
-export function last14Days(attempts: Attempt[], now: TimeInput): DayStat[] {
-  if (!Array.isArray(attempts)) throw new TypeError('attempts must be an array');
-  const nowMs = toMs(now, 'now');
-  const today = new Date(nowMs);
-
-  const stats: DayStat[] = [];
-  const indexByDate = new Map<string, number>();
-  for (let offset = 13; offset >= 0; offset--) {
-    const dayMs = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate() - offset,
-      12,
-      0,
-      0,
-      0,
-    ).getTime();
-    const date = localDayKey(dayMs);
-    indexByDate.set(date, stats.length);
-    stats.push({ date, ayahsWritten: 0, wordsCorrect: 0, sessions: 0 });
-  }
-
-  for (const attempt of attempts) {
-    if (!attempt || typeof attempt !== 'object' || !Number.isFinite(attempt.at)) continue;
-    const index = indexByDate.get(localDayKey(attempt.at));
-    if (index === undefined) continue;
-    const stat = stats[index];
-    stat.sessions += 1;
-    stat.ayahsWritten += rangeLength(attempt.range);
-    // Words that were only put in order were not written.
-    if (Array.isArray(attempt.marks) && attempt.input !== 'words') {
-      for (const mark of attempt.marks) {
-        if (mark === 'correct') stat.wordsCorrect += 1;
-      }
-    }
-  }
-  return stats;
-}
-
-/**
- * Consecutive local days with at least one attempt, ending today or yesterday
- * (today is still open if the last practice was yesterday). The message never
- * shames a gap or warns about losing the streak.
- */
-export function currentStreak(attempts: Attempt[], now: TimeInput): StreakInfo {
-  if (!Array.isArray(attempts)) throw new TypeError('attempts must be an array');
-  const nowMs = toMs(now, 'now');
-  const todayKey = localDayKey(nowMs);
-
-  const days = new Set<string>();
-  for (const attempt of attempts) {
-    if (!attempt || typeof attempt !== 'object' || !Number.isFinite(attempt.at)) continue;
-    const key = localDayKey(attempt.at);
-    if (key <= todayKey) days.add(key);
-  }
-
-  const practisedToday = days.has(todayKey);
-  const startMs = practisedToday ? nowMs : addLocalDays(nowMs, -1);
-  let count = 0;
-  if (days.has(localDayKey(startMs))) {
-    for (let i = 0; i < 100000; i++) {
-      const key = localDayKey(addLocalDays(startMs, -i));
-      if (!days.has(key)) break;
-      count++;
-    }
-  }
-
-  let label: string;
-  let message: string;
-  if (count === 0) {
-    label = 'No practice yet';
-    message = 'No practice logged yet. One ayah is enough to begin.';
-  } else if (practisedToday) {
-    label = count === 1 ? '1 day' : `${count} days`;
-    message =
-      count === 1
-        ? 'You practised today. Carry on at your own pace.'
-        : `${count} days in a row. Carry on at your own pace.`;
-  } else {
-    label = count === 1 ? '1 day' : `${count} days`;
-    message = 'You practised yesterday. Today is open whenever you are ready.';
-  }
-  return { days: count, practisedToday, label, message };
 }
 
 function wordCountReader(wordCounts: WordCounts): (surah: number, ayah: number) => number {

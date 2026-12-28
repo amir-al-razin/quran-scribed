@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openHome, openMore, openSurahList } from './helpers';
+import { openHome, openMushafPage, openMore, openSurahList } from './helpers';
 
 const go = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
@@ -8,17 +8,16 @@ const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 test('the mushaf keeps its page and cover when you leave and return, and its page after reopening', async ({ page }) => {
   await openHome(page);
   await go(page, 'Mushaf');
-  await page.getByLabel('Page number').fill('255');
+  await openMushafPage(page, 255);
   await page.getByRole('button', { name: 'Cover page for recall' }).click();
   await go(page, 'Settings');
   await go(page, 'Mushaf');
-  await expect(page.getByLabel('Page number')).toHaveValue('255');
   await expect(page.getByTestId('mushaf-meta')).toContainText('Page 255');
   await expect(page.getByRole('button', { name: 'Uncover page' })).toBeVisible();
 
   await openHome(page); // a fresh start opens Home, uncovered, on the last page read
   await go(page, 'Mushaf');
-  await expect(page.getByLabel('Page number')).toHaveValue('255');
+  await expect(page.getByTestId('mushaf-meta')).toContainText('Page 255');
   await expect(page.getByRole('button', { name: 'Cover page for recall' })).toBeVisible();
 });
 

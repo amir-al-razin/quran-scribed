@@ -34,6 +34,15 @@ export async function openSurahSheet(page: Page, surah: number): Promise<void> {
   await expect(page.getByTestId('surah-range-sheet')).toBeVisible();
 }
 
+/** Open a mushaf page by its number and wait until its own writing is there. */
+export async function openMushafPage(page: Page, n: number): Promise<void> {
+  await page.getByTestId('mushaf-goto-btn').click();
+  await page.getByTestId('mushaf-surah-search').fill(String(n));
+  await page.getByTestId(`goto-page-${n}`).click();
+  await expect(page.getByTestId('mushaf-sheet')).toHaveAttribute('aria-label', `Mushaf page ${n}`);
+  await expect(page.getByTestId('mushaf-sheet')).toHaveAttribute('data-font-ready', 'true');
+}
+
 export async function setAnswerMethod(page: Page, method: 'letters' | 'canvas' | 'paper'): Promise<void> {
   await page.getByTestId(`switch-mode-${method}`).click();
   await expect(page.getByTestId(`switch-mode-${method}`)).toHaveAttribute('aria-pressed', 'true');

@@ -7,6 +7,10 @@ const JUZ_START_PAGES = [
   402, 422, 442, 462, 482, 502, 522, 542, 562, 582,
 ];
 
+export function pageOfJuz(juz: number): number {
+  return JUZ_START_PAGES[juz - 1]!;
+}
+
 export function juzOfPage(page: number): number {
   let juz = 1;
   for (let i = 0; i < JUZ_START_PAGES.length; i += 1) {

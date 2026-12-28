@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Attempt, Mark, Rating } from '../types';
-import { applyRating, exportBackup, goodRun, last14Days, newCard, parseBackup, rateFinished, returnTimes, surahProgress } from './index';
+import { applyRating, exportBackup, goodRun, newCard, parseBackup, rateFinished, returnTimes, surahProgress } from './index';
 import type { FinishedPractice } from './index';
 
 const NOW = new Date(2027, 2, 9, 9, 0).getTime();
@@ -140,6 +140,5 @@ describe('how an answer was given', () => {
   it('counts as practised but not as remembered or written right', () => {
     const surahs = [{ n: 112, nameAr: '', nameEn: '', meaningEn: '', ayahs: 4, place: 'makkah' as const, startPage: 604 }];
     expect(surahProgress([], [ordered], surahs, NOW)[0]).toMatchObject({ started: 2, solid: 0, weak: 2 });
-    expect(last14Days([ordered], NOW).at(-1)).toMatchObject({ ayahsWritten: 2, sessions: 1, wordsCorrect: 0 });
   });
 });

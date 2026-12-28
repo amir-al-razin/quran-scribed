@@ -107,10 +107,11 @@ test('a finished portion rests, then can be removed from revision', async ({ pag
   await expect(page.getByRole('region', { name: 'Revision queue' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Progress' }).filter({ visible: true }).click();
+  await page.getByTestId('map-surah-112').click();
   await page.getByTestId('remove-portion-112-1-1').click();
   await page.getByTestId('confirm-yes').click();
   await expect(page.getByRole('region', { name: 'Your portions' })).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Progress by surah' })).toContainText('1 practised');
+  await expect(page.getByTestId('surah-progress-line')).toHaveText('1 of 4 ayahs learned');
 });
 
 test('settings show plain credits, privacy and a way to report a problem', async ({ page }) => {

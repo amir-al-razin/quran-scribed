@@ -99,11 +99,11 @@ test('M1-M8 UI checks and screenshots at 390x844 and 360x740 light and dark', as
 
   // M7: Mushaf words expose readable Arabic aria-label when uncovered, "Hidden word" when hidden
   await page.locator('.bottom-nav').getByRole('button', { name: 'Mushaf' }).click();
-  await expect(page.locator('.mushaf-word').first()).toBeVisible();
-  const firstLabel = await page.locator('.mushaf-word').first().getAttribute('aria-label');
+  await expect(page.locator('.is-current .mushaf-word').first()).toBeVisible();
+  const firstLabel = await page.locator('.is-current .mushaf-word').first().getAttribute('aria-label');
   expect(firstLabel ?? '').toMatch(/[\u0600-\u06FF]/);
   await page.getByRole('button', { name: 'Cover page for recall' }).click();
-  const hiddenLabel = await page.locator('.mushaf-word').first().getAttribute('aria-label');
+  const hiddenLabel = await page.locator('.is-current .mushaf-word').first().getAttribute('aria-label');
   expect(hiddenLabel).toBe('Hidden word');
 
   // M4 & M5: Settings backup layout + consistent download sizes + no stray 'v'
@@ -129,12 +129,11 @@ test('M1-M8 UI checks and screenshots at 390x844 and 360x740 light and dark', as
   await expect(page.getByTestId('check-words-area')).toBeVisible();
   await shot(page, 'm3-selfcheck-360x740-dark');
 
-  // M1: Progress labels Portions due vs ayahs due
+  // M1: Progress says in ayahs what is learned
   await page.getByRole('button', { name: 'Rest are correct' }).click();
   await page.getByTestId('check-next-btn').click();
   await page.locator('.bottom-nav').getByRole('button', { name: 'Progress' }).click();
-  await expect(page.getByText('Portions due')).toBeVisible();
-  await expect(page.getByText(/\d+ of \d+ remembered/)).toBeVisible();
+  await expect(page.getByTestId('progress-line')).toHaveText(/^\d+ ayahs? learned, \d+ surahs? started$/);
   await shot(page, 'm1-progress-360x740-dark');
 });
 
