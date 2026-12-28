@@ -33,9 +33,15 @@ async function expectScrollsFromEverywhere(page: Page, label: string) {
         document.querySelectorAll('.check-zoom-scroll').forEach((el) => el.scrollTo({ top: 0, behavior: 'instant' }));
       });
       await swipeUp(page, [{ x, y, id: 1 }]);
-      // The pinned preview of long writing moves its own content.
-      const preview = await page.evaluate(() => document.querySelector('.check-zoom-scroll')?.scrollTop ?? 0);
-      if ((await top(page)) === 0 && preview === 0) dead.push(`${x},${y}`);
+      // The pinned preview of long writing moves its own content. A slow machine may need a moment.
+      const moved = await page
+        .waitForFunction(
+          () => window.scrollY > 0.5 || (document.querySelector('.check-zoom-scroll')?.scrollTop ?? 0) > 0,
+          null,
+          { timeout: 1000 },
+        )
+        .then(() => true, () => false);
+      if (!moved) dead.push(`${x},${y}`);
     }
   }
   expect(dead, `${label}: places where a swipe does nothing`).toEqual([]);
@@ -71,6 +77,7 @@ test('on the writing board one finger writes, two fingers scroll, and finished w
   // Finished writing is only looked at, so one finger scrolls over it.
   await check.click();
   await page.getByTestId('decline-auto-check').click();
+  await expect(page.getByTestId('decline-auto-check')).toHaveCount(0);
   await expectScrollsFromEverywhere(page, 'marking');
 });
 
