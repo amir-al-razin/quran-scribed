@@ -1,22 +1,29 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { BarChart3, BookOpen, Home, Keyboard, Settings } from 'lucide-react';
 import type { Attempt, AyahRange, SurahMeta } from '../types';
 import {
+  atWhatIsLeft,
   clearDraft,
   db,
   DEFAULT_SETTINGS,
   getPlan,
   getSettings,
-  loadDraft,
+  holdsWork,
+  isWritten,
+  leftToWrite,
+  loadDrafts,
   requestPersistentStorage,
   savePlan,
   updateSettings,
   type AppSettings,
+  type DraftSlot,
   type PracticeDraft,
   type PracticeInputMode,
 } from '../db';
 import {
+  ayahFacts,
+  ayahKey,
   dueNowCards,
   firstPractised,
   getSurahs,
@@ -29,11 +36,11 @@ import {
 } from './services';
 import { applyTheme } from './utils/theme';
 import { formatWhen } from './utils/format';
-import { portionName, practiceNote, reminderText } from './utils/planText';
+import { portionName, practiceNote, reminderText, surahName } from './utils/planText';
 import { HomeView } from './components/HomeView';
 import { SurahListView } from './components/SurahListView';
 import { PracticeView } from './components/PracticeView';
-import { MushafView } from './components/MushafView';
+import { MushafView, showInMushaf } from './components/MushafView';
 import { ProgressView } from './components/ProgressView';
 import { SurahProgressView } from './components/SurahProgressView';
 import { SettingsView } from './components/SettingsView';
@@ -75,7 +82,17 @@ function rangeKey(r: AyahRange): string {
 
 /** Whether today has another part besides this one. */
 function hasMore(day: PlanDay, range: AyahRange): boolean {
-  return [...day.revision.map((c) => c.range), ...day.fresh].some((r) => rangeKey(r) !== rangeKey(range));
+  const covered = (r: AyahRange) => r.surah === range.surah && r.from >= range.from && r.to <= range.to;
+  return day.revision.some((c) => rangeKey(c.range) !== rangeKey(range)) || day.fresh.some((r) => !covered(r));
+}
+
+/** Ayahs with work that is not finished yet. They show as started. */
+function begunIn(drafts: Array<PracticeDraft | null>): Set<number> {
+  const out = new Set<number>();
+  for (const d of drafts) {
+    for (const i of d?.items ?? []) if (holdsWork(i) && !isWritten(i)) out.add(ayahKey(d!.range.surah, i.ayah));
+  }
+  return out;
 }
 
 export function App() {
@@ -87,7 +104,14 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [cards, setCards] = useState<LearningCard[]>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
-  const [draft, setDraft] = useState<PracticeDraft | null>(null);
+  const [drafts, setDrafts] = useState<Record<DraftSlot, PracticeDraft | null>>({ active: null, ayah: null });
+  const draft = drafts.active ?? drafts.ayah;
+  const begun = useMemo(() => begunIn([drafts.active, drafts.ayah]), [drafts]);
+  const [draftSlot, setDraftSlot] = useState<DraftSlot>('active');
+  /** The screen practice was opened from. It leads back there. */
+  const [practiceFrom, setPracticeFrom] = useState<'home' | 'surah'>('home');
+  /** Ayahs that became learned a moment ago. Their squares fill once, on the next screen that shows them. */
+  const [justLearned, setJustLearned] = useState<ReadonlySet<number>>(new Set());
   const [activeRange, setActiveRange] = useState<AyahRange | null>(null);
   const [activeMode, setActiveMode] = useState<'practice' | 'joining'>('practice');
   const [activeInputMethod, setActiveInputMethod] = useState<PracticeInputMode | undefined>(undefined);
@@ -129,17 +153,17 @@ export function App() {
   }, []);
 
   const reloadDbState = useCallback(async () => {
-    const [loadedSettings, loadedCards, loadedAttempts, loadedDraft, loadedPlan] = await Promise.all([
+    const [loadedSettings, loadedCards, loadedAttempts, loadedDrafts, loadedPlan] = await Promise.all([
       getSettings(),
       db.cards.toArray(),
       db.attempts.toArray(),
-      loadDraft(),
+      loadDrafts(),
       getPlan(),
     ]);
     setSettings(loadedSettings);
     setCards(loadedCards);
     setAttempts(loadedAttempts);
-    setDraft(loadedDraft);
+    setDrafts(loadedDrafts);
     setPlan(loadedPlan);
     applyTheme(loadedSettings.theme, loadedSettings.palette);
     return { cards: loadedCards, attempts: loadedAttempts, plan: loadedPlan };
@@ -187,6 +211,12 @@ export function App() {
     const timer = window.setTimeout(() => setSavedNote(null), 5000);
     return () => window.clearTimeout(timer);
   }, [savedNote]);
+
+  useEffect(() => {
+    if (justLearned.size === 0 || (tab !== 'home' && tab !== 'surah')) return;
+    const timer = window.setTimeout(() => setJustLearned(new Set()), 1500);
+    return () => window.clearTimeout(timer);
+  }, [justLearned, tab]);
 
   useEffect(() => {
     if (offlineData.state !== 'ready') {
@@ -405,7 +435,8 @@ export function App() {
   const handleStartPractice = (
     range: AyahRange,
     mode: 'practice' | 'joining',
-    inputMethod?: PracticeInputMode
+    inputMethod?: PracticeInputMode,
+    from: 'home' | 'surah' = 'home'
   ) => {
     // The search has done its job; Home opens at the top after practice.
     if (tab === 'surahs') {
@@ -414,6 +445,10 @@ export function App() {
       remember('sub.home', null);
     }
     if (tab === 'surahs' || tab === 'home') remember('scroll.home', 0);
+    // One ayah on its own never takes the place of other unfinished work.
+    const waits = drafts.active && rangeKey(drafts.active.range) !== rangeKey(range);
+    setDraftSlot(waits && range.from === range.to ? 'ayah' : 'active');
+    setPracticeFrom(from);
     setResumeDraft(null);
     setOpened(null);
     setActiveRange(range);
@@ -427,12 +462,32 @@ export function App() {
     setTab('practice');
   };
 
+  /** Go on with unfinished work, at the first thing that is left. */
+  const resumeWork = (work: PracticeDraft, from: 'home' | 'surah') => {
+    setResumeDraft(atWhatIsLeft(work));
+    setDraftSlot(work.id);
+    setPracticeFrom(from);
+    setActiveRange(work.range);
+    setActiveMode(work.mode);
+    setOpened(null);
+    setPlanRun(null);
+    setPracticeSession((n) => n + 1);
+    setTab('practice');
+  };
+
+  /** Practise from the surah screen. Work already begun on the same ayahs goes on where it was. */
+  const practiseHere = (range: AyahRange) => {
+    const own = [drafts.active, drafts.ayah].find((d) => {
+      const left = d && d.mode === 'practice' && d.range.surah === range.surah ? leftToWrite(d) : [];
+      return left[0] === range.from && left[left.length - 1] === range.to && left.length === range.to - range.from + 1;
+    });
+    if (own) resumeWork(own, 'surah');
+    else handleStartPractice(range, 'practice', undefined, 'surah');
+  };
+
   const handleResumeDraft = () => {
     if (!draft) return;
-    setResumeDraft(draft);
-    setActiveRange(draft.range);
-    setActiveMode(draft.mode);
-    setOpened(null);
+    resumeWork(draft, 'home');
     // Unfinished work from the plan goes on with the plan.
     const day = plan && !plan.paused ? planDay(plan, cards, attempts, Date.now()) : null;
     const isNew = !isRangeKnown(firstPractised(cards, attempts), draft.range);
@@ -441,13 +496,12 @@ export function App() {
         ? { note: isNew ? 'Today · new ayahs' : 'Today · revision', isNew, more: hasMore(day, draft.range) }
         : null
     );
-    setPracticeSession((n) => n + 1);
-    setTab('practice');
   };
 
   /** Open practice as it was left a moment ago. */
   const reopen = (last: PracticeDraft) => {
     setResumeDraft(last);
+    setDraftSlot(last.id);
     setOpened(null);
     setActiveRange(last.range);
     setActiveMode(last.mode);
@@ -480,20 +534,39 @@ export function App() {
   };
 
   const handleDiscardDraft = async () => {
-    await clearDraft();
-    setDraft(null);
+    if (!draft) return;
+    await clearDraft(draft.id);
+    setDrafts(await loadDrafts());
     setResumeDraft(null);
     setOpened(null);
   };
 
   // Practice saves its last change while closing, after Home has already read the draft.
   const handleDraftSaved = async () => {
-    setDraft(await loadDraft());
+    await readPractice();
+  };
+
+  /** Read what practice saved, and note which ayahs became learned by it. */
+  const readPractice = async () => {
+    const learned = (c: LearningCard[], a: Attempt[]) =>
+      [...ayahFacts(c, a)].filter(([, f]) => f.learned).map(([key]) => key);
+    const before = new Set(learned(cards, attempts));
+    const saved = await reloadDbState();
+    const now = learned(saved.cards, saved.attempts).filter((key) => !before.has(key));
+    if (now.length > 0) setJustLearned((prev) => new Set([...prev, ...now]));
+    return saved;
+  };
+
+  /** Back to the screen practice was opened from. */
+  const leavePractice = () => {
+    // The surah screen takes over practice's step in the history, so Back leads on to Progress.
+    if (practiceFrom === 'surah' && window.history.state?.qsPractice) window.history.replaceState({ qsSub: true }, '');
+    setTab(practiceFrom);
   };
 
   const handlePracticeExit = async () => {
-    await reloadDbState();
-    setTab('home');
+    await readPractice();
+    leavePractice();
   };
 
   const handlePracticeComplete = async (
@@ -503,8 +576,8 @@ export function App() {
     goOn: boolean
   ) => {
     const key = rangeKey(completedRange);
+    const saved = await readPractice();
     if (planRun && goOn) {
-      const saved = await reloadDbState();
       if (startNextOf(saved.plan, saved.cards, saved.attempts)) return;
     }
     setResumeDraft(null);
@@ -517,14 +590,15 @@ export function App() {
       setRetryQueue((prev) => prev.filter((r) => rangeKey(r) !== key));
     }
 
-    await reloadDbState();
     const when = formatWhen(nextDue);
-    setSavedNote(
+    // Today says by itself what was learned and what comes next.
+    if (planRun && !ratedAgain) setSavedNote(null);
+    else setSavedNote(
       ratedAgain
         ? `Saved. Try ${portionName(surahs, completedRange)} again when you are ready.`
         : `Saved. You will see ${portionName(surahs, completedRange)} again ${/^(In|Tomorrow|Right)/.test(when) ? when[0].toLowerCase() + when.slice(1) : `on ${when}`}.`
     );
-    setTab('home');
+    leavePractice();
   };
 
   const handleRemovePortion = async (card: LearningCard) => {
@@ -622,6 +696,8 @@ export function App() {
           setActiveRange({ surah: 112, from: 1, to: surahs.find((s) => s.n === 112)?.ayahs ?? 4 });
           setActiveMode('practice');
           setActiveInputMethod(method);
+          setDraftSlot('active');
+          setPracticeFrom('home');
           setPlanRun(null);
           setTab('practice');
         }}
@@ -704,6 +780,9 @@ export function App() {
                 cards={cards}
                 attempts={attempts}
                 draft={draft}
+                begun={begun}
+                longestWait={settings.maxIntervalDays}
+                justLearned={justLearned}
                 plan={plan}
                 onContinuePlan={continuePlan}
                 onLearnMore={() => {
@@ -730,6 +809,7 @@ export function App() {
                 surahs={surahs}
                 cards={cards}
                 attempts={attempts}
+                longestWait={settings.maxIntervalDays}
                 practiceMode={settings.practiceMode}
                 readFirst={settings.readFirst}
                 onReadFirstChange={(value) => void handleUpdateSettings({ readFirst: value })}
@@ -750,6 +830,8 @@ export function App() {
                 initialInputMethod={activeInputMethod}
                 settings={settings}
                 initialDraft={resumeDraft}
+                slot={draftSlot}
+                backTo={practiceFrom === 'surah' ? surahName(surahs, surahShown) : 'Home'}
                 onUpdateSettings={handleUpdateSettings}
                 onExit={handlePracticeExit}
                 onDraftSaved={handleDraftSaved}
@@ -772,6 +854,7 @@ export function App() {
                 surahs={surahs}
                 attempts={attempts}
                 cards={cards}
+                begun={begun}
                 longestWait={settings.maxIntervalDays}
                 startLabel={draft ? 'Go on where you left off' : hasPlan ? 'Start today' : 'Start with Al-Ikhlas'}
                 onStart={openPracticeTab}
@@ -789,9 +872,18 @@ export function App() {
                 surahs={surahs}
                 attempts={attempts}
                 cards={cards}
+                begun={begun}
+                justLearned={justLearned}
                 longestWait={settings.maxIntervalDays}
+                audio={settings}
                 onBack={() => leaveSub(() => setTab('progress'))}
-                onPractise={(range) => leaveSub(() => handleStartPractice(range, 'practice'))}
+                onPractise={(range) => leaveSub(() => practiseHere(range))}
+                onOpenMushaf={(ayah, page) =>
+                  leaveSub(() => {
+                    showInMushaf(ayah, page);
+                    setTab('mushaf');
+                  })
+                }
                 onRemovePortion={(card) => void handleRemovePortion(card)}
               />
             )}

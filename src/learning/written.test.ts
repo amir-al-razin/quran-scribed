@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import type { AyahRange, Mark } from '../types';
+import { applyRating, dueNowCards, keptRating, newCard, returnOfWritten, type LearningCard, type WrittenAyah } from './index';
+
+const NOW = new Date(2026, 5, 10, 12).getTime();
+const DAY = 86_400_000;
+const at = (from: number, to = from): AyahRange => ({ surah: 114, from, to });
+const words = (right: number, wrong = 0): Mark[] => [...Array<Mark>(right).fill('correct'), ...Array<Mark>(wrong).fill('wrong')];
+const wrote = (ayah: number, when = NOW, more: Partial<WrittenAyah> = {}): WrittenAyah => ({
+  ayah, at: when, marks: words(5), hints: 0, looks: 0, proven: true, earlier: false, ...more,
+});
+const badly = { marks: words(1, 4) };
+/** The cards after the app's own choice was saved. */
+const run = (range: AyahRange, written: WrittenAyah[], cards: LearningCard[] = [], partId: string | null = null) => {
+  const back = returnOfWritten({ range, written, cards, partId, attempts: [] })!;
+  const now = back.times[back.own]!.cards;
+  return { back, own: back.times[back.own]!, all: [...cards.filter((c) => !now.some((n) => n.id === c.id)), ...now] };
+};
+const rested = (range: AyahRange, dueIn: number): LearningCard => ({
+  ...applyRating(newCard(range, NOW - 10 * DAY, { id: `r${range.from}` }), 'good', NOW - 10 * DAY),
+  due: NOW + dueIn * DAY,
+});
+
+describe('a new portion written ayah by ayah', () => {
+  it('schedules only what is written', () => {
+    const { all } = run(at(1, 3), [wrote(1), wrote(2)]);
+    expect(all.map((c) => c.range)).toEqual([at(1, 2)]);
+  });
+
+  it('nothing written, nothing scheduled', () => {
+    expect(returnOfWritten({ range: at(1, 3), written: [], cards: [], partId: null, attempts: [] })).toBeNull();
+  });
+
+  it('finished later the same day it is exactly one portion written in one go', () => {
+    const last = NOW + 3 * 3_600_000;
+    const first = run(at(1, 3), [wrote(1), wrote(2)]);
+    const then = run(
+      at(1, 3),
+      [wrote(1, NOW, { earlier: true }), wrote(2, NOW, { earlier: true }), wrote(3, last)],
+      first.all,
+      first.back.partId,
+    );
+    const atOnce = run(at(1, 3), [wrote(1, last), wrote(2, last), wrote(3, last)]);
+    expect(then.all).toHaveLength(1);
+    expect(then.all[0]!.range).toEqual(at(1, 3));
+    expect(then.own.due).toBe(atOnce.own.due);
+    expect(then.all[0]!.stability).toBe(atOnce.all[0]!.stability);
+  });
+
+  it('the rest written on the next day joins the first part and moves nothing further away', () => {
+    const first = run(at(1, 3), [wrote(1), wrote(2)]);
+    const then = run(
+      at(1, 3),
+      [wrote(1, NOW, { earlier: true }), wrote(2, NOW, { earlier: true }), wrote(3, NOW + DAY)],
+      first.all,
+      first.back.partId,
+    );
+    expect(then.all.map((c) => c.range)).toEqual([at(1, 3)]);
+    expect(then.all[0]!.due).toBeLessThanOrEqual(first.all[0]!.due);
+    // The day is done: what was just written is not asked for again before tomorrow.
+    expect(dueNowCards(then.all, NOW + DAY + 1).every((c) => new Date(c.lastReviewAt!).toDateString() === new Date(NOW + DAY).toDateString())).toBe(true);
+  });
+
+  it('keeps two rhythms apart when the first part already rests much longer', () => {
+    const part = rested(at(1, 2), 20);
+    const then = run(
+      at(1, 3),
+      [wrote(1, NOW - 10 * DAY, { earlier: true }), wrote(2, NOW - 10 * DAY, { earlier: true }), wrote(3)],
+      [part],
+      part.id,
+    );
+    expect(then.all.map((c) => c.range)).toEqual([at(1, 2), at(3)]);
+    expect(then.all[0]).toEqual(part);
+  });
+
+  it('a gap makes two portions, never one with an unwritten ayah inside', () => {
+    expect(run(at(1, 3), [wrote(1), wrote(3)]).all.map((c) => c.range)).toEqual([at(1), at(3)]);
+  });
+
+  it('one ayah that went badly brings the portion back within a day', () => {
+    const { own, back } = run(at(1, 3), [wrote(1, NOW, { marks: words(20) }), wrote(2, NOW, badly), wrote(3, NOW, { marks: words(20) })]);
+    expect(own.due - NOW).toBeLessThanOrEqual(DAY);
+    expect(back.ratings.get(2)).toBe('again');
+    expect(back.ratings.get(1)).toBe('good');
+  });
+});
+
+describe('one ayah of a larger portion', () => {
+  it('written well: no second card and the same date', () => {
+    const big = rested(at(1, 3), 6);
+    const { all, back } = run(at(2), [wrote(2)], [big]);
+    expect(all).toEqual([big]);
+    expect(back.within).toEqual(at(1, 3));
+  });
+
+  it('written badly: the portion comes back by tomorrow, with its memory untouched', () => {
+    const big = rested(at(1, 3), 6);
+    const { all } = run(at(2), [wrote(2, NOW, badly)], [big]);
+    expect(all).toHaveLength(1);
+    expect(all[0]!.due - NOW).toBeLessThanOrEqual(DAY);
+    expect({ ...all[0], due: big.due }).toEqual(big);
+  });
+
+  it('never moves a date further away', () => {
+    const due = rested(at(1, 3), -1);
+    for (const more of [{}, badly, { marks: words(9, 1) }]) {
+      const back = returnOfWritten({ range: at(2), written: [wrote(2, NOW, more)], cards: [due], partId: null, attempts: [] })!;
+      for (const t of back.times) expect(t.cards.every((c) => c.due <= due.due)).toBe(true);
+    }
+  });
+});
+
+describe('a known portion', () => {
+  it('is rated once, when all of it is written', () => {
+    const big = rested(at(1, 3), 0);
+    const half = run(at(1, 3), [wrote(1), wrote(2)], [big]);
+    expect(half.all).toEqual([big]);
+    const whole = run(at(1, 3), [wrote(1), wrote(2), wrote(3)], [big]);
+    expect(whole.all).toEqual([applyRating(big, 'good', NOW)]);
+  });
+});
+
+it('picking another time does not turn a good writing bad, nor a bad one good', () => {
+  expect(keptRating('good', 'again')).toBe('hard');
+  expect(keptRating('again', 'easy')).toBe('again');
+  expect(keptRating('good', null)).toBe('good');
+});

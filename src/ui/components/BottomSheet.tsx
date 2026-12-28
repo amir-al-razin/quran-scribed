@@ -14,6 +14,7 @@ export function BottomSheet({ open, title, onClose, children, testId }: BottomSh
   onCloseRef.current = onClose;
   const pushedRef = useRef(false);
   const sheetIdRef = useRef<number>(0);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -49,6 +50,18 @@ export function BottomSheet({ open, title, onClose, children, testId }: BottomSh
     };
   }, [open]);
 
+  // The keyboard goes into the sheet, and back to where it was afterwards.
+  useEffect(() => {
+    if (!open) return;
+    const from = document.activeElement as HTMLElement | null;
+    if (!panelRef.current?.contains(from)) panelRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (from?.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+        from.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+
   const requestClose = () => {
     if (pushedRef.current) {
       pushedRef.current = false;
@@ -70,6 +83,8 @@ export function BottomSheet({ open, title, onClose, children, testId }: BottomSh
     >
       <div
         className="sheet-panel"
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}

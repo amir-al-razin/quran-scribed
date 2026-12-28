@@ -200,45 +200,40 @@ test.describe('putting the words in order', () => {
     expect((await attempts(page))[0]).toMatchObject({ input: 'letters', hintsUsed: 0, rating: 'good' });
   });
 
-  test('finishing this way is saved, says why it comes back, and is not called written', async ({ page }) => {
+  test('putting the words in order is a step: saved, not scheduled, and only writing finishes', async ({ page }) => {
     await openHome(page);
     await startPractice(page, { surah: 112, from: 1, to: 1, readFirst: true });
     for (let i = 0; i < 3; i += 1) await hideMore(page);
     await putInOrder(page, 0, 4);
-    await by(page, 'order-finish').click();
-    await expect(by(page, 'closing-line')).toHaveText(/^Back .+, to write it with letters$/);
-    await expect(by(page, 'check-status')).not.toContainText('right');
-    await by(page, 'change-time-btn').click();
-    await expect(page.locator('[data-testid^="time-"]')).toHaveCount(2); // nothing later than "hard"
-    await page.keyboard.press('Escape');
-    await expect.poll(async () => (await attempts(page)).length).toBe(1);
-    expect((await attempts(page))[0]).toMatchObject({ input: 'words', rating: 'hard' });
+    await expect(by(page, 'order-done')).toHaveText('Every word in its place. Now write it.');
+    await expect(by(page, 'closing-line')).toHaveCount(0);
+    await expect.poll(async () => (await attempts(page)).map((a) => a.input)).toEqual(['words']);
+    expect(await cards(page)).toEqual([]);
     expect(await rows(page, 'wordStats')).toEqual([]);
 
-    // Writing it after all replaces what was saved.
-    await by(page, 'check-back-btn').click();
+    // Writing it is what counts, and the step stays in the history.
+    await by(page, 'order-write').click();
     await completeLettersAyah(page, ayahWords(112, 1));
     await checkLetters(page);
     await expectChoice(page, 'good', '4 of 4');
-    const saved = await attempts(page);
-    expect(saved).toHaveLength(1);
-    expect(saved[0]).toMatchObject({ input: 'letters', rating: 'good' });
+    expect((await attempts(page)).map((a) => [a.input, a.rating]).sort()).toEqual([['letters', 'good'], ['words', 'hard']]);
     expect(await cards(page)).toHaveLength(1);
   });
 
-  test('a known portion put in order comes back by tomorrow, however well it was known', async ({ page }) => {
+  test('a known portion only put in order keeps its date and is not revised', async ({ page }) => {
     await page.clock.setSystemTime(MORNING);
     await openHome(page);
     await seedKnown(page, 112, 1, MORNING - 20 * DAY);
+    const before = await cards(page);
     await openHome(page);
     await startPractice(page, { surah: 112, from: 1, to: 1 });
     await by(page, 'order-words-btn').click();
     await putInOrder(page, 0, 4);
-    await by(page, 'order-finish').click();
-    await expect(by(page, 'closing-line')).toHaveText('Back tomorrow, to write it with letters');
-    await by(page, 'check-next-btn').click();
-    await expect(by(page, 'saved-note')).toContainText('tomorrow');
-    expect((await cards(page))[0]!.due - MORNING).toBeLessThanOrEqual(DAY + 60_000);
+    await expect(by(page, 'order-done')).toBeVisible();
+    await by(page, 'practice-home-btn').click();
+    await expect(by(page, 'choose-surah')).toBeVisible();
+    expect(await cards(page)).toEqual(before);
+    expect(await attempts(page)).toHaveLength(1);
   });
 
   test('in revision, seeing the words before writing counts as help', async ({ page }) => {
@@ -253,7 +248,7 @@ test.describe('putting the words in order', () => {
     await expectChoice(page, 'hard', '4 of 4 words right on the first try · 1 hint');
   });
 
-  test('a portion answered in two ways says so, in the saved practice and in a backup', async ({ page }) => {
+  test('a portion of which one ayah was only put in order: one learned, one started, also in a backup', async ({ page }) => {
     await openHome(page);
     await startPractice(page, { surah: 112, from: 1, to: 2 });
     await answerAyah(page, 112, 1);
@@ -261,24 +256,28 @@ test.describe('putting the words in order', () => {
     await by(page, 'opt-answer-order').click();
     await page.keyboard.press('Escape');
     await putInOrder(page, 0, 2);
-    await by(page, 'order-finish').click();
-    await expect(by(page, 'closing-line')).toContainText('to write ayah 2 with letters');
-    await by(page, 'check-next-btn').click();
-    await expect(by(page, 'choose-surah')).toBeVisible();
-    expect((await attempts(page))[0]).toMatchObject({ input: 'letters', how: ['letters', 'words'], rating: 'hard' });
+    await expect(by(page, 'order-done')).toBeVisible();
+    await by(page, 'practice-home-btn').click();
+    await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('Left to write: Al-Ikhlas, ayah 2');
+    const saved = async () => (await attempts(page)).map((a) => a.input).sort();
+    expect(await saved()).toEqual(['letters', 'words']);
 
-    await page.getByRole('button', { name: 'Progress' }).filter({ visible: true }).first().click();
-    await expect(by(page, 'started-112')).toContainText('2 of 4 ayahs');
+    const progress = async () => {
+      await page.getByRole('button', { name: 'Progress' }).filter({ visible: true }).first().click();
+      await expect(by(page, 'started-112')).toContainText('1 of 4 ayahs');
+      await expect(by(page, 'map-surah-112')).toHaveAttribute('aria-label', 'Al-Ikhlas: 1 of 4 ayahs learned, 1 started');
+    };
+    await progress();
     await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click();
     await openMore(page);
     const [download] = await Promise.all([page.waitForEvent('download'), by(page, 'export-backup-btn').click()]);
     const text = readFileSync(await download.path(), 'utf8');
-    expect(JSON.parse(text).attempts[0].how).toEqual(['letters', 'words']);
     await by(page, 'import-backup-input').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     await by(page, 'restore-replace').click();
     await by(page, 'confirm-yes').click();
     await expect(by(page, 'backup-status')).toContainText('Restored');
-    expect((await attempts(page))[0]!.how).toEqual(['letters', 'words']);
+    expect(await saved()).toEqual(['letters', 'words']);
+    await progress();
   });
 
   test('a long ayah: few big tiles, everything fits, and the place is kept after closing the app', async ({ page }) => {
@@ -352,10 +351,10 @@ test.describe('the app chooses when it comes back', () => {
     await openHome(page);
     await startPractice(page, { surah: 112, from: 1, to: 1 });
     await writeIkhlas(page);
-    await expect(by(page, 'closing-line')).toHaveText('You will see this again later today');
+    await expect(by(page, 'closing-line')).toHaveText('Ayah 1 learned. Comes back later today');
     await expect.poll(async () => (await attempts(page)).length).toBe(1);
     await openHome(page); // closed without another tap
-    await expect(by(page, 'home-progress-line')).toContainText('1 ayah practised');
+    await expect(by(page, 'home-progress-line')).toContainText('1 ayah learned');
     await expect(page.getByRole('region', { name: 'Unfinished draft' })).toHaveCount(0);
     expect(await attempts(page)).toHaveLength(1);
     expect(await cards(page)).toHaveLength(1);
@@ -402,7 +401,7 @@ test.describe('the app chooses when it comes back', () => {
     const shown = Number((await by(page, 'time-easy').textContent())!.match(/in (\d+) days/)![1]);
     await by(page, 'time-easy').click();
     await expect(sheet).toBeHidden();
-    await expect(by(page, 'closing-line')).toHaveText(`You will see this again in ${shown} days`);
+    await expect(by(page, 'closing-line')).toHaveText(`Ayah 1 learned. Comes back in ${shown} days`);
     await by(page, 'check-next-btn').click();
     await expect(by(page, 'choose-surah')).toBeVisible();
     expect(await attempts(page)).toMatchObject([{ rating: 'easy' }]);
@@ -438,7 +437,7 @@ test.describe('the app chooses when it comes back', () => {
       await expect(by(page, 'closing-line')).toHaveCount(0);
       await by(page, `word-chip-${i}`).click();
     }
-    await expect(by(page, 'closing-line')).toContainText('You will see this again');
+    await expect(by(page, 'closing-line')).toContainText('Comes back');
     await expect.poll(async () => (await attempts(page)).map((a) => a.input)).toEqual(['canvas']);
     await by(page, 'check-next-btn').click();
     await expect(by(page, 'choose-surah')).toBeVisible();
@@ -470,13 +469,13 @@ test.describe('the app chooses when it comes back', () => {
     );
     await openHome(page);
     await resume(page);
-    await expect(by(page, 'closing-line')).toContainText('You will see this again');
+    await expect(by(page, 'closing-line')).toContainText('Comes back');
     await by(page, 'check-next-btn').click();
-    await expect(by(page, 'home-progress-line')).toContainText('2 ayahs practised');
+    await expect(by(page, 'home-progress-line')).toContainText('2 ayahs learned');
   });
 });
 
-test('the daily plan goes on by itself, and words put in order count as learned', async ({ page }) => {
+test('the daily plan goes on by itself, and words put in order are a step to writing', async ({ page }) => {
   await page.clock.setSystemTime(MORNING);
   await openHome(page);
   await seedKnown(page, 113, 1, MORNING - 20 * DAY);
@@ -497,7 +496,9 @@ test('the daily plan goes on by itself, and words put in order count as learned'
   await expect(by(page, 'plan-note')).toHaveText('Today · new ayahs');
   for (let i = 0; i < 3; i += 1) await hideMore(page);
   await putInOrder(page, 0, 4);
-  await by(page, 'order-finish').click();
+  await by(page, 'order-write').click();
+  await completeLettersAyah(page, ayahWords(112, 1));
+  await checkLetters(page);
   await expect(by(page, 'check-next-btn')).toHaveText('Done');
   await by(page, 'check-next-btn').click();
   await expect(by(page, 'today-done')).toHaveText('Done for today');
@@ -527,7 +528,9 @@ test('all new controls are big enough for a finger and fit 360px', async ({ page
   await check();
   await putInOrder(page, 0, 4);
   await check();
-  await by(page, 'order-finish').click();
+  await by(page, 'order-write').click();
+  await completeLettersAyah(page, ayahWords(112, 1));
+  await checkLetters(page);
   await check();
   await by(page, 'change-time-btn').click();
   await check();

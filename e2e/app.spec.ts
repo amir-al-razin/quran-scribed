@@ -67,7 +67,7 @@ test('handwriting flow with cue, hint, strokes, manual marks, rating and queue',
   await page.getByRole('button', { name: 'Rest are correct' }).click();
   await expect(page.getByTestId('word-chip-1')).toHaveAttribute('data-mark', 'correct');
 
-  await expect(page.getByTestId('closing-line')).toContainText('You will see this again');
+  await expect(page.getByTestId('closing-line')).toContainText('Ayah 1 learned. Comes back');
   await page.getByTestId('check-next-btn').click();
 
   await expect(page.getByTestId('choose-surah')).toBeVisible();

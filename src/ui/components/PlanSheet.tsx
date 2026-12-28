@@ -5,6 +5,7 @@ import {
   describeDays,
   firstPractised,
   juzAmmaRanges,
+  learnedOf,
   MAX_PER_DAY,
   newPlan,
   normalizePerDay,
@@ -166,6 +167,10 @@ export function PlanSheet({ mode, plan, surahs, cards, attempts, onMode, onSave 
   const size = planSize(mode === 'change' && plan ? plan.ranges : ranges, known);
   const days = (n: number) => Math.ceil(size.fresh / n);
   const skipped = size.total - size.fresh;
+  const learned = useMemo(
+    () => (mode === 'change' && plan ? learnedOf(plan.ranges, cards, attempts) : 0),
+    [mode, plan, cards, attempts]
+  );
 
   return (
     <>
@@ -242,7 +247,7 @@ export function PlanSheet({ mode, plan, surahs, cards, attempts, onMode, onSave 
 
         <div className="plan-summary tabular" aria-live="polite" data-testid="plan-summary">
           {size.fresh === 0 ? (
-            <strong>You have already learned all of these</strong>
+            <strong>You have already written all of these</strong>
           ) : (
             <>
               <strong>{describeDays(days(perDay))}</strong>
@@ -293,7 +298,7 @@ export function PlanSheet({ mode, plan, surahs, cards, attempts, onMode, onSave 
             <div className="plan-summary tabular">
               <strong>{planName(plan, surahs)}</strong>
               <span>
-                {size.total - size.fresh} of {countOf(size.total, 'ayah')} learned
+                {learned} of {countOf(size.total, 'ayah')} learned
                 {size.fresh > 0 ? ` · ${describeDays(days(plan.perDay)).toLowerCase()} left` : ''}
               </span>
             </div>

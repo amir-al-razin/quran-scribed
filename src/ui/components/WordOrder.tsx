@@ -18,13 +18,11 @@ interface WordOrderProps {
   haptics: boolean;
   tiles: number[] | undefined;
   misses: number[] | undefined;
-  finishLabel: string;
   onChange: (update: (tiles: number[], misses: number[]) => { tiles: number[]; tileMisses: number[] }) => void;
   onUseLetters: () => void;
-  onFinish: () => void;
 }
 
-/** Build the ayah by tapping its mixed words in order. A few words at a time. */
+/** Build the ayah by tapping its mixed words in order, a few at a time. A step towards writing it. */
 export function WordOrder({
   words,
   seed,
@@ -35,10 +33,8 @@ export function WordOrder({
   haptics,
   tiles,
   misses = [],
-  finishLabel,
   onChange,
   onUseLetters,
-  onFinish,
 }: WordOrderProps) {
   const [missed, setMissed] = useState<{ tile: number; tick: number } | null>(null);
   const tick = useRef(0);
@@ -111,12 +107,9 @@ export function WordOrder({
       {done ? (
         <div className="read-bar">
           <p className="order-note" role="status" data-testid="order-done">
-            Every word in its place
+            Every word in its place. Now write it.
           </p>
           <div className="read-actions">
-            <button type="button" className="btn" onClick={onFinish} data-testid="order-finish">
-              {finishLabel}
-            </button>
             <button type="button" className="btn btn-primary" onClick={onUseLetters} data-testid="order-write">
               <span>Write it</span>
               <ArrowRight size={16} strokeWidth={1.6} aria-hidden="true" />

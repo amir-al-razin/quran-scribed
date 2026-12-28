@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Camera, Keyboard, Link2, PenTool, Search } from 'lucide-react';
 import type { Attempt, AyahRange, SurahMeta } from '../../types';
 import type { PracticeInputMode } from '../../db';
-import { surahNameGlyph, surahProgress, type LearningCard } from '../services';
+import { ayahFacts, ayahKey, quranMap, surahNameGlyph, type LearningCard } from '../services';
 import { onlyDigits } from '../utils/format';
 import { portionName } from '../utils/planText';
 import { useRemembered } from '../utils/viewState';
@@ -13,6 +13,7 @@ interface SurahListViewProps {
   surahs: SurahMeta[];
   cards: LearningCard[];
   attempts: Attempt[];
+  longestWait: number;
   practiceMode: PracticeInputMode;
   readFirst: boolean;
   onReadFirstChange: (value: boolean) => void;
@@ -25,6 +26,7 @@ export function SurahListView({
   surahs,
   cards,
   attempts,
+  longestWait,
   practiceMode,
   readFirst,
   onReadFirstChange,
@@ -62,10 +64,11 @@ export function SurahListView({
 
   const activeSurah = (selectedSurah !== null ? surahs.find((s) => s.n === selectedSurah) : undefined) ?? defaultSurah;
 
-  const startedBySurah = useMemo(
-    () => new Map(surahProgress(cards, attempts, surahs, Date.now()).map((p) => [p.surah, p.started])),
-    [cards, attempts, surahs]
+  const learnedBySurah = useMemo(
+    () => new Map(quranMap(cards, attempts, Date.now(), longestWait).map((s) => [s.surah, s.learned])),
+    [cards, attempts, longestWait]
   );
+  const facts = useMemo(() => ayahFacts(cards, attempts), [cards, attempts]);
 
   const normalizedRange = (surah: SurahMeta = activeSurah): AyahRange => {
     const parsedFrom = parseInt(fromText, 10);
@@ -138,14 +141,11 @@ export function SurahListView({
 
   const range = normalizedRange();
   const hasNewAyahs = useMemo(() => {
-    const known = new Set<number>();
-    for (const at of attempts) {
-      if (at.range.surah !== range.surah) continue;
-      for (let a = at.range.from; a <= at.range.to; a += 1) known.add(a);
+    for (let a = range.from; a <= range.to; a += 1) {
+      if (facts.get(ayahKey(range.surah, a))?.firstWritten == null) return true;
     }
-    for (let a = range.from; a <= range.to; a += 1) if (!known.has(a)) return true;
     return false;
-  }, [attempts, range.surah, range.from, range.to]);
+  }, [facts, range.surah, range.from, range.to]);
 
   return (
     <div className="surah-list-view">
@@ -167,7 +167,7 @@ export function SurahListView({
       <div className="surah-grid" role="list">
         {filteredSurahs.map((s) => {
           const isSelected = selectedSurah !== null && s.n === selectedSurah;
-          const started = startedBySurah.get(s.n) ?? 0;
+          const learned = learnedBySurah.get(s.n) ?? 0;
           return (
             <button
               key={s.n}
@@ -184,7 +184,7 @@ export function SurahListView({
                   <span className="surah-name-en">{s.nameEn}</span>
                   <span className="surah-meta tabular">
                     {s.meaningEn} · {s.ayahs} ayahs
-                    {started > 0 ? ` · ${started} practised` : ''}
+                    {learned > 0 ? ` · ${learned} learned` : ''}
                   </span>
                 </div>
               </div>

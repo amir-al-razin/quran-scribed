@@ -11,6 +11,7 @@ import {
   normalizePalette,
   requestPersistentStorage,
   savePlan,
+  scheduleOnlyWritten,
   type AppSettings,
   type FeedbackStyle,
   type InkSnapshot,
@@ -348,6 +349,8 @@ export function MoreView({
         if (file.attempts.length > 0) await db.attempts.bulkPut(file.attempts);
         if (incomingWordStats.length > 0) await db.wordStats.bulkPut(incomingWordStats);
         if (incomingInk.length > 0) await db.inkSnapshots.bulkPut(incomingInk);
+        // A backup of an older version may also schedule ayahs that were never written.
+        await scheduleOnlyWritten(db.cards, db.attempts);
       }
     );
 

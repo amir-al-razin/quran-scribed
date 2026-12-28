@@ -1,15 +1,18 @@
 import { ArrowRight, Check, SlidersHorizontal } from 'lucide-react';
 import type { AyahRange, SurahMeta } from '../../types';
-import type { PracticeDraft } from '../../db';
-import { describeDays, type PlanDay, type StudyPlan } from '../services';
+import { holdsWork, isPartWritten, isWritten, leftToWrite, type PracticeDraft } from '../../db';
+import { ayahKey, ayahRuns, describeDays, type PlanDay, type StudyPlan } from '../services';
 import { formatRange } from '../utils/format';
-import { countOf, doneText, planName, portionName, tomorrowText } from '../utils/planText';
+import { ayahLabel } from './AyahGrid';
+import { ayahList, countOf, doneText, leftText, planName, portionName, surahName, tomorrowText } from '../utils/planText';
 
 interface TodayPlanProps {
   plan: StudyPlan;
   day: PlanDay;
   surahs: SurahMeta[];
   draft: PracticeDraft | null;
+  /** Ayahs that became learned a moment ago, see ayahKey. */
+  justLearned: ReadonlySet<number>;
   onContinue: () => void;
   onDiscardDraft: () => void;
   onLearnMore: () => void;
@@ -19,6 +22,46 @@ interface TodayPlanProps {
 }
 
 const SHOWN = 3;
+/** More marks than this say less than a number does. */
+const MOST_MARKS = 10;
+
+/** Today's new ayahs, one mark each. They mean the same as the squares of the map. */
+function TodayMarks({ day, justLearned }: { day: PlanDay; justLearned: ReadonlySet<number> }) {
+  const written = day.today.filter((a) => a.written).length;
+  if (day.today.length === 0) return null;
+  if (day.today.length > MOST_MARKS) {
+    return (
+      <p className="today-text tabular" data-testid="today-marks">
+        {written} of {countOf(day.today.length, 'new ayah')} written
+      </p>
+    );
+  }
+  return (
+    <ul className="today-marks" aria-label="New ayahs today" data-testid="today-marks">
+      {day.today.map((a) => (
+        <li key={ayahKey(a.surah, a.ayah)}>
+          <span
+            className={`ayah-cell tabular is-${a.state} ${justLearned.has(ayahKey(a.surah, a.ayah)) ? 'is-just' : ''}`}
+            data-mark={a.state}
+          >
+            <span aria-hidden="true">{a.ayah}</span>
+            <span className="sr-only">{ayahLabel(a.ayah, a.state)}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What is left of the new ayahs, once some are written. */
+function leftToday(day: PlanDay, surahs: SurahMeta[]): string | null {
+  const left = day.today.filter((a) => !a.written);
+  if (left.length === 0 || left.length === day.today.length) return null;
+  const surah = left[0]!.surah;
+  if (left.some((a) => a.surah !== surah)) return `${left.length} new ayahs are left to write.`;
+  const mixed = day.today.some((a) => a.surah !== surah);
+  return `${mixed ? `${surahName(surahs, surah)}: ` : ''}${leftText(left.map((a) => a.ayah))}.`;
+}
 
 /** Everything today asks for, by name, with one button that goes through it. */
 export function TodayPlan({
@@ -26,6 +69,7 @@ export function TodayPlan({
   day,
   surahs,
   draft,
+  justLearned,
   onContinue,
   onDiscardDraft,
   onLearnMore,
@@ -35,8 +79,17 @@ export function TodayPlan({
 }: TodayPlanProps) {
   const notDraft = (r: AyahRange) => !draft || formatRange(r) !== formatRange(draft.range);
   const revision = day.revision.map((c) => c.range).filter(notDraft);
-  const fresh = day.fresh.filter(notDraft);
-  const started = day.learnedToday.length > 0 || day.revisedToday > 0;
+  const left = draft ? leftToWrite(draft) : [];
+  const inDraft = (surah: number, ayah: number) => surah === draft?.range.surah && left.includes(ayah);
+  // What the unfinished work covers is not named a second time.
+  const fresh = day.fresh.flatMap((r) =>
+    ayahRuns(r.surah, (i) => i + 1 >= r.from && !inDraft(r.surah, i + 1), r.to)
+  );
+  const part = !!draft && isPartWritten(draft);
+  const canDiscard = !!draft?.items.some((i) => holdsWork(i) && !isWritten(i));
+  const draftName = draft ? `${surahName(surahs, draft.range.surah)}, ${ayahList(left)}` : '';
+  const leftLine = leftToday(day, surahs);
+  const started = day.today.some((a) => a.written) || day.revisedToday > 0;
   const name = planName(plan, surahs);
   const again = day.again[0]?.range;
 
@@ -64,12 +117,14 @@ export function TodayPlan({
           <dl className="today-list tabular">
             {draft && (
               <div>
-                <dt>Unfinished</dt>
-                <dd className="today-unfinished">
-                  <span>{portionName(surahs, draft.range)}</span>
-                  <button type="button" className="btn btn-quiet btn-sm" onClick={onDiscardDraft}>
-                    Discard
-                  </button>
+                <dt>{part ? 'To write' : 'Unfinished'}</dt>
+                <dd className={canDiscard ? 'today-unfinished' : undefined}>
+                  <span>{draftName}</span>
+                  {canDiscard && (
+                    <button type="button" className="btn btn-quiet btn-sm" onClick={onDiscardDraft}>
+                      Discard
+                    </button>
+                  )}
                 </dd>
               </div>
             )}
@@ -87,8 +142,19 @@ export function TodayPlan({
             )}
           </dl>
 
+          {day.today.length > 0 && (
+            <div className="today-far">
+              <TodayMarks day={day} justLearned={justLearned} />
+              {leftLine && (
+                <p className="today-text tabular" data-testid="today-left">
+                  {leftLine}
+                </p>
+              )}
+            </div>
+          )}
+
           <button type="button" className="btn btn-primary today-main-btn" onClick={onContinue} data-testid="today-start">
-            <span>{draft ? `Continue ${portionName(surahs, draft.range)}` : started ? 'Continue' : 'Start today'}</span>
+            <span>{draft ? `Continue ${draftName}` : started ? 'Continue' : 'Start today'}</span>
             <ArrowRight size={16} strokeWidth={1.6} aria-hidden="true" />
           </button>
 
@@ -116,6 +182,8 @@ export function TodayPlan({
             </p>
           </div>
 
+          <TodayMarks day={day} justLearned={justLearned} />
+
           {again && !draft && (
             <div className="today-again tabular">
               <span>{portionName(surahs, again)} is ready for another look, if you like.</span>
@@ -129,7 +197,7 @@ export function TodayPlan({
             <button type="button" className="btn btn-primary today-main-btn" onClick={onChooseNext} data-testid="choose-next">
               Choose what to learn next
             </button>
-          ) : (
+          ) : day.daysLeft === 0 ? null : (
             <button type="button" className="btn today-main-btn" onClick={onLearnMore} data-testid="learn-more">
               Learn more today
             </button>

@@ -13,7 +13,7 @@ const words = (correct: number, close = 0, wrong = 0): Mark[] => [
 ];
 const rate = (p: Partial<FinishedPractice>) =>
   rateFinished({
-    marks: words(10), ayahs: 1, hints: 0, looks: 0, onlyOrdered: false, proven: true, daysSince: null, goodRun: 0, ...p,
+    marks: words(10), ayahs: 1, hints: 0, looks: 0, proven: true, daysSince: null, goodRun: 0, ...p,
   });
 const attempt = (id: string, at: number, rating: Rating, more: Partial<Attempt> = {}): Attempt => ({
   id, at, range, input: 'letters', marks: words(6), hintsUsed: 0, rating, ...more,
@@ -51,12 +51,6 @@ describe('rateFinished', () => {
     expect(rate({ marks: words(9, 1) }).rating).toBe('good');
   });
 
-  it('words only put in order are never better than hard, and come back by tomorrow', () => {
-    expect(rate({ onlyOrdered: true })).toEqual({ rating: 'hard', maxDays: 1 });
-    expect(rate({ onlyOrdered: true, daysSince: 30, goodRun: 9 })).toEqual({ rating: 'hard', maxDays: 1 });
-    expect(rate({ onlyOrdered: true, marks: words(4, 0, 4) }).rating).toBe('again');
-  });
-
   it('easy needs a perfect, checked writing after a week or more and a good run before it', () => {
     const best = { daysSince: 7, goodRun: 2 };
     expect(rate(best).rating).toBe('easy');
@@ -84,7 +78,7 @@ describe('returnTimes', () => {
 
   it('offers every time, soonest first, exactly as the schedule works them out', () => {
     const card = newCard(range, NOW);
-    const times = returnTimes(card, { rating: 'good', maxDays: null }, false, NOW);
+    const times = returnTimes(card, { rating: 'good', maxDays: null }, NOW);
     expect(times.map((t) => t.rating)).toEqual(['again', 'hard', 'good', 'easy']);
     for (const t of times) expect(t.card).toEqual(applyRating(card, t.rating, NOW));
     expect([...times].sort((a, b) => a.due - b.due)).toEqual(times);
@@ -94,17 +88,14 @@ describe('returnTimes', () => {
     const { card, at } = old();
     const plain = applyRating(card, 'hard', at);
     expect(plain.due - at).toBeGreaterThan(7 * DAY);
-    const [, wrong] = returnTimes(card, { rating: 'hard', maxDays: 3 }, false, at);
+    const [, wrong] = returnTimes(card, { rating: 'hard', maxDays: 3 }, at);
     expect(wrong!.due - at).toBeLessThanOrEqual(3 * DAY);
     expect(wrong!.card.stability).toBe(plain.stability);
-    const ordered = returnTimes(card, { rating: 'hard', maxDays: 1 }, true, at);
-    expect(ordered.map((t) => t.rating)).toEqual(['again', 'hard']); // nothing later on offer
-    expect(ordered[1]!.due - at).toBeLessThanOrEqual(DAY);
   });
 
   it('never waits longer than the limit chosen in Settings', () => {
     const { card, at } = old();
-    const [, hard] = returnTimes(card, { rating: 'hard', maxDays: 3 }, false, at, { maxGapDays: 2 });
+    const [, hard] = returnTimes(card, { rating: 'hard', maxDays: 3 }, at, { maxGapDays: 2 });
     expect(hard!.due - at).toBeLessThanOrEqual(2 * DAY);
   });
 });
@@ -116,6 +107,15 @@ it('goodRun counts back from the latest practice of the same portion', () => {
   ];
   expect(goodRun(list, range)).toBe(2);
   expect(goodRun([], range)).toBe(0);
+});
+
+it('goodRun follows ayahs saved one by one, and ordering is not in it', () => {
+  const one = (id: string, at: number, ayah: number, rating: Rating, input: Attempt['input'] = 'letters') =>
+    attempt(id, at, rating, { input, range: { surah: 112, from: ayah, to: ayah } });
+  const list = [one('a', 1, 1, 'good'), one('b', 1, 2, 'good'), one('c', 2, 1, 'good'), one('d', 2, 2, 'hard')];
+  expect(goodRun(list, range)).toBe(0);
+  expect(goodRun([...list, one('e', 3, 1, 'good'), one('f', 3, 2, 'good')], range)).toBe(1);
+  expect(goodRun([...list, one('e', 3, 2, 'good'), one('f', 4, 2, 'hard', 'words')], range)).toBe(1);
 });
 
 describe('how an answer was given', () => {

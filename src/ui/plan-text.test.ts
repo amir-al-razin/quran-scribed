@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isUnfinished, type DraftAyahItem } from '../db';
-import type { SurahMeta } from '../types';
-import { portionName, portionNames, reminderText } from './utils/planText';
+import { atWhatIsLeft, isUnfinished, leftToWrite, settleDraft, type DraftAyahItem, type PracticeDraft } from '../db';
+import type { Attempt, SurahMeta } from '../types';
+import { achievedText, ayahList, leftText, portionName, portionNames, reminderText } from './utils/planText';
 
 const surahs = [
   { n: 74, nameEn: 'Al-Muddaththir', ayahs: 56 },
@@ -53,5 +53,46 @@ describe('what counts as unfinished work', () => {
     expect(holds({ paperImageDataUrl: 'data:image/png;base64,x' })).toBe(true);
     expect(holds({ results: [{ index: 0, mark: 'correct', source: 'user' }] })).toBe(true);
     expect(holds({ hideStep: 1 })).toBe(true);
+  });
+});
+
+describe('a portion written in part', () => {
+  const item = (ayah: number, patch: Partial<DraftAyahItem> = {}): DraftAyahItem => ({
+    ayah, hintsUsed: 0, inputType: 'letters', ink: null, typedWords: [{ keys: [] }], results: [], ...patch,
+  });
+  const written = (ayah: number) => item(ayah, { attemptId: `a${ayah}`, writtenAt: 5 });
+  const draft = (items: DraftAyahItem[], currentIndex = 0): PracticeDraft => ({
+    id: 'active', mode: 'practice', range: at(114, 1, items.length), currentIndex, stage: 'check', items, updatedAt: 10,
+  });
+
+  it('knows what is left, and opens there', () => {
+    const d = draft([written(1), written(2), item(3)], 1);
+    expect(leftToWrite(d)).toEqual([3]);
+    expect(isUnfinished(d)).toBe(true);
+    expect(atWhatIsLeft(d)).toMatchObject({ currentIndex: 2, stage: 'read' });
+    expect(isUnfinished(draft([written(1), written(2)]))).toBe(false);
+  });
+
+  it('an ayah an older version finished by ordering is to be written', () => {
+    const old = item(2, { onlyOrdered: true, tiles: [0, 1], results: [{ index: 0, mark: 'correct', source: 'user' }] });
+    const d = settleDraft(draft([item(1), old], 1), [], [])!;
+    expect(leftToWrite(d)).toEqual([1, 2]);
+    expect(d.stage).toBe('write');
+    expect(d.items[1]!.results).toEqual([]);
+  });
+
+  it('does not ask again for an ayah that was written by itself meanwhile', () => {
+    const alone = { id: 'x', at: 20, range: at(114, 3), input: 'letters', marks: [], hintsUsed: 0, rating: 'good' } as Attempt;
+    expect(settleDraft(draft([written(1), written(2), item(3)]), [], [alone])).toBeNull();
+    expect(settleDraft(draft([written(1), written(2), item(3)]), [], [{ ...alone, input: 'words' }])).not.toBeNull();
+  });
+
+  it('says it in plain words', () => {
+    expect(leftText([3])).toBe('Ayah 3 is left to write');
+    expect(leftText([2, 3])).toBe('Ayahs 2-3 are left to write');
+    expect(ayahList([1, 2, 3, 7])).toBe('ayahs 1-3 and 7');
+    expect(achievedText([{ ayah: 1, went: 'new' }, { ayah: 2, went: 'new' }, { ayah: 3, went: 'again' }])).toBe(
+      'Ayahs 1-2 learned, ayah 3 needs another try'
+    );
   });
 });

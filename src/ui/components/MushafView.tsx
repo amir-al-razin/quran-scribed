@@ -14,7 +14,7 @@ import { pageOf, rangesBetween } from '../services';
 import { juzOfPage } from '../utils/juz';
 import { kindOf, mayStart, pagesTurned } from '../utils/pageSwipe';
 import { ayahsText, surahName } from '../utils/planText';
-import { useRemembered } from '../utils/viewState';
+import { remember, useRemembered } from '../utils/viewState';
 import { adjust, play, stop, usePlayer } from '../../audio/player';
 import { getReciter } from '../../audio/reciters';
 import { ayahTitle, PlayButton, PlayerMessage, ReciterSheet, type AudioSettings } from './AyahPlayer';
@@ -41,6 +41,17 @@ function lastPage(): number {
   } catch {
     return 1;
   }
+}
+
+/** Open the mushaf at this ayah the next time it is shown. */
+export function showInMushaf(ayah: AyahRef, page: number): void {
+  try {
+    window.localStorage.setItem(LAST_PAGE_KEY, String(page));
+  } catch {
+    // Without storage it opens where it was.
+  }
+  remember('mushaf.selected', ayah);
+  remember('mushaf.covered', false);
 }
 
 /** What the reader has found out already: s = swiping, t = tapping for the buttons. */

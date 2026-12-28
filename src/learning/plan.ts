@@ -1,12 +1,15 @@
 import type { Attempt, AyahRange, AyahRef } from '../types';
+import { ayahFacts, ayahKey, wroteAyah } from './ayahs';
 import { SURAH_AYAH_COUNTS } from './constants';
+import type { AyahState } from './quran-map';
 import { dueCards, dueNowCards } from './srs';
 import type { LearningCard } from './types';
 import { addLocalDays, clampRange, isPlainObject, isValidAyah, isValidRange, localDayKey } from './util';
 
 /**
- * The optional daily plan. Everything about a day is worked out from the saved practice itself:
- * nothing is counted when an ayah is opened, and a missed day leaves no debt behind.
+ * The optional daily plan. Everything about a day is worked out from the saved practice itself. A new
+ * ayah is done for the day when it was written, also when it went badly: it then comes back soon as
+ * revision. Nothing else finishes it, and a missed day leaves no debt behind.
  */
 export type PlanKind = 'juz-amma' | 'surah' | 'range';
 
@@ -40,7 +43,11 @@ export interface PlanDay {
   /** New portions still to learn today. */
   fresh: AyahRange[];
   next: { kind: 'revision' | 'new'; range: AyahRange } | null;
+  /** Ayahs written today for the first time. Those that went badly are in tryAgain, not in learnedToday. */
   learnedToday: AyahRange[];
+  tryAgain: AyahRange[];
+  /** Today's new ayahs one by one, written or not, in the order they are learned. */
+  today: Array<AyahRef & { state: AyahState; written: boolean }>;
   revisedToday: number;
   /** So much revision is due that today is for revision alone. */
   revisionOnly: boolean;
@@ -53,10 +60,10 @@ export interface PlanDay {
 }
 
 export const MAX_PER_DAY = 50;
-/** A longer portion is hard to finish in one go, and nothing counts before it is finished. */
+/** A longer portion is hard to finish in one go. */
 const MAX_PORTION = 5;
 
-const key = (surah: number, ayah: number) => surah * 1000 + ayah;
+const key = ayahKey;
 
 export function juzAmmaRanges(shortFirst: boolean): AyahRange[] {
   const out: AyahRange[] = [];
@@ -106,23 +113,20 @@ export function parsePlan(value: unknown): StudyPlan | null {
   return plan;
 }
 
-/** When each practised ayah was first finished. Any portion covering the ayah counts. */
+/** When each ayah was first written. Any practice of it counts, also as part of another portion. */
 export function firstPractised(
   cards: ReadonlyArray<Pick<LearningCard, 'range' | 'createdAt'>>,
-  attempts: ReadonlyArray<Pick<Attempt, 'range' | 'at'>>,
+  attempts: readonly Attempt[],
 ): Map<number, number> {
   const known = new Map<number, number>();
-  const add = (range: AyahRange, at: number) => {
-    const r = clampRange(range);
-    if (!r) return;
-    for (let ayah = r.from; ayah <= r.to; ayah += 1) {
-      const k = key(r.surah, ayah);
-      known.set(k, Math.min(known.get(k) ?? Infinity, at));
-    }
-  };
-  for (const c of cards) add(c.range, c.createdAt);
-  for (const a of attempts) add(a.range, a.at);
+  for (const [k, f] of ayahFacts(cards, attempts)) if (f.firstWritten !== null) known.set(k, f.firstWritten);
   return known;
+}
+
+/** How many ayahs of a choice are learned, as the map counts them. */
+export function learnedOf(ranges: readonly AyahRange[], cards: readonly LearningCard[], attempts: readonly Attempt[]): number {
+  const facts = ayahFacts(cards, attempts);
+  return listAyahs(ranges).filter((a) => facts.get(key(a.surah, a.ayah))?.learned).length;
 }
 
 export function isRangeKnown(known: ReadonlyMap<number, number>, range: AyahRange): boolean {
@@ -216,13 +220,22 @@ function dueAyahs(cards: readonly LearningCard[]): Set<number> {
   return out;
 }
 
-export function planDay(plan: StudyPlan, cards: LearningCard[], attempts: Attempt[], now: number): PlanDay {
+export function planDay(
+  plan: StudyPlan,
+  cards: LearningCard[],
+  attempts: Attempt[],
+  now: number,
+  /** Ayahs with unfinished work, see quranMap. */
+  begun: ReadonlySet<number> = new Set(),
+): PlanDay {
   const today = localDayKey(now);
   const choice = choiceFor(plan, now);
   const known = firstPractised(cards, attempts);
+  const facts = ayahFacts(cards, attempts);
   const all = listAyahs(plan.ranges);
+  const isLearned = (a: AyahRef) => !!facts.get(key(a.surah, a.ayah))?.learned;
   const unknown = all.filter((a) => !known.has(key(a.surah, a.ayah)));
-  const learnedNow = all.filter((a) => {
+  const writtenNow = all.filter((a) => {
     const at = known.get(key(a.surah, a.ayah));
     return at !== undefined && at >= plan.startedAt && localDayKey(at) === today;
   });
@@ -235,24 +248,30 @@ export function planDay(plan: StudyPlan, cards: LearningCard[], attempts: Attemp
 
   // Counted over the whole day, so the advice does not change while the revision gets done.
   const load = dueAyahs(revision);
-  const revisedPortions = new Set<string>();
+  const revisedAyahs = new Set<number>();
   for (const a of attempts) {
     if (localDayKey(a.at) !== today) continue;
-    let old = false;
     for (let ayah = a.range.from; ayah <= a.range.to; ayah += 1) {
       const k = key(a.range.surah, ayah);
       const first = known.get(k);
-      if (first === undefined || localDayKey(first) === today) continue;
-      old = true;
+      if (!wroteAyah(a, ayah) || first === undefined || localDayKey(first) === today) continue;
+      revisedAyahs.add(k);
       load.add(k);
     }
-    if (old) revisedPortions.add(`${a.range.surah}:${a.range.from}-${a.range.to}`);
   }
+  // A portion is revised when each ayah known before today was written again today.
+  const revisedToday = cards.filter((c) => {
+    if (!touchedToday(c)) return false;
+    const old = [...dueAyahs([c])].filter((k) => known.has(k) && localDayKey(known.get(k)!) !== today);
+    return old.length > 0 && old.every((k) => revisedAyahs.has(k));
+  }).length;
   const limit = revisionLimit(plan.perDay);
   const revisionOnly = load.size > limit && !choice.newAnyway && unknown.length > 0;
 
-  const wanted = revisionOnly ? 0 : Math.max(0, plan.perDay + choice.extra - learnedNow.length);
-  const fresh = toPortions(unknown.slice(0, wanted));
+  const wanted = revisionOnly ? 0 : Math.max(0, plan.perDay + choice.extra - writtenNow.length);
+  const left = unknown.slice(0, wanted);
+  const fresh = toPortions(left);
+  const learned = all.filter(isLearned).length;
   const next = revision[0]
     ? { kind: 'revision' as const, range: revision[0].range }
     : fresh[0]
@@ -263,17 +282,27 @@ export function planDay(plan: StudyPlan, cards: LearningCard[], attempts: Attemp
   const tomorrowOnly = dueAyahs(dueTomorrow).size > limit;
 
   return {
-    status: next ? 'todo' : unknown.length === 0 ? 'finished' : 'done',
+    status: next ? 'todo' : learned === all.length ? 'finished' : 'done',
     revision,
     again,
     fresh,
     next,
-    learnedToday: toRanges(learnedNow),
-    revisedToday: revisedPortions.size,
+    learnedToday: toRanges(writtenNow.filter(isLearned)),
+    tryAgain: toRanges(writtenNow.filter((a) => !isLearned(a))),
+    // In the order of the plan, whichever was written first.
+    today: all
+      .filter((a) => writtenNow.includes(a) || left.includes(a))
+      .map((a) => {
+        const k = key(a.surah, a.ayah);
+        const written = writtenNow.includes(a);
+        const begunNow = written || facts.has(k) || begun.has(k);
+        return { ...a, state: isLearned(a) ? ('learned' as const) : begunNow ? ('started' as const) : ('new' as const), written };
+      }),
+    revisedToday,
     revisionOnly,
     revisionAyahs: load.size,
     revisionLimit: limit,
-    learned: all.length - unknown.length,
+    learned,
     total: all.length,
     daysLeft: Math.ceil(unknown.length / plan.perDay),
     tomorrow: {
@@ -286,5 +315,5 @@ export function planDay(plan: StudyPlan, cards: LearningCard[], attempts: Attemp
 
 /** One more day's worth of new ayahs, today only. */
 export function learnMoreToday(plan: StudyPlan, day: PlanDay, now: number): StudyPlan {
-  return { ...plan, today: { ...choiceFor(plan, now), extra: countAyahs(day.learnedToday), newAnyway: true } };
+  return { ...plan, today: { ...choiceFor(plan, now), extra: day.today.filter((a) => a.written).length, newAnyway: true } };
 }

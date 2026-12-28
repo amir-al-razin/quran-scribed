@@ -1,4 +1,5 @@
 import type { Attempt, AyahRange, Mark, Rating } from '../types';
+import { wroteAyah } from './ayahs';
 import { RATINGS } from './constants';
 import { suggestRating } from './rating';
 import { applyRating } from './srs';
@@ -12,8 +13,6 @@ export interface FinishedPractice {
   hints: number;
   /** Times the whole ayah was opened while writing. */
   looks: number;
-  /** At least one ayah was only put in order, not written. */
-  onlyOrdered: boolean;
   /** Every ayah was written with letters, from memory, and checked by the app. */
   proven: boolean;
   /** Days since the portion was last practised. Null when it is new. */
@@ -46,7 +45,6 @@ export function rateFinished(p: FinishedPractice): ComeBack {
   const lost = (missed >= 2 && missed * 4 >= total) || missed * 5 > total * 2;
   if (base === 'again' || lost || p.looks > p.ayahs) return { rating: 'again', maxDays: null };
 
-  if (p.onlyOrdered) return { rating: 'hard', maxDays: 1 };
   if (wrong > 0) return { rating: 'hard', maxDays: 3 };
   if (base === 'hard') return { rating: 'hard', maxDays: null };
 
@@ -65,29 +63,32 @@ export interface ReturnTime {
   due: number;
 }
 
-/**
- * Every time the portion could come back, soonest first, with the card to save for each.
- * After words were only put in order, nothing later than the app's own choice is offered.
- */
+/** Every time the portion could come back, soonest first, with the card to save for each. */
 export function returnTimes(
   card: LearningCard,
   chosen: ComeBack,
-  onlyOrdered: boolean,
   now: TimeInput,
   options: SchedulerOptions = {},
 ): ReturnTime[] {
-  const upTo = onlyOrdered ? RATINGS.indexOf(chosen.rating) : RATINGS.length - 1;
-  return RATINGS.slice(0, upTo + 1).map((rating) => {
+  return RATINGS.map((rating) => {
     const next = applyRating(card, rating, now, rating === chosen.rating ? capped(options, chosen.maxDays) : options);
     return { rating, card: next, due: next.due };
   });
 }
 
-/** How many of the latest practices of exactly this portion, one after the other, went well. */
+/**
+ * How many of the latest writings of this portion, one after the other, went well. Ayahs are saved
+ * one by one, so it is the shortest run among them. Practice of a larger portion says nothing here.
+ */
 export function goodRun(attempts: readonly Attempt[], range: AyahRange): number {
-  const own = attempts
-    .filter((a) => a.range.surah === range.surah && a.range.from === range.from && a.range.to === range.to)
+  const inside = attempts
+    .filter((a) => a.range.surah === range.surah && a.range.from >= range.from && a.range.to <= range.to)
     .sort((a, b) => b.at - a.at);
-  const stop = own.findIndex((a) => a.rating !== 'good' && a.rating !== 'easy');
-  return stop === -1 ? own.length : stop;
+  let shortest = Infinity;
+  for (let ayah = range.from; ayah <= range.to; ayah += 1) {
+    const own = inside.filter((a) => wroteAyah(a, ayah));
+    const stop = own.findIndex((a) => a.rating !== 'good' && a.rating !== 'easy');
+    shortest = Math.min(shortest, stop === -1 ? own.length : stop);
+  }
+  return shortest;
 }

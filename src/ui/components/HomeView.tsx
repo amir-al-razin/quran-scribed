@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, CalendarDays, Camera, ChevronRight, Keyboard, List, PenTool, RotateCcw, X } from 'lucide-react';
 import type { Attempt, AyahRange, SurahMeta, WordUnit } from '../../types';
-import type { PracticeDraft } from '../../db';
+import { isPartWritten, leftToWrite, type PracticeDraft } from '../../db';
 import {
   displayWordUnchecked,
   dueNowCards,
   getAyah,
   partsFor,
   planDay,
-  surahProgress,
+  quranMap,
+  wroteAyah,
   type LearningCard,
   type StudyPlan,
 } from '../services';
@@ -16,7 +17,7 @@ import { formatWhen } from '../utils/format';
 import { ConfirmSheet } from './ConfirmSheet';
 import { InstallAppActions } from './InstallApp';
 import { TodayPlan } from './TodayPlan';
-import { planName, portionName } from '../utils/planText';
+import { ayahList, countOf, planName, portionName, surahName } from '../utils/planText';
 import type { InstallInfo } from '../utils/install';
 
 /** More rows than this are for Progress. */
@@ -85,6 +86,9 @@ interface HomeViewProps {
   cards: LearningCard[];
   attempts: Attempt[];
   draft: PracticeDraft | null;
+  begun: ReadonlySet<number>;
+  longestWait: number;
+  justLearned: ReadonlySet<number>;
   plan: StudyPlan | null;
   onContinuePlan: () => void;
   onLearnMore: () => void;
@@ -107,6 +111,9 @@ export function HomeView({
   cards,
   attempts,
   draft,
+  begun,
+  longestWait,
+  justLearned,
   plan,
   onContinuePlan,
   onLearnMore,
@@ -127,26 +134,20 @@ export function HomeView({
   const due = dueNowCards(cards, now);
   const dueIds = new Set(due.map((c) => c.id));
   const hasHistory = cards.length > 0 || attempts.length > 0 || !!draft || !!plan;
-  const day = plan && !plan.paused ? planDay(plan, cards, attempts, now) : null;
+  const day = plan && !plan.paused ? planDay(plan, cards, attempts, now, begun) : null;
 
-  const progressList = useMemo(
-    () => surahProgress(cards, attempts, surahs, now),
-    [cards, attempts, surahs, now]
-  );
-
-  const startedAyahs = useMemo(
-    () => progressList.reduce((sum, p) => sum + p.started, 0),
-    [progressList]
-  );
-
-  const surahsStarted = useMemo(
-    () => progressList.filter((p) => p.started > 0).length,
-    [progressList]
-  );
+  const minute = Math.floor(now / 60_000);
+  const [learnedAyahs, surahsLearned] = useMemo(() => {
+    const started = quranMap(cards, attempts, Date.now(), longestWait, begun).filter((s) => s.learned > 0);
+    return [started.reduce((sum, s) => sum + s.learned, 0), started.length];
+  }, [cards, attempts, longestWait, begun, minute]);
 
   const nextToContinue = useMemo<AyahRange | null>(() => {
     if ((cards.length === 0 && attempts.length === 0) || due.length > 0 || draft) return null;
-    const lastAttempt = [...attempts].sort((a, b) => b.at - a.at)[0];
+    const newest = [...attempts].sort((a, b) => b.at - a.at);
+    const lastAttempt = newest.find((a) => wroteAyah(a, a.range.to));
+    // Only put in order so far: that ayah is next, to be written.
+    if (!lastAttempt && cards.length === 0) return newest[0]!.range;
     const targetSurahNum = lastAttempt?.range.surah ?? cards[0]?.range.surah;
     const targetSurah = surahs.find((s) => s.n === targetSurahNum);
     if (!targetSurah) return null;
@@ -251,6 +252,7 @@ export function HomeView({
             day={day}
             surahs={surahs}
             draft={draft}
+            justLearned={justLearned}
             onContinue={onContinuePlan}
             onDiscardDraft={() => setDiscardOpen(true)}
             onLearnMore={onLearnMore}
@@ -263,7 +265,10 @@ export function HomeView({
         {draft && day?.status !== 'todo' && (
           <section className="draft-strip" aria-label="Unfinished draft">
             <span>
-              Unfinished: <strong className="tabular">{portionName(surahs, draft.range)}</strong>
+              {isPartWritten(draft) ? 'Left to write' : 'Unfinished'}:{' '}
+              <strong className="tabular">
+                {surahName(surahs, draft.range.surah)}, {ayahList(leftToWrite(draft))}
+              </strong>
             </span>
             <div className="row">
               <button type="button" className="btn btn-sm btn-quiet" onClick={() => setDiscardOpen(true)}>
@@ -382,10 +387,9 @@ export function HomeView({
           </section>
         )}
 
-        {startedAyahs > 0 && !day && (
+        {learnedAyahs > 0 && !day && (
           <p className="home-progress-line tabular" data-testid="home-progress-line">
-            {startedAyahs} {startedAyahs === 1 ? 'ayah' : 'ayahs'} practised
-            {surahsStarted > 0 ? ` · ${surahsStarted} ${surahsStarted === 1 ? 'surah' : 'surahs'}` : ''}
+            {countOf(learnedAyahs, 'ayah')} learned · {countOf(surahsLearned, 'surah')}
           </p>
         )}
 
@@ -409,7 +413,13 @@ export function HomeView({
       <ConfirmSheet
         open={discardOpen && draft !== null}
         title="Discard this practice?"
-        text={draft ? `Your writing for ${portionName(surahs, draft.range)} will be deleted and not counted.` : ''}
+        text={
+          !draft
+            ? ''
+            : isPartWritten(draft)
+              ? `What you started on ${ayahList(leftToWrite(draft))} will be deleted. The ayahs you have written stay saved.`
+              : `Your writing for ${portionName(surahs, draft.range)} will be deleted and not counted.`
+        }
         cancelLabel="Keep it"
         confirmLabel="Discard"
         onCancel={() => setDiscardOpen(false)}

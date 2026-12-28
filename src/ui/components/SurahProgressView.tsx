@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ArrowRight, Trash2 } from 'lucide-react';
-import type { Attempt, AyahRange, SurahMeta } from '../../types';
-import { ayahRuns, dueNowCards, nextInSurah, quranMap, type LearningCard } from '../services';
+import type { Attempt, AyahRange, AyahRef, SurahMeta } from '../../types';
+import { ayahFacts, ayahKey, ayahRuns, dueNowCards, nextInSurah, quranMap, type LearningCard } from '../services';
 import { formatWhen } from '../utils/format';
 import { ayahsText, countOf, portionName, surahName } from '../utils/planText';
+import type { AudioSettings } from './AyahPlayer';
+import { AyahGrid } from './AyahGrid';
+import { AyahSheet, type AyahInfo } from './AyahSheet';
 import { ConfirmSheet } from './ConfirmSheet';
 import { MapKey } from './ProgressView';
 import { ScreenHeader } from './ScreenHeader';
@@ -13,9 +16,14 @@ interface SurahProgressViewProps {
   surahs: SurahMeta[];
   attempts: Attempt[];
   cards: LearningCard[];
+  begun: ReadonlySet<number>;
+  /** Ayahs that became learned a moment ago, see ayahKey. */
+  justLearned: ReadonlySet<number>;
   longestWait: number;
+  audio: AudioSettings;
   onBack: () => void;
   onPractise: (range: AyahRange) => void;
+  onOpenMushaf: (ayah: AyahRef, page: number) => void;
   onRemovePortion: (card: LearningCard) => void;
 }
 
@@ -34,13 +42,19 @@ export function SurahProgressView({
   surahs,
   attempts,
   cards,
+  begun,
+  justLearned,
   longestWait,
+  audio,
   onBack,
   onPractise,
+  onOpenMushaf,
   onRemovePortion,
 }: SurahProgressViewProps) {
   const [removing, setRemoving] = useState<LearningCard | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [openAyah, setOpenAyah] = useState<number | null>(null);
+  const openOne = useCallback((ayah: number) => setOpenAyah(ayah), []);
   const now = Date.now();
   const minute = Math.floor(now / 60_000);
   const portions = useMemo(
@@ -51,13 +65,31 @@ export function SurahProgressView({
     [cards, surah]
   );
   const s = useMemo(
-    () => quranMap(portions, attempts.filter((a) => a.range.surah === surah), Date.now(), longestWait)[surah - 1]!,
-    [portions, attempts, surah, minute, longestWait]
+    () => quranMap(portions, attempts.filter((a) => a.range.surah === surah), Date.now(), longestWait, begun)[surah - 1]!,
+    [portions, attempts, surah, minute, longestWait, begun]
   );
+  const facts = useMemo(() => ayahFacts(portions, attempts), [portions, attempts]);
+  const just = useMemo(
+    () => new Set([...justLearned].filter((key) => Math.floor(key / 1000) === surah).map((key) => key % 1000)),
+    [justLearned, surah]
+  );
+  const info = ((): AyahInfo | null => {
+    if (openAyah === null) return null;
+    const f = facts.get(ayahKey(surah, openAyah));
+    return {
+      ayah: { surah, ayah: openAyah },
+      state: s.ayahs[openAyah - 1]!,
+      due: s.due[openAyah - 1]!,
+      written: f?.written ?? 0,
+      toWrite: !!f && f.firstWritten === null,
+      portions: portions.filter((c) => c.range.from <= openAyah && openAyah <= c.range.to).sort((a, b) => a.due - b.due),
+    };
+  })();
   const next = nextInSurah(s, portions, now);
   const dueIds = new Set(dueNowCards(portions, now).map((c) => c.id));
   const dueRuns = ayahRuns(surah, (i) => s.due[i]!, s.total);
-  const learnedRuns = ayahRuns(surah, (i) => s.ayahs[i] !== 'new', s.total);
+  const learnedRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'learned' || s.ayahs[i] === 'strong', s.total);
+  const startedRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'started', s.total);
   const strongRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'strong', s.total);
   const verb = { due: 'Revise', new: 'Learn', again: 'Practise' }[next.kind];
 
@@ -67,7 +99,9 @@ export function SurahProgressView({
 
       <p className="progress-line tabular" data-testid="surah-progress-line">
         {s.learned === 0
-          ? `Not started yet · ${countOf(s.total, 'ayah')}`
+          ? s.started > 0
+            ? `${countOf(s.started, 'ayah')} started, none learned yet`
+            : `Not started yet · ${countOf(s.total, 'ayah')}`
           : s.learned === s.total
             ? `All ${s.total} ayahs learned`
             : `${s.learned} of ${countOf(s.total, 'ayah')} learned`}
@@ -81,20 +115,15 @@ export function SurahProgressView({
         <ArrowRight size={16} strokeWidth={1.6} aria-hidden="true" />
       </button>
 
-      {/* The squares are for the eye. The same is said in words for a screen reader. */}
+      {/* Heard once before the squares, so nobody has to go through all of them. */}
       <div className="sr-only" data-testid="surah-ayahs-text">
         {learnedRuns.length > 0 && <p>Learned: {runsText(learnedRuns)}.</p>}
+        {startedRuns.length > 0 && <p>Started: {runsText(startedRuns)}.</p>}
         {strongRuns.length > 0 && <p>Strong: {runsText(strongRuns)}.</p>}
         {dueRuns.length > 0 && <p>Due now: {runsText(dueRuns)}.</p>}
       </div>
-      <div className="ayah-map" aria-hidden="true" data-testid="ayah-map">
-        {s.ayahs.map((state, i) => (
-          <span key={i} className={`ayah-cell tabular is-${state} ${s.due[i] ? 'is-due' : ''}`} data-ayah-cell={i + 1}>
-            {i + 1}
-          </span>
-        ))}
-      </div>
-      {s.learned > 0 && <MapKey longestWait={longestWait} due={s.dueCount > 0} />}
+      <MapKey longestWait={longestWait} learned={s.learned > 0} started={s.started > 0} due={s.dueCount > 0} />
+      <AyahGrid key={surah} surah={surah} ayahs={s.ayahs} due={s.due} just={just} onOpen={openOne} />
 
       {portions.length > 0 && (
         <section className="section-block" aria-label="Your portions">
@@ -130,6 +159,14 @@ export function SurahProgressView({
         </section>
       )}
 
+      <AyahSheet
+        info={info}
+        surahs={surahs}
+        audio={audio}
+        onPractise={onPractise}
+        onOpenMushaf={onOpenMushaf}
+        onClose={() => setOpenAyah(null)}
+      />
       <ConfirmSheet
         open={removing !== null}
         title="Stop revising this portion?"

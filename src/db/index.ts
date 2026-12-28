@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { Attempt, AyahRange, ComposeLevel, Ink, TypedWord, WordResult } from '../types';
-import { newCard, parsePlan, type LearningCard, type StudyPlan } from '../ui/services';
+import { newCard, parsePlan, withoutUnwritten, wroteAyah, type LearningCard, type StudyPlan } from '../ui/services';
 import type { PlaySpeed, RepeatCount } from '../audio/player';
 import { DEFAULT_RECITER, normalizeReciter, type ReciterId } from '../audio/reciters';
 
@@ -121,18 +121,29 @@ export interface DraftAyahItem {
   tileMisses?: number[];
   /** The mixed words were seen when the ayah should have come from memory. */
   sawWords?: boolean;
-  /** Finished by putting the words in order only. */
+  /** Only in drafts of older versions: the ayah was finished by putting its words in order. */
   onlyOrdered?: boolean;
+  /** Set when the ayah was written and checked. It is then saved and counted, whatever else happens. */
+  attemptId?: string;
+  writtenAt?: number;
 }
 
+/**
+ * The main unfinished practice, and one of a single ayah that was opened while the main one waits,
+ * so that practising one square never throws away other work.
+ */
+export type DraftSlot = 'active' | 'ayah';
+
 export interface PracticeDraft {
-  id: 'active';
+  id: DraftSlot;
   updatedAt: number;
   mode: 'practice' | 'joining';
   range: AyahRange;
   currentIndex: number;
   stage: PracticeStage;
   items: DraftAyahItem[];
+  /** The card of the ayahs written so far, so the rest can join it. */
+  partId?: string | null;
 }
 
 export interface InkSnapshot {
@@ -190,12 +201,22 @@ function migrateLegacyCard(raw: Record<string, unknown>): LearningCard | null {
   return migrated;
 }
 
+/** Also used after a backup of an older version was restored. */
+export async function scheduleOnlyWritten(
+  cards: Table<LearningCard, string>,
+  attempts: Table<Attempt, string>,
+): Promise<void> {
+  const { put, remove } = withoutUnwritten(await cards.toArray(), await attempts.toArray());
+  if (remove.length > 0) await cards.bulkDelete(remove);
+  if (put.length > 0) await cards.bulkPut(put);
+}
+
 class QuranScribedDB extends Dexie {
   settings!: Table<AppSettings, 'app'>;
   cards!: Table<LearningCard, string>;
   attempts!: Table<Attempt, string>;
   wordStats!: Table<WordStat, string>;
-  drafts!: Table<PracticeDraft, 'active'>;
+  drafts!: Table<PracticeDraft, DraftSlot>;
   inkSnapshots!: Table<InkSnapshot, string>;
   plans!: Table<StudyPlan, 'active'>;
 
@@ -256,6 +277,12 @@ class QuranScribedDB extends Dexie {
 
     // Version 4: the optional daily plan. Only a new table; everything saved before stays as it is.
     this.version(4).stores({ plans: 'id' });
+
+    // Version 5: only writing counts. Ayahs whose words were only put in order leave the revision
+    // schedule and wait to be written. Every practice stays on record.
+    this.version(5)
+      .stores({ plans: 'id' })
+      .upgrade((tx) => scheduleOnlyWritten(tx.table('cards'), tx.table('attempts')));
   }
 }
 
@@ -333,6 +360,7 @@ export function updateSettings(patch: Partial<Omit<AppSettings, 'id'>>): Promise
  */
 export function holdsWork(item: DraftAyahItem): boolean {
   return (
+    !!item.attemptId ||
     !!item.typedWords?.some((w) => w.keys.length > 0) ||
     !!item.tiles?.length ||
     !!item.ink?.strokes.length ||
@@ -344,105 +372,184 @@ export function holdsWork(item: DraftAyahItem): boolean {
   );
 }
 
-export function isUnfinished(draft: Pick<PracticeDraft, 'items'> | null | undefined): boolean {
-  return !!draft?.items?.some(holdsWork);
+/** Written, checked, and every word marked. */
+export function isWritten(item: DraftAyahItem): boolean {
+  if (item.attemptId) return true;
+  const answered =
+    !!item.typedWords?.some((w) => w.keys.length > 0) || !!item.ink?.strokes.length || !!item.paperImageDataUrl;
+  return answered && !item.onlyOrdered && item.results.length > 0 && item.results.every((r) => r.mark !== null);
 }
 
-export async function saveDraft(draft: Omit<PracticeDraft, 'id' | 'updatedAt'>): Promise<void> {
+/** Something to come back to: work that is not saved yet, or a portion written only in part. */
+export function isUnfinished(draft: Pick<PracticeDraft, 'items'> | null | undefined): boolean {
+  return !!draft?.items?.some(holdsWork) && !draft.items.every((i) => i.attemptId);
+}
+
+/** The ayahs still to be written. All of them, for old work that was checked but never saved. */
+export function leftToWrite(draft: Pick<PracticeDraft, 'items'>): number[] {
+  const left = draft.items.filter((i) => !isWritten(i));
+  return (left.length > 0 ? left : draft.items).map((i) => i.ayah);
+}
+
+/** Whether part of the portion is written and saved. */
+export function isPartWritten(draft: Pick<PracticeDraft, 'items'>): boolean {
+  return draft.items.some(isWritten) && !draft.items.every(isWritten);
+}
+
+export async function saveDraft(draft: Omit<PracticeDraft, 'id' | 'updatedAt'>, slot: DraftSlot = 'active'): Promise<void> {
   await db.drafts.put({
     ...draft,
-    id: 'active',
+    id: slot,
     updatedAt: Date.now(),
   });
 }
 
-/** The unfinished practice. Older versions also saved ayahs that were only opened; those are none. */
-export async function loadDraft(): Promise<PracticeDraft | null> {
-  const draft = await db.drafts.get('active');
-  return draft && isUnfinished(draft) ? draft : null;
-}
-
-export async function clearDraft(): Promise<void> {
-  await db.drafts.delete('active');
-}
-
-export interface FinishedRecord {
-  attempt: Attempt;
-  card: LearningCard;
-  /** Marks of written ayahs. Words that were only put in order say nothing about writing them. */
-  written: Array<{ ayah: number; results: WordResult[] }>;
-  inks: Array<{ ayah: number; ink: Ink }>;
-}
-
-/** What was saved before a practice, so the same practice can be saved again or taken back. */
-export interface BeforePractice {
-  card: LearningCard | null;
-  wordStats: Map<string, WordStat | undefined>;
-}
-
 /**
- * Save a finished practice and remove its draft in one step, so it is never saved half, and never
- * comes back as unfinished. Saving it again with what this returned replaces it and counts nothing twice.
+ * Bring saved work up to date. Older versions finished an ayah when its words were in order: it is
+ * now ready to be written. New ayahs written meanwhile by themselves are not asked for again.
  */
-export async function saveFinished(record: FinishedRecord, before?: BeforePractice): Promise<BeforePractice> {
-  const { attempt, card, written, inks } = record;
-  const { surah } = attempt.range;
-  return db.transaction('rw', [db.attempts, db.cards, db.inkSnapshots, db.wordStats, db.drafts], async () => {
-    const was: BeforePractice = before ?? {
-      card: (await db.cards.get(card.id)) ?? null,
-      wordStats: new Map(),
-    };
-    for (const { ayah, results } of written) {
-      for (const r of results) {
-        const id = `${surah}:${ayah}:${r.index}`;
-        if (!was.wordStats.has(id)) was.wordStats.set(id, await db.wordStats.get(id));
-      }
-    }
-    await restoreWordStats(was);
-    for (const { ayah, results } of written) {
-      for (const r of results) {
-        if (!r.mark) continue;
-        const id = `${surah}:${ayah}:${r.index}`;
-        const old = was.wordStats.get(id);
-        await db.wordStats.put({
-          id,
-          surah,
-          ayah,
-          wordIndex: r.index,
-          correctCount: (old?.correctCount ?? 0) + (r.mark === 'correct' ? 1 : 0),
-          closeCount: (old?.closeCount ?? 0) + (r.mark === 'close' ? 1 : 0),
-          wrongCount: (old?.wrongCount ?? 0) + (r.mark === 'wrong' ? 1 : 0),
-          lastSeen: attempt.at,
-        });
-      }
-    }
-    await db.attempts.put(attempt);
-    await db.cards.put(card);
-    await db.inkSnapshots.where('attemptId').equals(attempt.id).delete();
-    for (const { ayah, ink } of inks) {
-      await db.inkSnapshots.put({ id: `ink_${attempt.id}_${ayah}`, attemptId: attempt.id, surah, ayah, at: attempt.at, ink });
-    }
-    await db.drafts.delete('active');
-    return was;
-  });
+export function settleDraft(
+  draft: PracticeDraft,
+  cards: readonly LearningCard[],
+  attempts: readonly Attempt[],
+): PracticeDraft | null {
+  const { range } = draft;
+  const revision = cards.some(
+    (c) => c.range.surah === range.surah && c.range.from === range.from && c.range.to === range.to,
+  );
+  const elsewhere = (ayah: number) =>
+    !revision && attempts.some((a) => a.range.surah === range.surah && a.at > draft.updatedAt && wroteAyah(a, ayah));
+  const current = draft.items[draft.currentIndex]?.ayah;
+  const items = draft.items
+    .filter((i) => isWritten(i) || !elsewhere(i.ayah))
+    .map((i) => (i.onlyOrdered ? { ...i, onlyOrdered: false, ordering: true, results: [], extraWords: [] } : i));
+  const at = items.findIndex((i) => i.ayah === current);
+  const settled: PracticeDraft = { ...draft, items, currentIndex: Math.max(0, at) };
+  // The results of an ayah that was only put in order are gone.
+  if (settled.stage !== 'read' && items[settled.currentIndex]?.results.length === 0) settled.stage = 'write';
+  return isUnfinished(settled) ? settled : null;
 }
 
-async function restoreWordStats(before: BeforePractice): Promise<void> {
-  for (const [id, row] of before.wordStats) {
-    if (row) await db.wordStats.put(row);
-    else await db.wordStats.delete(id);
+/** Open unfinished work at the first thing that is left, not at an ayah that is already written. */
+export function atWhatIsLeft(draft: PracticeDraft): PracticeDraft {
+  const { items, currentIndex } = draft;
+  if (!items[currentIndex]?.attemptId) return draft;
+  const after = items.findIndex((i, n) => n > currentIndex && !isWritten(i));
+  const next = after === -1 ? items.findIndex((i) => !isWritten(i)) : after;
+  return next === -1 ? draft : { ...draft, currentIndex: next, stage: 'read' };
+}
+
+/** The unfinished practices. Older versions also saved ayahs that were only opened; those are none. */
+export async function loadDrafts(): Promise<Record<DraftSlot, PracticeDraft | null>> {
+  const [rows, cards, attempts] = await Promise.all([db.drafts.toArray(), db.cards.toArray(), db.attempts.toArray()]);
+  const of = (slot: DraftSlot) => {
+    const row = rows.find((d) => d.id === slot);
+    return row ? settleDraft(row, cards, attempts) : null;
+  };
+  return { active: of('active'), ayah: of('ayah') };
+}
+
+export async function clearDraft(slot: DraftSlot = 'active'): Promise<void> {
+  await db.drafts.delete(slot);
+}
+
+/** One written ayah. */
+export interface WrittenRecord {
+  /** Its range is this ayah alone. */
+  attempt: Attempt;
+  results: WordResult[];
+  ink: Ink | null;
+}
+
+export interface WrittenSave {
+  written: WrittenRecord[];
+  /** The cards as they should be now. */
+  cards: LearningCard[];
+  /** What each card this practice ever saved was before it. Null when there was none. */
+  originals: ReadonlyMap<string, LearningCard | null>;
+  slot: DraftSlot;
+  /** What is left of the portion, or null when all of it is written. */
+  draft: Omit<PracticeDraft, 'id' | 'updatedAt'> | null;
+}
+
+/** Add the marks of a written ayah to the word statistics, or take them out again. */
+async function countMarks(attempt: Attempt, words: number, by: 1 | -1): Promise<void> {
+  const { surah, from: ayah } = attempt.range;
+  for (let index = 0; index < words; index += 1) {
+    const mark = attempt.marks[index];
+    if (!mark) continue;
+    const id = `${surah}:${ayah}:${index}`;
+    const old = await db.wordStats.get(id);
+    const next: WordStat = {
+      id,
+      surah,
+      ayah,
+      wordIndex: index,
+      correctCount: Math.max(0, (old?.correctCount ?? 0) + (mark === 'correct' ? by : 0)),
+      closeCount: Math.max(0, (old?.closeCount ?? 0) + (mark === 'close' ? by : 0)),
+      wrongCount: Math.max(0, (old?.wrongCount ?? 0) + (mark === 'wrong' ? by : 0)),
+      lastSeen: by === 1 ? attempt.at : (old?.lastSeen ?? attempt.at),
+    };
+    if (next.correctCount + next.closeCount + next.wrongCount === 0) await db.wordStats.delete(id);
+    else await db.wordStats.put(next);
   }
 }
 
-/** Take a saved practice back, as if it had not been done. */
-export async function removeFinished(record: FinishedRecord, before: BeforePractice): Promise<void> {
-  await db.transaction('rw', [db.attempts, db.cards, db.inkSnapshots, db.wordStats], async () => {
-    await restoreWordStats(before);
-    await db.attempts.delete(record.attempt.id);
-    if (before.card) await db.cards.put(before.card);
-    else await db.cards.delete(record.card.id);
-    await db.inkSnapshots.where('attemptId').equals(record.attempt.id).delete();
+async function putCards(cards: LearningCard[], originals: WrittenSave['originals']): Promise<void> {
+  for (const [id, original] of originals) {
+    if (cards.some((c) => c.id === id)) continue;
+    if (original) await db.cards.put(original);
+    else await db.cards.delete(id);
+  }
+  await db.cards.bulkPut(cards);
+}
+
+/**
+ * Save the written ayahs of a practice together with their cards and with what is left, in one step,
+ * so nothing is ever saved half or counted twice. Saving again replaces what was saved before.
+ */
+export async function saveWritten(save: WrittenSave): Promise<void> {
+  await db.transaction('rw', [db.attempts, db.cards, db.inkSnapshots, db.wordStats, db.drafts], async () => {
+    for (const { attempt, results, ink } of save.written) {
+      const old = await db.attempts.get(attempt.id);
+      if (!old || JSON.stringify([old.marks, old.rating, old.hintsUsed, old.input]) !== JSON.stringify([attempt.marks, attempt.rating, attempt.hintsUsed, attempt.input])) {
+        if (old) await countMarks(old, results.length, -1);
+        await countMarks(attempt, results.length, 1);
+        await db.attempts.put(attempt);
+      }
+      await db.inkSnapshots.where('attemptId').equals(attempt.id).delete();
+      if (ink) {
+        const { surah, from: ayah } = attempt.range;
+        await db.inkSnapshots.put({ id: `ink_${attempt.id}_${ayah}`, attemptId: attempt.id, surah, ayah, at: attempt.at, ink });
+      }
+    }
+    await putCards(save.cards, save.originals);
+    if (save.draft) await saveDraft(save.draft, save.slot);
+    else await db.drafts.delete(save.slot);
   });
+}
+
+/** Take written ayahs back, as if they had not been written. */
+export async function removeWritten(save: Pick<WrittenSave, 'written' | 'originals' | 'slot'>): Promise<void> {
+  await db.transaction('rw', [db.attempts, db.cards, db.inkSnapshots, db.wordStats, db.drafts], async () => {
+    for (const { attempt, results } of save.written) {
+      const saved = await db.attempts.get(attempt.id);
+      if (!saved) continue;
+      await countMarks(saved, results.length, -1);
+      await db.attempts.delete(attempt.id);
+      await db.inkSnapshots.where('attemptId').equals(attempt.id).delete();
+    }
+    await putCards([], save.originals);
+    await db.drafts.delete(save.slot);
+  });
+}
+
+/**
+ * Remember that the words of a new ayah were put in order. It is no repetition: the ayah counts as
+ * started, stays in the plan, and opens at the writing step.
+ */
+export async function noteOrdered(attempt: Attempt): Promise<void> {
+  await db.attempts.put(attempt);
 }
 
 export async function getWeakWordsForPage(

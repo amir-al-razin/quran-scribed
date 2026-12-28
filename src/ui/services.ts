@@ -76,19 +76,20 @@ export const {
 export type { ExtraWordInfo, LettersEvaluation, WordDiffHint, WordSpan } from '../compose/index';
 
 export const {
-  goodRun,
-  rateFinished,
-  returnTimes,
+  ayahFacts,
+  ayahKey,
+  keptRating,
+  returnOfWritten,
+  withoutUnwritten,
+  wroteAyah,
   newCard,
   dueCards,
   dueNowCards,
   splitWeakAyahs,
-  surahProgress,
   STRONG_DAYS,
   ayahRuns,
   nextInSurah,
   quranMap,
-  weakWords,
   buildIcs,
   similarAyahs,
   diffWords,
@@ -101,6 +102,7 @@ export const {
   isRangeKnown,
   juzAmmaRanges,
   learnMoreToday,
+  learnedOf,
   newPlan,
   normalizePerDay,
   parsePlan,
@@ -111,13 +113,12 @@ export const {
 
 export type { PlanDay, PlanKind, StudyPlan } from '../learning/plan';
 export type { AyahState, SurahMap } from '../learning/quran-map';
-export type { ReturnTime } from '../learning/finish';
+export type { AyahFacts } from '../learning/ayahs';
+export type { PracticeReturn, ReturnChoice, WrittenAyah } from '../learning/written';
 
 export type {
   LearningCard,
   WeakAyahSuggestion,
-  SurahProgress,
-  WeakWord,
   BackupFile,
   BackupData,
   SimilarAyah,

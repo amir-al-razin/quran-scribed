@@ -42,9 +42,47 @@ export function planName(plan: StudyPlan, surahs: SurahMeta[]): string {
   return `${surahName(surahs, first.surah)}, ayah ${first.from} to ${surahName(surahs, last.surah)}, ayah ${last.to}`;
 }
 
-/** What was done today, in one sentence. */
+/** 1, 2, 3, 7 becomes "ayahs 1-3 and 7". */
+export function ayahList(ayahs: readonly number[]): string {
+  const runs: Array<{ from: number; to: number }> = [];
+  for (const n of ayahs) {
+    const last = runs[runs.length - 1];
+    if (last && last.to === n - 1) last.to = n;
+    else runs.push({ from: n, to: n });
+  }
+  const names = runs.map((r) => (r.from === r.to ? `${r.from}` : `${r.from}-${r.to}`));
+  return `${ayahs.length === 1 ? 'ayah' : 'ayahs'} ${joinNames(names)}`;
+}
+
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** "Ayah 3 is left to write" */
+export function leftText(ayahs: readonly number[]): string {
+  return `${upperFirst(ayahList(ayahs))} ${ayahs.length === 1 ? 'is' : 'are'} left to write`;
+}
+
+/** What a finished practice achieved: "Ayahs 1-2 learned, ayah 3 needs another try". */
+export function achievedText(ayahs: ReadonlyArray<{ ayah: number; went: 'new' | 'kept' | 'again' }>): string {
+  const of = (went: string) => ayahs.filter((a) => a.went === went).map((a) => a.ayah);
+  const [learned, kept, again] = [of('new'), of('kept'), of('again')];
+  return upperFirst(
+    [
+      learned.length > 0 ? `${ayahList(learned)} learned` : '',
+      kept.length > 0 ? `${ayahList(kept)} revised` : '',
+      again.length > 0 ? `${ayahList(again)} ${again.length === 1 ? 'needs' : 'need'} another try` : '',
+    ]
+      .filter(Boolean)
+      .join(', ')
+  );
+}
+
+/** What was done today, in one or two sentences. */
 export function doneText(day: PlanDay, surahs: SurahMeta[]): string {
   const learned = portionNames(surahs, day.learnedToday);
+  if (day.tryAgain.length > 0) {
+    const again = `You wrote ${portionNames(surahs, day.tryAgain)}, and it comes back soon to try again.`;
+    return `${doneText({ ...day, tryAgain: [] }, surahs)} ${again}`.trim();
+  }
   const revised = day.revisedToday > 0 ? countOf(day.revisedToday, 'portion') : '';
   if (learned && revised) return `You learned ${learned}. You also revised ${revised}.`;
   if (learned) return `You learned ${learned}.`;

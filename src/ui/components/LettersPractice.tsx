@@ -34,7 +34,6 @@ interface LettersPracticeProps {
   level: ComposeLevel;
   feedbackStyle: FeedbackStyle;
   haptics: boolean;
-  hintsUsed: number;
   hintedWords: number[];
   hintOpenTick?: number;
   typedWords: TypedWord[];
@@ -82,7 +81,6 @@ export function LettersPractice({
   level,
   feedbackStyle,
   haptics,
-  hintsUsed,
   hintedWords,
   hintOpenTick = 0,
   typedWords,
@@ -129,7 +127,8 @@ export function LettersPractice({
   }, [hintOpenTick]);
 
   const hasTyped = safeTyped.some((w) => w.keys.length > 0);
-  const canCheck = hasTyped || hintedWords.length > 0 || hintsUsed > 0;
+  // Hints alone are no writing.
+  const canCheck = hasTyped;
   const canBackspace =
     (safeTyped[safeActiveIdx]?.keys.length ?? 0) > 0 || safeActiveIdx > 0;
 

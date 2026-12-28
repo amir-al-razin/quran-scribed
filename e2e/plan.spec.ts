@@ -110,9 +110,8 @@ test('through a day, its end, the next day with revision first, and the end of t
   await planIkhlas(page, 3);
   await expect(today(page)).toContainText('0 of 4 ayahs learned');
   await page.getByTestId('today-start').click();
-  await answerAyah(page, 112, 1);
   await hideAndWrite(page);
-  await completeLettersAyah(page, ayahWords(112, 2).slice(0, 1));
+  await completeLettersAyah(page, ayahWords(112, 1).slice(0, 2));
 
   // Opened and half written is not learned. It waits, today and tomorrow, also after a reload.
   await page.getByTestId('practice-home-btn').click();
@@ -121,12 +120,13 @@ test('through a day, its end, the next day with revision first, and the end of t
   await expect(today(page)).toContainText('Unfinished');
   await expect(page.getByTestId('today-start')).toHaveText('Continue Al-Ikhlas, ayahs 1-3');
   await page.getByTestId('today-start').click();
-  await expect(page.locator('.practice-progress-meta')).toHaveText('2/3');
-  await expect(page.getByTestId('compose-word-0')).toContainText('الله');
+  await expect(page.locator('.practice-progress-meta')).toHaveText('1/3');
+  await expect(page.getByTestId('compose-word-1')).toContainText('هو');
   await page.getByTestId('kb-space').dispatchEvent('pointerdown');
-  await completeLettersAyah(page, ayahWords(112, 2).slice(1));
+  await completeLettersAyah(page, ayahWords(112, 1).slice(2));
   await page.getByTestId('kb-check').click();
   await page.getByTestId('check-next-btn').click();
+  await answerAyah(page, 112, 2);
   await answerAyah(page, 112, 3);
 
   await expect(page.getByTestId('today-done')).toHaveText('Done for today');
@@ -216,7 +216,7 @@ test('change, pause, resume and end the plan; progress always stays', async ({ p
   expect(await count(page, 'cards')).toBe(1);
   expect(await count(page, 'attempts')).toBe(1);
   await go(page, 'Home');
-  await expect(page.getByTestId('home-progress-line')).toContainText('1 ayah practised');
+  await expect(page.getByTestId('home-progress-line')).toContainText('1 ayah learned');
 });
 
 test('the plan travels in a backup, and a backup without one still imports', async ({ page }) => {
@@ -303,7 +303,7 @@ test('opening the new version keeps everything saved by the old one', async ({ p
   await expect(page.getByTestId('choose-surah')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'plum');
   await expect(page.getByRole('region', { name: 'Revision queue' })).toContainText('Al-Ikhlas, ayahs 1-4');
-  await expect(page.getByTestId('home-progress-line')).toContainText('4 ayahs practised');
+  await expect(page.getByTestId('home-progress-line')).toContainText('4 ayahs learned');
   for (const store of ['settings', 'cards', 'attempts', 'wordStats', 'inkSnapshots', 'drafts']) expect(await count(page, store)).toBe(1);
   expect(await count(page, 'plans')).toBe(0);
   await page.getByRole('button', { name: 'Resume' }).click();
@@ -363,7 +363,7 @@ test('a late save never brings finished practice back as unfinished', async ({ p
   await toWriting(page);
   await completeLettersAyah(page, ayahWords(113, 1));
   await page.getByTestId('kb-check').click();
-  await expect(page.getByTestId('home-progress-line')).toContainText('1 ayah practised');
+  await expect(page.getByTestId('home-progress-line')).toContainText('1 ayah learned');
   await page.waitForTimeout(300);
   expect(await count(page, 'drafts')).toBe(0);
   await expect(page.getByRole('region', { name: 'Unfinished draft' })).toHaveCount(0);

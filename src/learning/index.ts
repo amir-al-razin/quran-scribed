@@ -2,6 +2,10 @@ export * from './types';
 export { suggestRating } from './rating';
 export { goodRun, rateFinished, returnTimes } from './finish';
 export type { ComeBack, FinishedPractice, ReturnTime } from './finish';
+export { ayahFacts, ayahKey, withoutUnwritten, wroteAyah } from './ayahs';
+export type { AyahFacts } from './ayahs';
+export { keptRating, returnOfWritten } from './written';
+export type { PracticeReturn, PracticeSoFar, ReturnChoice, WrittenAyah } from './written';
 export { newCard, previewRatings, applyRating, dueCards, dueNowCards } from './srs';
 export {
   splitWeakAyahs,
@@ -22,6 +26,7 @@ export {
   isRangeKnown,
   juzAmmaRanges,
   learnMoreToday,
+  learnedOf,
   newPlan,
   normalizePerDay,
   parsePlan,

@@ -87,6 +87,34 @@ describe('quranMap', () => {
   });
 });
 
+describe('started', () => {
+  const words = (range: AyahRange, when?: number): Attempt => ({ ...attempt(range, when), id: `w${range.from}`, input: 'words' });
+
+  it('putting words in order starts an ayah and never makes it learned', () => {
+    const s = quranMap([], [words(at(114, 3)), attempt(at(114, 1, 2))], NOW, 90)[113]!;
+    expect(s.ayahs.slice(0, 4)).toEqual(['learned', 'learned', 'started', 'new']);
+    expect(s).toMatchObject({ learned: 2, started: 1 });
+    expect(s.written.slice(0, 4)).toEqual([true, true, false, false]);
+  });
+
+  it('a writing with too many mistakes is started, and a later bad one takes nothing back', () => {
+    const bad = { ...attempt(at(112, 1), NOW - 5), id: 'bad', rating: 'again' as const };
+    expect(quranMap([card(at(112, 1), 1)], [bad], NOW, 90)[111]!.ayahs[0]).toBe('started');
+    expect(quranMap([], [attempt(at(112, 1), NOW - 9), bad], NOW, 90)[111]!.ayahs[0]).toBe('learned');
+  });
+
+  it('reads how each ayah of an older practice was answered', () => {
+    const mixed: Attempt = { ...attempt(at(112, 1, 3)), how: ['letters', 'words', 'paper'] };
+    expect(quranMap([], [mixed], NOW, 90)[111]!.ayahs).toEqual(['learned', 'started', 'learned', 'new']);
+  });
+
+  it('unfinished work is started', () => {
+    const s = quranMap([], [], NOW, 90, new Set([112_002]))[111]!;
+    expect(s.ayahs).toEqual(['new', 'started', 'new', 'new']);
+    expect(nextInSurah(s, [], NOW)).toEqual({ kind: 'new', range: at(112, 1, 3) });
+  });
+});
+
 describe('ayahRuns', () => {
   it('joins neighbours', () => {
     const learned = [true, true, true, false, false, false, true];

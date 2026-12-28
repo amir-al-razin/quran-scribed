@@ -2417,6 +2417,10 @@ a:hover {
   }
 }
 
+.sheet-panel:focus {
+  outline: none;
+}
+
 .sheet-header {
   display: flex;
   align-items: center;
@@ -3262,7 +3266,15 @@ a:hover {
   border: 1px solid var(--border-strong);
 }
 
-/* Learned is striped and strong is solid, so colour is never the only difference. */
+/* Started has a dashed edge and no filling, learned is striped and strong is solid, so colour is
+   never the only difference. */
+.map-swatch.is-started,
+.ayah-cell.is-started,
+.map-cell.is-begun .map-square {
+  border: 1.5px dashed var(--text-secondary);
+  background: var(--bg);
+}
+
 .map-swatch.is-learned,
 .map-learned,
 .ayah-cell.is-learned {
@@ -3410,10 +3422,30 @@ a:hover {
   }
 }
 
+/* Like the map of the surahs: every square is 44 px to tap, eight in a row on a 360 px phone. */
 .ayah-map {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  margin: 0 -2px;
+}
+
+.ayah-tap {
+  display: block;
+  min-height: 44px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+}
+
+.ayah-tap .ayah-cell {
+  height: 40px;
+  font-size: 0.8125rem;
+}
+
+.ayah-tap:hover .ayah-cell {
+  border-color: var(--text);
 }
 
 .ayah-cell {
@@ -3435,6 +3467,99 @@ a:hover {
 
 .ayah-cell.is-due {
   border: 2px solid var(--text);
+}
+
+.ayah-cell.is-started.is-due {
+  border-style: dashed;
+}
+
+/* Learned a moment ago: the filling rises once. Its cover is drawn behind the number. */
+.ayah-cell.is-just {
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.ayah-cell.is-just::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg);
+  transform: scaleY(0);
+  transform-origin: top;
+  animation: fill-in 900ms ease-out both;
+}
+
+@keyframes fill-in {
+  from {
+    transform: scaleY(1);
+  }
+}
+
+.ayah-sheet-words {
+  margin: 0;
+  font-family: var(--font-ar-hafs);
+  font-size: 1.625rem;
+  line-height: 2;
+  min-height: 2em;
+  text-align: center;
+  color: var(--text);
+}
+
+.ayah-sheet-part {
+  margin: 0;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.ayah-sheet-facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: 0.9375rem;
+}
+
+.ayah-sheet-facts > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+}
+
+.ayah-sheet-facts dt {
+  color: var(--text-muted);
+}
+
+.ayah-sheet-facts dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.ayah-sheet-extras {
+  display: flex;
+  justify-content: center;
+  gap: var(--s-2);
+}
+
+.today-far {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.today-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-marks .ayah-cell {
+  width: 32px;
+  height: 32px;
 }
 
 .ayah-cell.is-strong.is-due {
@@ -5491,6 +5616,13 @@ body:has(.mushaf-selected-banner .player-message) :is(.update-banner, .offline-r
   display: flex;
   flex-direction: column;
   gap: var(--s-2);
+}
+
+.closing-joy {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: var(--correct-fg);
 }
 
 .closing-line {

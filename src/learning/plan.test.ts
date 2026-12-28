@@ -80,6 +80,42 @@ describe('a day of the plan', () => {
     expect(day.tomorrow.fresh.map(label)).toEqual(['67:4-6']);
   });
 
+  it('stays open while an ayah is only put in order, and offers exactly what is left', () => {
+    const learner = new Learner();
+    const plan = mulk(3);
+    learner.finish({ surah: 67, from: 1, to: 2 }, at(1, 10));
+    learner.attempts.push({ ...learner.attempts[0]!, id: 'w', range: { surah: 67, from: 3, to: 3 }, input: 'words' });
+    let day = planDay(plan, learner.cards, learner.attempts, at(1, 11));
+    expect(day.status).toBe('todo');
+    expect(day.fresh.map(label)).toEqual(['67:3-3']);
+    expect(day.learned).toBe(2);
+    expect(day.today.map((a) => [a.ayah, a.state, a.written])).toEqual([
+      [1, 'learned', true], [2, 'learned', true], [3, 'started', false],
+    ]);
+    // The next three never come before it, also on another day.
+    day = planDay(plan, learner.cards, learner.attempts, at(2, 11));
+    expect(day.fresh.map(label)).toEqual(['67:3-5']);
+  });
+
+  it("lists today's ayahs in the order of the plan, whichever was written first", () => {
+    const learner = new Learner();
+    learner.finish({ surah: 67, from: 2, to: 2 }, at(1, 10));
+    const day = planDay(mulk(3), learner.cards, learner.attempts, at(1, 11));
+    expect(day.today.map((a) => [a.ayah, a.written])).toEqual([[1, false], [2, true], [3, false]]);
+  });
+
+  it('an ayah written badly is done for the day, and comes back instead of being learned', () => {
+    const learner = new Learner();
+    const plan = mulk(1);
+    learner.finish({ surah: 67, from: 1, to: 1 }, at(1, 10), 'again');
+    const day = planDay(plan, learner.cards, learner.attempts, at(1, 10, 1));
+    expect(day.status).toBe('done');
+    expect(day.learnedToday).toEqual([]);
+    expect(day.tryAgain.map(label)).toEqual(['67:1-1']);
+    expect(day.learned).toBe(0);
+    expect(planDay(plan, learner.cards, learner.attempts, at(2, 23)).next).toEqual({ kind: 'revision', range: { surah: 67, from: 1, to: 1 } });
+  });
+
   it('skips ayahs that any earlier portion covers', () => {
     const learner = new Learner();
     learner.finish({ surah: 67, from: 2, to: 4 }, at(-20), 'easy');

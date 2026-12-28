@@ -224,7 +224,7 @@ test('Android back closes sheets and steps back within practice without leaving 
   await expect(page.getByTestId('letters-check-results')).toHaveCount(0);
   await page.goBack();
   await expect(page.getByTestId('choose-surah')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('Al-Ikhlas, ayahs 1-2');
+  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('Left to write: Al-Ikhlas, ayah 2');
 });
 
 test('work left within the save delay still shows as unfinished on Home', async ({ page }) => {

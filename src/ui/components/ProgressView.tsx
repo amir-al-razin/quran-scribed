@@ -9,6 +9,8 @@ interface ProgressViewProps {
   surahs: SurahMeta[];
   attempts: Attempt[];
   cards: LearningCard[];
+  /** Ayahs with unfinished work, see ayahKey. */
+  begun: ReadonlySet<number>;
   longestWait: number;
   startLabel: string;
   onStart: () => void;
@@ -33,19 +35,40 @@ function startsAtFatihah(cards: LearningCard[], attempts: Attempt[]): boolean {
   return surah <= 57;
 }
 
-/** What the two fillings mean. The same words stand on the map and in one surah. */
-export function MapKey({ longestWait, due = false }: { longestWait: number; due?: boolean }) {
+/** What the squares mean, for those on the screen. The same words stand on the map and in one surah. */
+export function MapKey({
+  longestWait,
+  learned = true,
+  started = false,
+  due = false,
+}: {
+  longestWait: number;
+  learned?: boolean;
+  started?: boolean;
+  due?: boolean;
+}) {
   const days = Math.min(STRONG_DAYS, longestWait);
+  if (!learned && !started && !due) return null;
   return (
     <ul className="map-key" aria-label="What the squares mean">
-      <li>
-        <span className="map-swatch is-learned" aria-hidden="true" />
-        Learned
-      </li>
-      <li>
-        <span className="map-swatch is-strong" aria-hidden="true" />
-        Strong: rests {days === 14 ? '2 weeks' : countOf(days, 'day')} or more
-      </li>
+      {started && (
+        <li>
+          <span className="map-swatch is-started" aria-hidden="true" />
+          Started
+        </li>
+      )}
+      {learned && (
+        <>
+          <li>
+            <span className="map-swatch is-learned" aria-hidden="true" />
+            Learned: written well
+          </li>
+          <li>
+            <span className="map-swatch is-strong" aria-hidden="true" />
+            Strong: rests {days === 14 ? '2 weeks' : countOf(days, 'day')} or more
+          </li>
+        </>
+      )}
       {due && (
         <li>
           <span className="map-swatch is-due" aria-hidden="true" />
@@ -64,21 +87,23 @@ function filled(count: number, total: number): string {
 }
 
 function describe(s: SurahMap, name: string): string {
-  const parts = [s.learned === 0 ? 'not started' : `${s.learned} of ${countOf(s.total, 'ayah')} learned`];
+  const parts =
+    s.learned > 0 ? [`${s.learned} of ${countOf(s.total, 'ayah')} learned`] : s.started > 0 ? [] : ['not started'];
+  if (s.started > 0) parts.push(`${s.started} started`);
   if (s.strong > 0) parts.push(`${s.strong} strong`);
   if (s.dueCount > 0) parts.push(`${s.dueCount} due now`);
   return `${name}: ${parts.join(', ')}`;
 }
 
-export function ProgressView({ surahs, attempts, cards, longestWait, startLabel, onStart, onOpenSurah }: ProgressViewProps) {
+export function ProgressView({ surahs, attempts, cards, begun, longestWait, startLabel, onStart, onOpenSurah }: ProgressViewProps) {
   // Counting again every minute is enough for what becomes due.
   const minute = Math.floor(Date.now() / 60_000);
   const map = useMemo(
-    () => quranMap(cards, attempts, Date.now(), longestWait),
-    [cards, attempts, minute, longestWait]
+    () => quranMap(cards, attempts, Date.now(), longestWait, begun),
+    [cards, attempts, minute, longestWait, begun]
   );
   const shown = useMemo(() => (startsAtFatihah(cards, attempts) ? map : [...map].reverse()), [map, cards, attempts]);
-  const started = map.filter((s) => s.learned > 0).sort((a, b) => b.lastPractised - a.lastPractised || a.surah - b.surah);
+  const started = map.filter((s) => s.learned > 0 || s.started > 0).sort((a, b) => b.lastPractised - a.lastPractised || a.surah - b.surah);
   const learned = started.reduce((sum, s) => sum + s.learned, 0);
   const [showAll, setShowAll] = useState(() => recall('progress.all', false));
   const [focusable, setFocusable] = useState(() => recall('progress.surah', started[0]?.surah ?? shown[0]!.surah));
@@ -105,7 +130,9 @@ export function ProgressView({ surahs, attempts, cards, longestWait, startLabel,
       {learned === 0 ? (
         <div className="progress-empty">
           <p className="progress-line" data-testid="progress-line">
-            This is the whole Quran, one square for each surah. They fill in as you learn.
+            {started.length > 0
+              ? 'Nothing learned yet. A square fills when you write its ayahs from memory.'
+              : 'This is the whole Quran, one square for each surah. They fill in as you learn.'}
           </p>
           <button type="button" className="btn btn-primary" onClick={onStart} data-testid="progress-start">
             <span>{startLabel}</span>
@@ -117,7 +144,7 @@ export function ProgressView({ surahs, attempts, cards, longestWait, startLabel,
           <p className="progress-line tabular" data-testid="progress-line">
             {countOf(learned, 'ayah')} learned, {countOf(started.length, 'surah')} started
           </p>
-          <MapKey longestWait={longestWait} />
+          <MapKey longestWait={longestWait} started={started.some((s) => s.learned === 0)} />
         </div>
       )}
 
@@ -126,7 +153,7 @@ export function ProgressView({ surahs, attempts, cards, longestWait, startLabel,
           <li key={s.surah}>
             <button
               type="button"
-              className={`map-cell ${s.learned === 0 ? 'is-empty' : s.strong === s.total ? 'is-full' : ''}`}
+              className={`map-cell ${s.learned === 0 ? (s.started > 0 ? 'is-begun' : 'is-empty') : s.strong === s.total ? 'is-full' : ''}`}
               data-surah={s.surah}
               data-testid={`map-surah-${s.surah}`}
               tabIndex={s.surah === focusable ? 0 : -1}
@@ -159,7 +186,7 @@ export function ProgressView({ surahs, attempts, cards, longestWait, startLabel,
                 <button type="button" className="portion-row" onClick={() => onOpenSurah(s.surah)} data-testid={`started-${s.surah}`}>
                   <span className="portion-row-name">{surahName(surahs, s.surah)}</span>
                   <span className="portion-row-when tabular">
-                    {s.learned === s.total ? `All ${s.total} ayahs` : `${s.learned} of ${countOf(s.total, 'ayah')}`}
+                    {s.learned === 0 ? 'Started' : s.learned === s.total ? `All ${s.total} ayahs` : `${s.learned} of ${countOf(s.total, 'ayah')}`}
                   </span>
                   <ChevronRight size={16} strokeWidth={1.6} aria-hidden="true" />
                 </button>

@@ -39,12 +39,10 @@ async function setSettingsAndReload(
           resolve();
           return;
         }
-        const storeNames = ['settings'];
-        if (db.objectStoreNames.contains('drafts')) storeNames.push('drafts');
-        const tx = db.transaction(storeNames, 'readwrite');
-        if (db.objectStoreNames.contains('drafts')) {
-          tx.objectStore('drafts').clear();
-        }
+        // Every round begins as a new user. An ayah that was checked stays saved, so the drafts alone are not enough.
+        const saved = ['drafts', 'cards', 'attempts'].filter((name) => db.objectStoreNames.contains(name));
+        const tx = db.transaction(['settings', ...saved], 'readwrite');
+        for (const name of saved) tx.objectStore(name).clear();
         const store = tx.objectStore('settings');
         const g = store.get('app');
         g.onsuccess = () => {

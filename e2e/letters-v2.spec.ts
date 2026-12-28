@@ -96,7 +96,7 @@ test('letters mode: pointer, physical Arabic keyboard, edit word, backspace, che
     await expect(page.getByTestId(`check-word-${i}`)).toHaveAttribute('data-mark', 'correct');
   }
 
-  await expect(page.getByTestId('closing-line')).toContainText('You will see this again');
+  await expect(page.getByTestId('closing-line')).toContainText('Ayah 1 learned. Comes back');
   await page.getByTestId('check-next-btn').click();
   await expect(page.getByTestId('choose-surah')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('Al-Ikhlas, ayah 1');
