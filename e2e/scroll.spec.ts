@@ -56,7 +56,7 @@ test('a swipe scrolls reading, results and marking from any place', async ({ pag
   await page.locator('.kb-key').first().dispatchEvent('pointerdown');
   await checkLetters(page);
   await expectScrollsFromEverywhere(page, 'results');
-  await expect(page.getByTestId('continue-to-rate-btn')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('check-next-btn')).toBeInViewport({ ratio: 1 });
 });
 
 test('on the writing board one finger writes, two fingers scroll, and finished writing scrolls', async ({ page }) => {

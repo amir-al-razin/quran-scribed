@@ -1,4 +1,4 @@
-import type { Attempt, Mark, Rating } from '../types';
+import type { AnswerMethod, Attempt, Mark, Rating } from '../types';
 import {
   MARKS,
   MAX_ATTEMPTS,
@@ -32,8 +32,10 @@ const CARD_KEYS = [
 ] as const;
 
 const ATTEMPT_KEYS = ['id', 'at', 'range', 'input', 'marks', 'hintsUsed', 'rating'] as const;
+const ATTEMPT_KEYS_ALLOWED = [...ATTEMPT_KEYS, 'how'] as const;
 const RANGE_KEYS = ['surah', 'from', 'to'] as const;
-const INPUTS = ['letters', 'canvas', 'paper', 'recite-order-drill'] as const;
+const METHODS: readonly AnswerMethod[] = ['letters', 'canvas', 'paper', 'words'];
+const INPUTS: readonly Attempt['input'][] = [...METHODS, 'recite-order-drill'];
 
 export function assertAllowedKeys(
   obj: Record<string, unknown>,
@@ -150,11 +152,11 @@ export function validateCardValue(value: unknown, path = 'card'): LearningCard {
 
 export function validateAttemptValue(value: unknown, path = 'attempt'): Attempt {
   const obj = assertRecord(value, path);
-  assertAllowedKeys(obj, ATTEMPT_KEYS, path);
+  assertAllowedKeys(obj, ATTEMPT_KEYS_ALLOWED, path, ATTEMPT_KEYS);
   const id = assertSafeId(obj.id, `${path}.id`, 200);
   const at = assertFiniteNumber(obj.at, `${path}.at`, { min: 0 });
   const range = validateRangeValue(obj.range, `${path}.range`);
-  if (typeof obj.input !== 'string' || !INPUTS.includes(obj.input as (typeof INPUTS)[number])) {
+  if (typeof obj.input !== 'string' || !INPUTS.includes(obj.input as Attempt['input'])) {
     throw new Error(`${path}.input: expected one of ${INPUTS.join(', ')}`);
   }
   if (!Array.isArray(obj.marks)) throw new Error(`${path}.marks: expected an array`);
@@ -175,11 +177,23 @@ export function validateAttemptValue(value: unknown, path = 'attempt'): Attempt 
   if (typeof obj.rating !== 'string' || !RATINGS.includes(obj.rating as Rating)) {
     throw new Error(`${path}.rating: expected again, hard, good or easy`);
   }
+  let how: AnswerMethod[] | undefined;
+  if (obj.how !== undefined) {
+    if (
+      !Array.isArray(obj.how) ||
+      obj.how.length !== range.to - range.from + 1 ||
+      !obj.how.every((m) => METHODS.includes(m as AnswerMethod))
+    ) {
+      throw new Error(`${path}.how: expected one way of answering for each ayah`);
+    }
+    how = [...(obj.how as AnswerMethod[])];
+  }
   return {
     id,
     at,
     range,
     input: obj.input as Attempt['input'],
+    ...(how ? { how } : {}),
     marks,
     hintsUsed,
     rating: obj.rating as Rating,

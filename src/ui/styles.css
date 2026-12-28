@@ -2368,63 +2368,6 @@ a:hover {
   padding: var(--s-2) 0;
 }
 
-.rating-panel {
-  padding: var(--s-6) var(--s-4);
-  max-width: 600px;
-  width: 100%;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-6);
-}
-
-.rating-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--s-2);
-}
-
-@media (min-width: 600px) {
-  .rating-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.rating-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 64px;
-  padding: var(--s-4) var(--s-2);
-  border-radius: var(--r-md);
-  border: 1px solid var(--hairline);
-  background: var(--bg);
-  color: var(--text);
-  transition: background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
-}
-
-.rating-btn:hover:not(:disabled) {
-  background: var(--surface-quiet);
-  border-color: var(--border-strong);
-}
-
-.rating-btn.is-suggested {
-  background: var(--accent-tint);
-  border-color: var(--accent);
-}
-
-.rating-title {
-  font-size: var(--text-base);
-  font-weight: 500;
-}
-
-.rating-meta {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-
 /* ---------------- Handwriting Lawh Canvas & Paper ---------------- */
 
 .lawh-frame {
@@ -4392,12 +4335,6 @@ input[type='range'] {
   background: var(--bg);
 }
 
-.read-hide-btn {
-  width: 100%;
-  max-width: 420px;
-  min-height: 48px;
-}
-
 .check-first-note {
   margin: 0;
   text-align: center;
@@ -4798,4 +4735,267 @@ body:has(.mushaf-selected-banner) :is(.update-banner, .offline-ready-line) {
 
 body:has(.mushaf-selected-banner .player-message) :is(.update-banner, .offline-ready-line) {
   transform: translate(-50%, -140px);
+}
+
+/* ---------------- Easier steps: hide little by little, put in order ---------------- */
+
+.read-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 var(--s-2);
+}
+
+.read-word {
+  display: inline-block;
+}
+
+.read-word.is-blank {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: inherit;
+}
+
+/* The mark of a blank sits where the word was, a little lower than its middle. */
+.read-word.is-blank::before {
+  content: '';
+  position: absolute;
+  inset: 24% 0 20%;
+  border-radius: 6px;
+  background: var(--surface-active);
+}
+
+/* Short words get a wider place to tap. */
+.read-word.is-blank::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+
+.read-word.is-blank > span {
+  position: relative;
+  opacity: 0;
+  transition: opacity var(--t-normal) var(--ease);
+}
+
+.read-word.is-blank.is-shown::before {
+  background: var(--accent-tint);
+}
+
+.read-word.is-blank.is-shown > span {
+  opacity: 1;
+}
+
+.read-stage .part-progress-wrap {
+  margin-top: 0;
+}
+
+.read-actions {
+  display: flex;
+  gap: var(--s-2);
+  width: 100%;
+  max-width: 420px;
+}
+
+.read-actions .btn {
+  flex: 1 1 0;
+  height: 48px;
+  padding-inline: var(--s-2);
+}
+
+.order-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.order-scroll {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-4);
+}
+
+.order-cue {
+  margin: 0;
+  max-width: 680px;
+  text-align: center;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.order-cue.is-short {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.order-answer {
+  max-width: 720px;
+  margin-block: auto;
+  text-align: center;
+  font-family: var(--font-ar-hafs);
+  font-size: 2.5rem;
+  line-height: 1.9;
+  color: var(--text);
+}
+
+.order-answer.is-medium {
+  font-size: 2.125rem;
+}
+
+.order-answer.is-long {
+  font-size: 1.75rem;
+}
+
+.order-answer .is-before {
+  color: var(--text-muted);
+}
+
+/* Where the next word goes. */
+.order-next {
+  display: inline-block;
+  width: 56px;
+  height: 1em;
+  margin-inline-start: 10px;
+  vertical-align: -0.25em;
+  border-bottom: 2px solid var(--accent);
+}
+
+.order-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) calc(var(--s-3) + env(safe-area-inset-right, 0px)) calc(var(--s-2) + env(safe-area-inset-bottom, 0px)) calc(var(--s-3) + env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--hairline);
+  background: var(--surface-quiet);
+}
+
+.order-note {
+  margin: 0;
+  min-height: 20px;
+  text-align: center;
+  font-size: var(--text-sm);
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.order-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2);
+  width: 100%;
+  max-width: 560px;
+}
+
+.order-tile {
+  min-width: 56px;
+  min-height: 52px;
+  padding: 0 var(--s-3) 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ar-hafs);
+  font-size: 1.625rem;
+  line-height: 1.75;
+  touch-action: manipulation;
+  transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+
+.order-tile:active:not(:disabled) {
+  background: var(--surface-active);
+}
+
+/* A used tile leaves its place empty, so the others stay where they are. */
+.order-tile.is-used {
+  visibility: hidden;
+}
+
+.order-tile.is-missed {
+  border-color: var(--close-fg);
+  animation: tile-no 220ms var(--ease);
+}
+
+.order-tile.is-pointed {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-tint-border);
+}
+
+@keyframes tile-no {
+  33% {
+    transform: translateX(4px);
+  }
+  66% {
+    transform: translateX(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .order-tile.is-missed {
+    animation: none;
+  }
+}
+
+.order-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 560px;
+}
+
+.compose-prompt-hint .text-btn {
+  display: flex;
+  margin: -4px auto -8px;
+  font-size: var(--text-sm);
+}
+
+/* ---------------- The end of a practice ---------------- */
+
+.check-bottom-bar {
+  flex-wrap: wrap;
+}
+
+.closing {
+  flex: 1 0 100%;
+  padding-top: var(--s-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.closing-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.closing-line.is-main {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.closing-line .text-btn {
+  flex-shrink: 0;
+  font-size: var(--text-sm);
 }

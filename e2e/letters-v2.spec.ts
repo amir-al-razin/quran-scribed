@@ -96,9 +96,8 @@ test('letters mode: pointer, physical Arabic keyboard, edit word, backspace, che
     await expect(page.getByTestId(`check-word-${i}`)).toHaveAttribute('data-mark', 'correct');
   }
 
-  await page.getByTestId('continue-to-rate-btn').click();
-  await expect(page.getByTestId('rate-btn-good')).toBeVisible();
-  await page.getByTestId('rate-btn-good').click();
+  await expect(page.getByTestId('closing-line')).toContainText('You will see this again');
+  await page.getByTestId('check-next-btn').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('112:1');
 

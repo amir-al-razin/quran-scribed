@@ -75,6 +75,28 @@ export function formatWhen(dueMs: number, nowMs: number = Date.now()): string {
   return `In ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
 }
 
+/** The same inside a sentence: "today", "in a little while", "later today", "tomorrow", "in 3 days". */
+export function whenInWords(dueMs: number, nowMs: number): string {
+  const minutes = Math.round((dueMs - nowMs) / 60_000);
+  if (minutes < 1) return 'today';
+  if (minutes < 60) return 'in a little while';
+  const day = (ms: number) => {
+    const d = new Date(ms);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  };
+  const days = day(dueMs) - day(nowMs);
+  if (days === 0) return 'later today';
+  return days === 1 ? 'tomorrow' : `in ${days} days`;
+}
+
+/** The real date, or the time when it is still today or within the hour: "Fri, 12 Mar", "16:30". */
+export function exactWhen(dueMs: number, nowMs: number): string {
+  const due = new Date(dueMs);
+  return dueMs - nowMs < 3_600_000 || due.toDateString() === new Date(nowMs).toDateString()
+    ? due.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+    : due.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);

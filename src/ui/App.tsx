@@ -24,6 +24,7 @@ import {
   learnMoreToday,
   planDay,
   type LearningCard,
+  type PlanDay,
   type StudyPlan,
 } from './services';
 import { applyTheme } from './utils/theme';
@@ -65,6 +66,11 @@ function rangeKey(r: AyahRange): string {
   return `${r.surah}:${r.from}-${r.to}`;
 }
 
+/** Whether today has another part besides this one. */
+function hasMore(day: PlanDay, range: AyahRange): boolean {
+  return [...day.revision.map((c) => c.range), ...day.fresh].some((r) => rangeKey(r) !== rangeKey(range));
+}
+
 export function App() {
   const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
   const [tab, setTab] = useState<TabId>(initialTab);
@@ -79,7 +85,7 @@ export function App() {
   const [plan, setPlan] = useState<StudyPlan | null>(null);
   const [planSheet, setPlanSheet] = useState<'choose' | 'change' | null>(null);
   /** The open practice belongs to today's plan, so finishing it goes on to the next part. */
-  const [planRun, setPlanRun] = useState<{ note: string | null; isNew: boolean } | null>(null);
+  const [planRun, setPlanRun] = useState<{ note: string | null; isNew: boolean; more: boolean } | null>(null);
   // Counts practice starts, so changing a setting never restarts the open practice.
   const [practiceSession, setPracticeSession] = useState(0);
   const [resumeDraft, setResumeDraft] = useState<PracticeDraft | null>(null);
@@ -381,7 +387,11 @@ export function App() {
     // Unfinished work from the plan goes on with the plan.
     const day = plan && !plan.paused ? planDay(plan, cards, attempts, Date.now()) : null;
     const isNew = !isRangeKnown(firstPractised(cards, attempts), draft.range);
-    setPlanRun(day?.next ? { note: isNew ? 'Today · new ayahs' : 'Today · revision', isNew } : null);
+    setPlanRun(
+      day?.next
+        ? { note: isNew ? 'Today · new ayahs' : 'Today · revision', isNew, more: hasMore(day, draft.range) }
+        : null
+    );
     setPracticeSession((n) => n + 1);
     setTab('practice');
   };
@@ -397,7 +407,7 @@ export function App() {
     const day = planDay(p, nowCards, nowAttempts, Date.now());
     if (!day.next) return false;
     handleStartPractice(day.next.range, 'practice');
-    setPlanRun({ note: practiceNote(day), isNew: day.next.kind === 'new' });
+    setPlanRun({ note: practiceNote(day), isNew: day.next.kind === 'new', more: hasMore(day, day.next.range) });
     return true;
   };
 
@@ -426,9 +436,14 @@ export function App() {
     setTab('home');
   };
 
-  const handlePracticeComplete = async (completedRange: AyahRange, ratedAgain: boolean, nextDue: number) => {
+  const handlePracticeComplete = async (
+    completedRange: AyahRange,
+    ratedAgain: boolean,
+    nextDue: number,
+    goOn: boolean
+  ) => {
     const key = rangeKey(completedRange);
-    if (planRun) {
+    if (planRun && goOn) {
       const saved = await reloadDbState();
       if (startNextOf(saved.plan, saved.cards, saved.attempts)) return;
     }
@@ -638,6 +653,7 @@ export function App() {
                 surahs={surahs}
                 planNote={planRun?.note}
                 planNew={planRun?.isNew}
+                planMore={planRun?.more}
                 range={activeRange}
                 mode={activeMode}
                 initialInputMethod={activeInputMethod}

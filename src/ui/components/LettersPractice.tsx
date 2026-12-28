@@ -67,6 +67,8 @@ interface LettersPracticeProps {
         })
   ) => void;
   onCheck: () => void;
+  /** Put the words in order instead. Missing where that makes no sense. */
+  onOrder?: () => void;
   prevLabel?: string;
   prevTailText?: string;
   joiningNote?: string;
@@ -94,6 +96,7 @@ export function LettersPractice({
   onDismissFullAutoMarksTip,
   onChange,
   onCheck,
+  onOrder,
   prevLabel,
   prevTailText,
   joiningNote,
@@ -535,6 +538,11 @@ export function LettersPractice({
           {!hasTyped && (
             <div className="compose-prompt-hint">
               Tap the letters for each word, then Space
+              {onOrder && (
+                <button type="button" className="text-btn" onClick={onOrder} data-testid="order-words-btn">
+                  Or put the words in order
+                </button>
+              )}
             </div>
           )}
 

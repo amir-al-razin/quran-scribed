@@ -1,5 +1,7 @@
 export * from './types';
 export { suggestRating } from './rating';
+export { goodRun, rateFinished, returnTimes } from './finish';
+export type { ComeBack, FinishedPractice, ReturnTime } from './finish';
 export { newCard, previewRatings, applyRating, dueCards, dueNowCards } from './srs';
 export {
   splitWeakAyahs,

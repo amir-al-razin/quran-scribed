@@ -39,6 +39,20 @@ export {
 } from './decompose.ts';
 export { MAX_LETTER_KEYS, partsFor } from './parts.ts';
 export {
+  hiddenAt,
+  hideOrder,
+  hideParts,
+  hideSteps,
+  isNextTile,
+  mixedTiles,
+  orderResults,
+  tileGroups,
+  TILES_AT_ONCE,
+  validTiles,
+  wordText,
+  type WordSpan,
+} from './steps.ts';
+export {
   checkAyah,
   checkWord,
   describeWordDifference,

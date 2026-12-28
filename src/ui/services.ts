@@ -62,15 +62,24 @@ export const {
   fromKeyboard,
   hasAutoAttachedSigns,
   MAX_LETTER_KEYS,
+  hideParts,
+  hideSteps,
+  hiddenAt,
+  tileGroups,
+  mixedTiles,
+  validTiles,
+  isNextTile,
+  orderResults,
+  wordText,
 } = realCompose;
 
-export type { ExtraWordInfo, LettersEvaluation, WordDiffHint } from '../compose/index';
+export type { ExtraWordInfo, LettersEvaluation, WordDiffHint, WordSpan } from '../compose/index';
 
 export const {
-  suggestRating,
+  goodRun,
+  rateFinished,
+  returnTimes,
   newCard,
-  previewRatings,
-  applyRating,
   dueCards,
   dueNowCards,
   splitWeakAyahs,
@@ -99,10 +108,10 @@ export const {
 } = realLearning;
 
 export type { PlanDay, PlanKind, StudyPlan } from '../learning/plan';
+export type { ReturnTime } from '../learning/finish';
 
 export type {
   LearningCard,
-  RatingSuggestion,
   WeakAyahSuggestion,
   SurahProgress,
   DayStat,

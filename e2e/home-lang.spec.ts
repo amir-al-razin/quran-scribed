@@ -202,5 +202,5 @@ test('practice labels, no em dashes, and balanced 2:255 keyboard on 360x740', as
   await startPractice(page, { surah: 112, from: 1, to: 1 });
   await typeWordKeys(page, ['L:ق', 'L:ل']);
   await checkLetters(page);
-  await expect(page.getByTestId('continue-to-rate-btn')).toContainText('Finish');
+  await expect(page.getByTestId('check-next-btn')).toContainText('Done');
 });

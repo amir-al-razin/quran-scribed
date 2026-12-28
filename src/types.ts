@@ -34,9 +34,13 @@ export interface Recognizer {
   check(input: { ink?: Ink; image?: ImageData }, expected: WordUnit[]): Promise<WordResult[]>
 }
 
+/** How an ayah was answered. 'words' = its words were only put in order, which is easier than writing. */
+export type AnswerMethod = 'letters' | 'canvas' | 'paper' | 'words'
 export type Rating = 'again' | 'hard' | 'good' | 'easy'
 export interface Attempt {
-  id: string; at: number; range: AyahRange; input: 'letters' | 'canvas' | 'paper' | 'recite-order-drill'
+  id: string; at: number; range: AyahRange; input: AnswerMethod | 'recite-order-drill'
+  /** One per ayah, only when they were not all answered the same way. */
+  how?: AnswerMethod[]
   marks: Mark[]; hintsUsed: number; rating: Rating
 }
 

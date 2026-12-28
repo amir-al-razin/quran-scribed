@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { checkLetters, hideAndWrite, openHome, startPractice, typeWordKeys } from './helpers';
+import { checkLetters, expectChoice, hideAndWrite, openHome, startPractice, typeWordKeys } from './helpers';
 
 const word = (letters: string) => [...letters].map((l) => `L:${l}`);
 const space = (page: Page) => page.getByTestId('kb-space').dispatchEvent('pointerdown');
@@ -36,16 +36,16 @@ test('a new ayah is read first, then hidden; reading again counts as a hint', as
   await checkLetters(page);
   await expect(page.getByTestId('check-status')).toContainText('Every word right');
 
-  await page.getByTestId('continue-to-rate-btn').click();
+  await page.getByTestId('check-next-btn').click();
   await expect(page.getByTestId('read-stage')).toBeVisible(); // the next ayah is new as well
   await hideAndWrite(page);
   await typeWordKeys(page, word('الله'));
   await space(page);
   await typeWordKeys(page, word('الصمد'));
   await checkLetters(page);
-  await page.getByTestId('continue-to-rate-btn').click();
-  await expect(page.getByTestId('rate-summary')).toContainText('6 of 6 words right on the first try · 1 hint');
-  await page.getByTestId('rate-btn-good').click();
+  await expectChoice(page, 'hard', '6 of 6 words right on the first try · 1 hint');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('check-next-btn').click();
   await expect(page.getByTestId('saved-note')).toContainText('112:1-2 comes back');
 
   // Practised before: straight to writing.
@@ -73,9 +73,7 @@ test('checking too early asks first, and copying the answer does not raise the s
   await checkLetters(page);
   await expect(page.getByTestId('check-status')).toContainText('Every word right');
   await expect(page.getByTestId('first-try-note')).toContainText('0 of 4');
-  await page.getByTestId('continue-to-rate-btn').click();
-  await expect(page.getByTestId('rate-summary')).toContainText('0 of 4 words right on the first try');
-  await expect(page.getByTestId('rate-btn-again')).toHaveClass(/is-suggested/);
+  await expectChoice(page, 'again', '0 of 4 words right on the first try');
 });
 
 test('correcting a mark by hand counts, and discarding asks first', async ({ page }) => {
@@ -86,13 +84,13 @@ test('correcting a mark by hand counts, and discarding asks first', async ({ pag
   await page.getByTestId('check-word-3').click();
   await page.getByTestId('mark-option-correct').click();
   await expect(page.getByTestId('first-try-note')).toHaveCount(0);
-  await page.getByTestId('continue-to-rate-btn').click();
-  await expect(page.getByTestId('rate-summary')).toContainText('4 of 4');
+  await expectChoice(page, 'good', '4 of 4');
 
   await page.getByRole('button', { name: 'Discard' }).click();
   await expect(page.getByTestId('discard-sheet')).toBeVisible();
   await page.getByTestId('confirm-no').click();
-  await expect(page.getByTestId('rate-summary')).toBeVisible();
+  await expect(page.getByTestId('closing-line')).toBeVisible();
+  await page.getByTestId('change-time-btn').click();
   await page.getByRole('button', { name: 'Discard' }).click();
   await page.getByTestId('confirm-yes').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
@@ -104,8 +102,7 @@ test('a finished portion rests, then can be removed from revision', async ({ pag
   await startPractice(page, { surah: 112, from: 1, to: 1 });
   await writeIkhlas1(page);
   await checkLetters(page);
-  await page.getByTestId('continue-to-rate-btn').click();
-  await page.getByTestId('rate-btn-good').click();
+  await page.getByTestId('check-next-btn').click();
   await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('112:1');
   await expect(page.getByRole('region', { name: 'Revision queue' })).toHaveCount(0);
 

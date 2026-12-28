@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { answerAyah, ayahWords, completeLettersAyah, hideAndWrite, openHome, startPractice } from './helpers';
+import { answerAyah, ayahWords, completeLettersAyah, hideAndWrite, openHome, startPractice, toWriting } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -126,9 +126,8 @@ test('through a day, its end, the next day with revision first, and the end of t
   await page.getByTestId('kb-space').dispatchEvent('pointerdown');
   await completeLettersAyah(page, ayahWords(112, 2).slice(1));
   await page.getByTestId('kb-check').click();
-  await page.getByTestId('continue-to-rate-btn').click();
+  await page.getByTestId('check-next-btn').click();
   await answerAyah(page, 112, 3);
-  await page.getByTestId('rate-btn-good').click();
 
   await expect(page.getByTestId('today-done')).toHaveText('Done for today');
   await expect(today(page)).toContainText('You learned Al-Ikhlas 112:1-3.');
@@ -147,14 +146,12 @@ test('through a day, its end, the next day with revision first, and the end of t
   await page.getByTestId('today-start').click();
   await expect(page.getByTestId('plan-note')).toHaveText('Today · last revision');
   for (const ayah of [1, 2, 3]) await answerAyah(page, 112, ayah);
-  await page.getByTestId('rate-btn-good').click();
   await expect(page.getByTestId('plan-note')).toHaveText('Today · new ayahs');
   await expect(page.getByTestId('read-stage')).toBeVisible();
   await page.goBack(); // one step back is Home, also after going on by itself
   await expect(page.getByTestId('today-start')).toHaveText('Continue 112:4');
   await page.getByTestId('today-start').click();
   await answerAyah(page, 112, 4);
-  await page.getByTestId('rate-btn-good').click();
   await expect(page.getByTestId('today-done')).toHaveText('You have learned all of Al-Ikhlas');
   await page.getByTestId('choose-next').click();
   await expect(page.getByTestId('plan-sheet')).toBeVisible();
@@ -315,7 +312,6 @@ test('the daily plan does not get in the way of picking any surah', async ({ pag
   await planIkhlas(page, 1);
   await startPractice(page, { surah: 113, from: 1, to: 1 });
   await answerAyah(page, 113, 1);
-  await page.getByTestId('rate-btn-good').click();
   await expect(page.getByTestId('today-start')).toHaveText('Start today');
   await expect(page.getByTestId('today-new')).toContainText('112:1');
 });
@@ -343,7 +339,7 @@ for (const width of [360, 430]) {
 }
 
 test('a late save never brings finished practice back as unfinished', async ({ page }) => {
-  // Rate at once, and hold the page while the draft is deleted, so the delayed save is overdue right then.
+  // Finish at once, and hold the page while the draft is deleted, so the delayed save is overdue right then.
   await page.addInitScript(() => {
     const remove = IDBObjectStore.prototype.delete;
     IDBObjectStore.prototype.delete = function (key) {
@@ -352,15 +348,18 @@ test('a late save never brings finished practice back as unfinished', async ({ p
       return request;
     };
     new MutationObserver((_, watcher) => {
-      const rate = document.querySelector<HTMLButtonElement>('[data-testid="rate-btn-good"]');
-      if (!rate) return;
+      const done = document.querySelector<HTMLButtonElement>('[data-testid="check-next-btn"]');
+      if (!done) return;
       watcher.disconnect();
-      rate.click();
+      done.click();
     }).observe(document, { subtree: true, childList: true });
   });
   await openHome(page);
   await startPractice(page, { surah: 113, from: 1, to: 1 });
-  await answerAyah(page, 113, 1).catch(() => {}); // the rating may be gone before the helper sees it
+  // The result closes by itself, so nothing here may wait for it.
+  await toWriting(page);
+  await completeLettersAyah(page, ayahWords(113, 1));
+  await page.getByTestId('kb-check').click();
   await expect(page.getByTestId('home-progress-line')).toContainText('1 ayah practised');
   await page.waitForTimeout(300);
   expect(await count(page, 'drafts')).toBe(0);

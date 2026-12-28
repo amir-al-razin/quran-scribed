@@ -83,6 +83,7 @@ export interface WordStat {
   lastSeen: number;
 }
 
+/** 'rate' is only found in drafts of older versions. It opens as 'check'. */
 export type PracticeStage = 'read' | 'cue' | 'write' | 'check' | 'rate';
 
 export interface DraftExtraWord {
@@ -109,6 +110,19 @@ export interface DraftAyahItem {
   firstExtraCount?: number;
   /** Times the ayah was opened to read again after writing had started. */
   looks?: number;
+  /** Reading step: how many times words were hidden, and in which part of a very long ayah. */
+  hideStep?: number;
+  hidePart?: number;
+  /** The words are being put in order instead of written with letters. */
+  ordering?: boolean;
+  /** Word tiles in place, in the order they were tapped. */
+  tiles?: number[];
+  /** Words for which another one was tapped first, once per wrong tap. */
+  tileMisses?: number[];
+  /** The mixed words were seen when the ayah should have come from memory. */
+  sawWords?: boolean;
+  /** Finished by putting the words in order only. */
+  onlyOrdered?: boolean;
 }
 
 export interface PracticeDraft {
@@ -329,33 +343,82 @@ export async function clearDraft(): Promise<void> {
   await db.drafts.delete('active');
 }
 
-export async function recordWordStats(
-  surah: number,
-  ayah: number,
-  results: WordResult[],
-  now: number = Date.now()
-): Promise<void> {
-  await db.transaction('rw', db.wordStats, async () => {
-    for (const r of results) {
-      if (!r.mark) continue;
-      const id = `${surah}:${ayah}:${r.index}`;
-      const existing = await db.wordStats.get(id);
-      const next: WordStat = existing ?? {
-        id,
-        surah,
-        ayah,
-        wordIndex: r.index,
-        correctCount: 0,
-        closeCount: 0,
-        wrongCount: 0,
-        lastSeen: now,
-      };
-      if (r.mark === 'correct') next.correctCount += 1;
-      else if (r.mark === 'close') next.closeCount += 1;
-      else if (r.mark === 'wrong') next.wrongCount += 1;
-      next.lastSeen = now;
-      await db.wordStats.put(next);
+export interface FinishedRecord {
+  attempt: Attempt;
+  card: LearningCard;
+  /** Marks of written ayahs. Words that were only put in order say nothing about writing them. */
+  written: Array<{ ayah: number; results: WordResult[] }>;
+  inks: Array<{ ayah: number; ink: Ink }>;
+}
+
+/** What was saved before a practice, so the same practice can be saved again or taken back. */
+export interface BeforePractice {
+  card: LearningCard | null;
+  wordStats: Map<string, WordStat | undefined>;
+}
+
+/**
+ * Save a finished practice and remove its draft in one step, so it is never saved half, and never
+ * comes back as unfinished. Saving it again with what this returned replaces it and counts nothing twice.
+ */
+export async function saveFinished(record: FinishedRecord, before?: BeforePractice): Promise<BeforePractice> {
+  const { attempt, card, written, inks } = record;
+  const { surah } = attempt.range;
+  return db.transaction('rw', [db.attempts, db.cards, db.inkSnapshots, db.wordStats, db.drafts], async () => {
+    const was: BeforePractice = before ?? {
+      card: (await db.cards.get(card.id)) ?? null,
+      wordStats: new Map(),
+    };
+    for (const { ayah, results } of written) {
+      for (const r of results) {
+        const id = `${surah}:${ayah}:${r.index}`;
+        if (!was.wordStats.has(id)) was.wordStats.set(id, await db.wordStats.get(id));
+      }
     }
+    await restoreWordStats(was);
+    for (const { ayah, results } of written) {
+      for (const r of results) {
+        if (!r.mark) continue;
+        const id = `${surah}:${ayah}:${r.index}`;
+        const old = was.wordStats.get(id);
+        await db.wordStats.put({
+          id,
+          surah,
+          ayah,
+          wordIndex: r.index,
+          correctCount: (old?.correctCount ?? 0) + (r.mark === 'correct' ? 1 : 0),
+          closeCount: (old?.closeCount ?? 0) + (r.mark === 'close' ? 1 : 0),
+          wrongCount: (old?.wrongCount ?? 0) + (r.mark === 'wrong' ? 1 : 0),
+          lastSeen: attempt.at,
+        });
+      }
+    }
+    await db.attempts.put(attempt);
+    await db.cards.put(card);
+    await db.inkSnapshots.where('attemptId').equals(attempt.id).delete();
+    for (const { ayah, ink } of inks) {
+      await db.inkSnapshots.put({ id: `ink_${attempt.id}_${ayah}`, attemptId: attempt.id, surah, ayah, at: attempt.at, ink });
+    }
+    await db.drafts.delete('active');
+    return was;
+  });
+}
+
+async function restoreWordStats(before: BeforePractice): Promise<void> {
+  for (const [id, row] of before.wordStats) {
+    if (row) await db.wordStats.put(row);
+    else await db.wordStats.delete(id);
+  }
+}
+
+/** Take a saved practice back, as if it had not been done. */
+export async function removeFinished(record: FinishedRecord, before: BeforePractice): Promise<void> {
+  await db.transaction('rw', [db.attempts, db.cards, db.inkSnapshots, db.wordStats], async () => {
+    await restoreWordStats(before);
+    await db.attempts.delete(record.attempt.id);
+    if (before.card) await db.cards.put(before.card);
+    else await db.cards.delete(record.card.id);
+    await db.inkSnapshots.where('attemptId').equals(record.attempt.id).delete();
   });
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -18,6 +18,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type {
+  AnswerMethod,
   Attempt,
   AyahRange,
   ComposeCheck,
@@ -32,17 +33,19 @@ import type {
 import {
   clearDraft,
   db,
-  recordWordStats,
+  removeFinished,
   saveDraft,
+  saveFinished,
   type AppSettings,
+  type BeforePractice,
   type DraftAyahItem,
   type FeedbackStyle,
+  type FinishedRecord,
   type PracticeDraft,
   type PracticeInputMode,
   type PracticeStage,
 } from '../../db';
 import {
-  applyRating,
   checkWord,
   describeWordDifference,
   diffWords,
@@ -51,15 +54,20 @@ import {
   getRecognizer,
   getSurahs,
   getTranslation,
+  goodRun,
   hasAutoAttachedSigns,
+  hideParts,
+  hideSteps,
   newCard,
+  orderResults,
   partsFor,
-  previewRatings,
+  rateFinished,
+  returnTimes,
   similarAyahs,
   splitDisplayWordClusters,
   splitWeakAyahs,
-  suggestRating,
   type LearningCard,
+  type ReturnTime,
   type SimilarAyah,
   type WordDiffHint,
 } from '../services';
@@ -71,10 +79,11 @@ import {
 } from '../../recognition';
 import {
   cleanCueDisplayText,
-  formatWhen,
+  exactWhen,
   formatRange,
   formatRef,
   uid,
+  whenInWords,
 } from '../utils/format';
 import { consumeSuppressedPopState, enterPracticeHistory } from '../utils/history';
 import {
@@ -90,6 +99,8 @@ import { ConfirmSheet } from './ConfirmSheet';
 import { LawhCanvas } from './LawhCanvas';
 import { LettersPractice } from './LettersPractice';
 import { PaperCropEditor } from './PaperCropEditor';
+import { ReadingAyah } from './ReadingAyah';
+import { WordOrder } from './WordOrder';
 
 function wordHafs(w: WordUnit): string {
   return (w as { h?: string }).h ?? w.u;
@@ -101,6 +112,8 @@ interface PracticeViewProps {
   planNote?: string | null;
   /** New ayahs of the plan are read first, whatever was chosen for other practice. */
   planNew?: boolean;
+  /** Today's plan has another part after this one. */
+  planMore?: boolean;
   range: AyahRange;
   mode: 'practice' | 'joining';
   initialInputMethod?: PracticeInputMode;
@@ -109,7 +122,8 @@ interface PracticeViewProps {
   onUpdateSettings: (patch: Partial<Omit<AppSettings, 'id'>>) => Promise<void>;
   onExit: () => void;
   onDraftSaved?: () => void;
-  onComplete: (completedRange: AyahRange, ratedAgain: boolean, nextDue: number) => void;
+  /** The practice is saved. `goOn` is false when the user left instead of going on. */
+  onComplete: (completedRange: AyahRange, ratedAgain: boolean, nextDue: number, goOn: boolean) => void;
 }
 
 interface AyahBundle {
@@ -236,6 +250,20 @@ function isUntouched(item: DraftAyahItem): boolean {
   );
 }
 
+/** Reading once more in the middle of the work, not before it. */
+function isReadingAgain(item: DraftAyahItem): boolean {
+  return !!item.looks || !isUntouched(item) || !!item.tiles?.length;
+}
+
+/** Whether the ayah may be put in order: it needs two words, and an answer that was not shown yet. */
+function canOrder(item: DraftAyahItem, words: WordUnit[]): boolean {
+  return words.length >= 2 && !item.firstResults;
+}
+
+function howAnswered(item: DraftAyahItem): AnswerMethod {
+  return item.onlyOrdered ? 'words' : (item.inputType ?? 'letters');
+}
+
 /** The marks that count for the score: the first Check, made before the answer was shown. */
 function scoredResults(item: DraftAyahItem): WordResult[] {
   return item.firstResults ?? item.results;
@@ -258,6 +286,7 @@ export function PracticeView({
   surahs,
   planNote,
   planNew = false,
+  planMore = false,
   range,
   mode,
   initialInputMethod,
@@ -270,7 +299,9 @@ export function PracticeView({
 }: PracticeViewProps) {
   const [bundles, setBundles] = useState<Map<number, AyahBundle>>(new Map());
   const [loading, setLoading] = useState(true);
-  const [stage, setStage] = useState<PracticeStage>(() => initialDraft?.stage ?? 'write');
+  const [stage, setStage] = useState<PracticeStage>(() =>
+    initialDraft?.stage === 'rate' ? 'check' : (initialDraft?.stage ?? 'write')
+  );
   const [currentIndex, setCurrentIndex] = useState<number>(initialDraft?.currentIndex ?? 0);
   const [items, setItems] = useState<DraftAyahItem[]>(() => {
     if (initialDraft?.items?.length) {
@@ -313,7 +344,16 @@ export function PracticeView({
   const [similars, setSimilars] = useState<Array<{ pair: SimilarAyah; otherWords: WordUnit[] }>>([]);
   const [existingCard, setExistingCard] = useState<LearningCard | null>(null);
   const [splitDone, setSplitDone] = useState<Set<number>>(new Set());
-  const [saving, setSaving] = useState(false);
+  const [pastAttempts, setPastAttempts] = useState<Attempt[]>([]);
+  /** Fixed when the last check is reached, so saving again replaces the same practice. */
+  const [finish, setFinish] = useState<{ at: number; attemptId: string; card: LearningCard } | null>(null);
+  /** A time the user picked instead of the app's own. */
+  const [pickedTime, setPickedTime] = useState<Rating | null>(null);
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [saveTry, setSaveTry] = useState(0);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const savedRef = useRef<{ record: FinishedRecord; before: BeforePractice } | null>(null);
+  const leavingRef = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const draftTimerRef = useRef<number | null>(null);
@@ -321,8 +361,6 @@ export function PracticeView({
   const autoReadyRef = useRef(false);
   const stageRef = useRef(stage);
   stageRef.current = stage;
-  const onExitRef = useRef(onExit);
-  onExitRef.current = onExit;
   const onDraftSavedRef = useRef(onDraftSaved);
   onDraftSavedRef.current = onDraftSaved;
   const forceExitRef = useRef(false);
@@ -389,6 +427,7 @@ export function PracticeView({
         for (let a = at.range.from; a <= at.range.to; a += 1) known.add(a);
       }
       setPractised(known);
+      setPastAttempts(allAttempts.filter((at) => at.range.surah === range.surah));
       if (firstLoadRef.current) {
         firstLoadRef.current = false;
         if (!initialDraft && readFirst && !known.has(range.from)) setStage('read');
@@ -432,31 +471,32 @@ export function PracticeView({
     };
   }, []);
 
+  // Every step starts at its top, not where the one before was scrolled to.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [stage, currentIndex]);
+
   useEffect(() => {
     const leaveHistory = enterPracticeHistory();
     const onPop = () => {
       if (consumeSuppressedPopState()) return;
       if (forceExitRef.current) {
         forceExitRef.current = false;
-        onExitRef.current();
+        void leaveRef.current(false);
         return;
       }
       if (document.querySelector('.sheet-backdrop')) return;
       const st = stageRef.current;
       const { items: its, currentIndex: ci } = draftRef.current;
       const openItem = its[ci];
-      const readingAgain = st === 'read' && !!openItem && (!!openItem.looks || !isUntouched(openItem));
-      if (st === 'check' || readingAgain) {
+      const again = st === 'read' && !!openItem && isReadingAgain(openItem);
+      // On the finished practice there is nothing to go back to: it is saved.
+      if ((st === 'check' && !savedRef.current) || again) {
         setStage('write');
         window.history.pushState({ qsPractice: true }, '');
         return;
       }
-      if (st === 'rate') {
-        setStage('check');
-        window.history.pushState({ qsPractice: true }, '');
-        return;
-      }
-      onExitRef.current();
+      void leaveRef.current(false);
     };
     window.addEventListener('popstate', onPop);
     return () => {
@@ -499,7 +539,7 @@ export function PracticeView({
     setItems((prev) =>
       prev.map((item, idx) =>
         idx === currentIndex || (idx > currentIndex && isUntouched(item))
-          ? { ...item, inputType: nextMode }
+          ? { ...item, ...afterOrdering(item), inputType: nextMode }
           : item
       )
     );
@@ -558,13 +598,38 @@ export function PracticeView({
     updateCurrentItem(patch);
   };
 
+  /** Leaving the mixed words of an ayah that should come from memory: seeing them was help, as Read is. */
+  const afterOrdering = (item: DraftAyahItem): Partial<DraftAyahItem> =>
+    item.ordering
+      ? {
+          ordering: false,
+          sawWords: item.sawWords || practised.has(item.ayah) || !isUntouched({ ...item, results: [] }),
+          ...(item.onlyOrdered ? { onlyOrdered: false, results: [] } : {}),
+        }
+      : {};
+
+  const handleOrdering = (ordering: boolean) => {
+    updateCurrentItem(ordering ? { ordering, inputType: 'letters' } : afterOrdering(currentItem));
+    setStage('write');
+  };
+
+  const handleOrderFinished = () => {
+    if (!currentBundle) return;
+    const results = orderResults(currentBundle.words.length, currentItem.tileMisses);
+    updateCurrentItem({ onlyOrdered: true, results, extraWords: [] });
+    // Between ayahs the finished row says it all. The last one shows when the portion comes back.
+    if (currentIndex < items.length - 1) goToNextAyah(true);
+    else setStage('check');
+  };
+
   const startsWithReading = (item: DraftAyahItem | undefined): boolean =>
-    !!item && readFirst && !practised.has(item.ayah) && isUntouched(item) && !item.looks;
+    !!item && readFirst && !practised.has(item.ayah) && !isReadingAgain(item);
 
   /** Open the ayah to read it again. It counts as help unless the answer was already shown. */
   const handleLook = () => {
     const free = (!practised.has(currentItem.ayah) && isUntouched(currentItem)) || !!currentItem.firstResults;
-    if (!free) updateCurrentItem({ looks: (currentItem.looks ?? 0) + 1 });
+    if (!free) updateCurrentItem({ looks: (currentItem.looks ?? 0) + 1, hideStep: 0, hidePart: 0 });
+    else updateCurrentItem({ hideStep: 0, hidePart: 0 });
     setStage('read');
   };
 
@@ -775,6 +840,8 @@ export function PracticeView({
       updateCurrentItem({
         results,
         extraWords: evaluation.extraWords,
+        ordering: false,
+        onlyOrdered: false,
         ...(currentItem.firstResults
           ? {}
           : { firstResults: results, firstExtraCount: evaluation.extraWords.length }),
@@ -951,32 +1018,134 @@ export function PracticeView({
   }, [range.from, range.to, marksByAyah]);
 
   const totalHints = useMemo(
-    () => items.reduce((sum, item) => sum + item.hintsUsed + (item.looks ?? 0), 0),
+    () =>
+      items.reduce(
+        (sum, item) => sum + item.hintsUsed + (item.looks ?? 0) + (item.sawWords && !item.onlyOrdered ? 1 : 0),
+        0
+      ),
     [items]
   );
 
-  const suggested = useMemo(
-    () => suggestRating({ marks: allMarks, hintsUsed: totalHints }),
-    [allMarks, totalHints]
-  );
+  const orderedAyahs = useMemo(() => items.filter((i) => i.onlyOrdered).map((i) => i.ayah), [items]);
 
-  const now = useMemo(() => Date.now(), [stage]);
-  const activeCard = useMemo(
-    () => existingCard ?? newCard(range, now, { maxGapDays: settings.maxIntervalDays }),
-    [existingCard, range, now, settings.maxIntervalDays]
-  );
+  // The last check of the portion, with every word marked. This is where it is saved.
+  const finished =
+    stage === 'check' && !loading && currentIndex === items.length - 1 && uncheckedAyahs.length === 0;
 
-  const previews = useMemo(
-    () => previewRatings(activeCard, now, { maxGapDays: settings.maxIntervalDays }),
-    [activeCard, now, settings.maxIntervalDays]
-  );
+  // Before the screen is shown, so no tap can come between the result and its saving.
+  useLayoutEffect(() => {
+    if (!finished || finish) return;
+    const at = Date.now();
+    setFinish({
+      at,
+      attemptId: uid('att'),
+      card: existingCard ?? newCard(range, at, { maxGapDays: settings.maxIntervalDays }),
+    });
+  }, [finished, finish, existingCard, range, settings.maxIntervalDays]);
+
+  /** When the portion could come back, soonest first, and which of these the app would choose. */
+  const comeBack = useMemo(() => {
+    if (!finish) return null;
+    const { at, card } = finish;
+    const looks = items.reduce((n, i) => n + (i.looks ?? 0) + (i.sawWords && !i.onlyOrdered ? 1 : 0), 0);
+    const chosen = rateFinished({
+      marks: allMarks,
+      ayahs: items.length,
+      hints: totalHints - looks,
+      looks,
+      onlyOrdered: orderedAyahs.length > 0,
+      proven:
+        settings.feedbackStyle === 'memory' &&
+        items.every((i) => howAnswered(i) === 'letters' && scoredResults(i).every((r) => r.source === 'auto')),
+      daysSince: existingCard?.lastReviewAt ? (at - existingCard.lastReviewAt) / 86_400_000 : null,
+      goodRun: goodRun(pastAttempts, range),
+    });
+    const times = returnTimes(card, chosen, orderedAyahs.length > 0, at, { maxGapDays: settings.maxIntervalDays });
+    const own = times.findIndex((t) => t.rating === chosen.rating);
+    const picked = times.findIndex((t) => t.rating === pickedTime);
+    return { times, own, use: times[picked === -1 ? own : picked]! };
+  }, [
+    finish,
+    items,
+    allMarks,
+    totalHints,
+    orderedAyahs,
+    existingCard,
+    pastAttempts,
+    range,
+    pickedTime,
+    settings.feedbackStyle,
+    settings.maxIntervalDays,
+  ]);
+
+  // Saved as soon as the result is on the screen, so closing the app here loses nothing. A mark
+  // or a time changed afterwards replaces what was saved.
+  const saveKey =
+    finished && finish && comeBack
+      ? JSON.stringify([finish.attemptId, comeBack.use.rating, comeBack.use.due, allMarks, totalHints, items.map(howAnswered)])
+      : null;
+  useLayoutEffect(() => {
+    if (!saveKey || !finish || !comeBack || leavingRef.current) return;
+    const how = items.map(howAnswered);
+    const written = how.filter((m) => m !== 'words');
+    const record: FinishedRecord = {
+      attempt: {
+        id: finish.attemptId,
+        at: finish.at,
+        range,
+        input: written.includes('paper')
+          ? 'paper'
+          : written.includes('canvas')
+            ? 'canvas'
+            : written.length > 0
+              ? 'letters'
+              : 'words',
+        ...(new Set(how).size > 1 ? { how } : {}),
+        marks: allMarks,
+        hintsUsed: totalHints,
+        rating: comeBack.use.rating,
+      },
+      card: comeBack.use.card,
+      written: items.filter((i) => !i.onlyOrdered).map((i) => ({ ayah: i.ayah, results: scoredResults(i) })),
+      inks: items.flatMap((i) => (i.ink && i.ink.strokes.length > 0 ? [{ ayah: i.ayah, ink: i.ink }] : [])),
+    };
+    // From here on the practice is finished. A draft saved now would bring it back.
+    skipDraftSaveRef.current = true;
+    saveQueueRef.current = saveQueueRef.current.then(async () => {
+      try {
+        const before = await saveFinished(record, savedRef.current?.before);
+        savedRef.current = { record, before };
+        setSaveError(null);
+      } catch (err) {
+        if (!savedRef.current) skipDraftSaveRef.current = false;
+        setSaveError(err instanceof Error ? err.message : 'Check the free space on this device.');
+      }
+    });
+  }, [saveKey, saveTry]);
+
+  /** Leave the practice once, after any running save. A finished one is reported as finished. */
+  const leave = async (goOn: boolean) => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    await saveQueueRef.current;
+    const saved = savedRef.current?.record;
+    if (saved) {
+      onComplete(range, saved.attempt.rating === 'again', saved.card.due, goOn);
+    } else if (goOn) {
+      leavingRef.current = false; // not saved: stay, with the message
+    } else {
+      onExit();
+    }
+  };
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
 
   const weakSuggestions = useMemo(() => {
-    if (uncheckedAyahs.length > 0) return [];
+    if (uncheckedAyahs.length > 0 || !finish) return [];
     // Only worth saying when one or two ayahs stand out from the rest.
-    const weak = splitWeakAyahs(activeCard, marksByAyah).filter((s) => s.score < 0.85);
+    const weak = splitWeakAyahs(finish.card, marksByAyah).filter((s) => s.score < 0.85);
     return weak.length <= 2 && weak.length * 2 <= items.length ? weak : [];
-  }, [activeCard, marksByAyah, uncheckedAyahs.length, items.length]);
+  }, [finish, marksByAyah, uncheckedAyahs.length, items.length]);
 
   // Explain each wrong word from the very letters the check compared it with.
   const diffHintsByIndex = useMemo(() => {
@@ -1007,98 +1176,50 @@ export function PracticeView({
   ]);
 
   const handleSplitWeakAyah = async (ayahNum: number) => {
-    setSaveError(null);
     try {
-      const single = newCard(
-        { surah: range.surah, from: ayahNum, to: ayahNum },
-        Date.now(),
-        { maxGapDays: settings.maxIntervalDays }
-      );
       const existing = await db.cards
         .filter((c) => c.range.surah === range.surah && c.range.from === ayahNum && c.range.to === ayahNum)
         .first();
-      if (!existing) await db.cards.put(single);
+      if (!existing) {
+        const alone = { surah: range.surah, from: ayahNum, to: ayahNum };
+        await db.cards.put(newCard(alone, Date.now(), { maxGapDays: settings.maxIntervalDays }));
+      }
       setSplitDone((prev) => new Set(prev).add(ayahNum));
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not save split card.');
+    } catch {
+      // The offer stays, to be tapped again.
     }
+  };
+
+  const goToNextAyah = (ordering = false) => {
+    const next = items[currentIndex + 1]!;
+    // Whoever put this ayah in order gets the next one the same way.
+    if (isUntouched(next)) {
+      setItems((prev) => prev.map((it, i) => (i === currentIndex + 1 ? { ...it, ordering } : it)));
+    }
+    setCurrentIndex(currentIndex + 1);
+    setStage(startsWithReading(next) ? 'read' : 'write');
+    setCueExpanded(false);
   };
 
   const handleAdvanceFromCheck = () => {
     if (currentIndex < items.length - 1) {
-      setCurrentIndex(currentIndex + 1);
-      setStage(startsWithReading(items[currentIndex + 1]) ? 'read' : 'write');
-      setCueExpanded(false);
-    } else {
-      setStage('rate');
+      goToNextAyah();
+      return;
     }
-  };
-
-  const handleRate = async (rating: Rating) => {
-    if (uncheckedAyahs.length > 0) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const rateNow = Date.now();
-      const attemptId = uid('att');
-      const primaryInput: Attempt['input'] = items.some((i) => i.inputType === 'paper')
-        ? 'paper'
-        : items.some((i) => i.inputType === 'canvas')
-          ? 'canvas'
-          : 'letters';
-      const attempt: Attempt = {
-        id: attemptId,
-        at: rateNow,
-        range,
-        input: primaryInput,
-        marks: allMarks,
-        hintsUsed: totalHints,
-        rating,
-      };
-
-      const nextCard = applyRating(activeCard, rating, rateNow, {
-        maxGapDays: settings.maxIntervalDays,
-      });
-
-      await db.transaction('rw', [db.attempts, db.cards, db.inkSnapshots], async () => {
-        await db.attempts.put(attempt);
-        await db.cards.put(nextCard);
-        for (const item of items) {
-          if (item.ink && item.ink.strokes.length > 0) {
-            await db.inkSnapshots.put({
-              id: uid('ink'),
-              attemptId,
-              surah: range.surah,
-              ayah: item.ayah,
-              at: rateNow,
-              ink: item.ink,
-            });
-          }
-        }
-      });
-
-      for (const item of items) {
-        await recordWordStats(range.surah, item.ayah, scoredResults(item), rateNow);
-      }
-
-      skipDraftSaveRef.current = true;
-      await clearDraft();
-      onComplete(range, rating === 'again', nextCard.due);
-    } catch (err) {
-      skipDraftSaveRef.current = false;
-      setSaveError(
-        err instanceof Error
-          ? `Could not save review: ${err.message}`
-          : 'Could not save review. Check device storage space.'
-      );
-    } finally {
-      setSaving(false);
-    }
+    // Unfinished work of an older version may hold an earlier ayah that was never marked.
+    const left = items.findIndex((it) => it.ayah === uncheckedAyahs[0]);
+    if (left !== -1) setCurrentIndex(left);
+    else void leave(true);
   };
 
   const handleDiscard = async () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
     skipDraftSaveRef.current = true;
+    await saveQueueRef.current;
     try {
+      const saved = savedRef.current;
+      if (saved) await removeFinished(saved.record, saved.before);
       await clearDraft();
     } catch {}
     onExit();
@@ -1181,6 +1302,29 @@ export function PracticeView({
     />
   );
 
+  const ordering = !!currentItem.ordering && activeInput === 'letters' && canOrder(currentItem, currentBundle.words);
+
+  // The reading step: one button that makes it a little harder each time.
+  const parts = hideParts(currentBundle.words);
+  const hidePart = Math.min(currentItem.hidePart ?? 0, parts.length - 1);
+  const partSize = parts[hidePart]!.to - parts[hidePart]!.from;
+  const steps = hideSteps(partSize, parts.length > 1);
+  const hideStep = Math.min(currentItem.hideStep ?? 0, steps);
+  const showPart = (part: number, step: number) => {
+    updateCurrentItem({ hidePart: part, hideStep: step });
+    if (part !== hidePart || (parts.length > 1 && hideStep === 0)) window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+  const easier =
+    steps === 0 || isReadingAgain(currentItem)
+      ? null
+      : hideStep < steps
+        ? { label: hideStep === 0 ? 'Hide words' : 'Hide more', act: () => showPart(hidePart, hideStep + 1) }
+        : hidePart < parts.length - 1
+          ? { label: 'Next part', act: () => showPart(hidePart + 1, 0) }
+          : ordering || !canOrder(currentItem, currentBundle.words)
+            ? null
+            : { label: 'Put in order', act: () => handleOrdering(true) };
+
   const correctCount = currentItem.results.filter((r) => r.mark === 'correct').length;
   const extraWords = currentItem.extraWords ?? [];
   const allCorrect =
@@ -1189,6 +1333,75 @@ export function PracticeView({
     correctCount === currentBundle.words.length;
   const nonCorrectResults = currentItem.results.filter((r) => r.mark !== 'correct');
   const renderedSwapPairs = new Set<string>();
+
+  const isLastAyah = currentIndex === items.length - 1;
+  const openAyahs = uncheckedAyahs.filter((a) => a !== currentItem.ayah);
+  const nextButton = (
+    <button
+      type="button"
+      className="btn btn-primary"
+      onClick={handleAdvanceFromCheck}
+      disabled={currentItem.results.length === 0 || undecidedCount > 0}
+      data-testid="check-next-btn"
+    >
+      <span>
+        {!isLastAyah
+          ? 'Next ayah'
+          : openAyahs.length > 0
+            ? `Mark ayah ${openAyahs[0]}`
+            : planMore
+              ? 'Continue'
+              : 'Done'}
+      </span>
+      <ArrowRight size={16} strokeWidth={1.6} aria-hidden="true" />
+    </button>
+  );
+
+  const backWhen = finish && comeBack ? whenInWords(comeBack.use.due, finish.at) : '';
+  const closing = finished && finish && comeBack && (
+    <div className="closing" data-testid="closing">
+      {weakSuggestions.map((s) => (
+        <div key={s.ayah} className="closing-line" data-testid={`weak-ayah-${s.ayah}`}>
+          <span>Ayah {s.ayah} was harder than the rest.</span>
+          {splitDone.has(s.ayah) ? (
+            <span className="muted">Added</span>
+          ) : (
+            <button type="button" className="text-btn" onClick={() => handleSplitWeakAyah(s.ayah)}>
+              Revise it alone too
+            </button>
+          )}
+        </div>
+      ))}
+      {saveError ? (
+        <div className="closing-line" role="alert" data-testid="save-error">
+          <span>Not saved yet. {saveError}</span>
+          <button type="button" className="text-btn" onClick={() => setSaveTry((n) => n + 1)}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <div className="closing-line is-main">
+          <span role="status" data-testid="closing-line">
+            {orderedAyahs.length === 0
+              ? `You will see this again ${backWhen}`
+              : orderedAyahs.length === items.length
+                ? `Back ${backWhen}, to write it with letters`
+                : orderedAyahs.length === 1
+                  ? `Back ${backWhen}, to write ayah ${orderedAyahs[0]} with letters`
+                  : `Back ${backWhen}, to write the rest with letters`}
+          </span>
+          <button type="button" className="text-btn" onClick={() => setChangeOpen(true)} data-testid="change-time-btn">
+            Change
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const timeLabel = (t: ReturnTime, i: number, own: number, at: number) => {
+    const when = t.due - at < 60_000 ? 'right away' : whenInWords(t.due, at);
+    return i === own ? when[0]!.toUpperCase() + when.slice(1) : `${i < own ? 'Sooner' : 'Later'}: ${when}`;
+  };
 
   return (
     <div className="practice-screen">
@@ -1233,7 +1446,7 @@ export function PracticeView({
               <span>Read</span>
             </button>
           )}
-          {(stage === 'write' || stage === 'cue') && (
+          {(stage === 'write' || stage === 'cue') && !ordering && (
             <button
               type="button"
               className="tool-btn tool-btn-labelled"
@@ -1322,6 +1535,33 @@ export function PracticeView({
           </p>
         )}
 
+        {stage === 'write' && activeInput === 'letters' && canOrder(currentItem, currentBundle.words) && (
+          <div className="sheet-option-group">
+            <span className="settings-group-title">This ayah</span>
+            <div className="sheet-option-list" role="radiogroup" aria-label="How to answer this ayah">
+              {([
+                { id: false, label: 'Write it with letters', desc: 'The real test of your memory' },
+                { id: true, label: 'Put the words in order', desc: 'Quicker, and it comes back soon to be written' },
+              ]).map((opt) => (
+                <button
+                  key={String(opt.id)}
+                  type="button"
+                  className={`sheet-option-btn ${ordering === opt.id ? 'is-active' : ''}`}
+                  aria-pressed={ordering === opt.id}
+                  data-testid={`opt-answer-${opt.id ? 'order' : 'letters'}`}
+                  onClick={() => ordering !== opt.id && handleOrdering(opt.id)}
+                >
+                  <div className="stack-xs">
+                    <span className="sheet-option-title">{opt.label}</span>
+                    <span className="sheet-option-desc">{opt.desc}</span>
+                  </div>
+                  {ordering === opt.id && <Check size={16} strokeWidth={2} color="var(--accent-deep)" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
           <div className="sheet-option-group">
             <span className="settings-group-title">Marks level</span>
             <div className="sheet-option-list" role="radiogroup" aria-label="Keyboard level">
@@ -1405,26 +1645,37 @@ export function PracticeView({
       {stage === 'read' && (
         <section className="read-stage" aria-label="Read the ayah" data-testid="read-stage">
           <div className="read-scroll">
-            <p className="read-tip">
-              {currentItem.looks
-                ? 'Looking counts as a hint.'
-                : 'Read it until you can say it without looking.'}
-            </p>
+            {hideStep > 0 || hidePart > 0 ? (
+              <p className="read-tip">
+                Tap a blank to see it.
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => updateCurrentItem({ hideStep: 0, hidePart: 0 })}
+                  data-testid="show-all-btn"
+                >
+                  Show all
+                </button>
+              </p>
+            ) : (
+              <p className="read-tip">
+                {currentItem.looks ? 'Looking counts as a hint.' : 'Read it until you can say it without looking.'}
+              </p>
+            )}
             {prevTailText && (
               <div className="stack-xs read-prev">
                 <span className="muted" style={{ fontSize: '0.75rem' }}>{currentBundle.prevLabel}</span>
                 <div className="ar-text" dir="rtl" lang="ar">{prevTailText}</div>
               </div>
             )}
-            <div
-              className={`read-ayah ${currentBundle.words.length > 40 ? 'is-long' : ''}`}
-              dir="rtl"
-              lang="ar"
-              data-testid="read-ayah"
-            >
-              {currentBundle.words.map((w) => wordHafs(w)).join(' ')}
-            </div>
-            {(settings.cueLang === 'bn' ? bnDisplay : enDisplay) && (
+            <ReadingAyah
+              words={currentBundle.words}
+              parts={parts}
+              step={hideStep}
+              part={hidePart}
+              onPart={(part) => showPart(part, 0)}
+            />
+            {(parts.length === 1 || hideStep + hidePart === 0) && (settings.cueLang === 'bn' ? bnDisplay : enDisplay) && (
               <p className="read-translation" lang={settings.cueLang}>
                 {settings.cueLang === 'bn' ? bnDisplay : enDisplay}
               </p>
@@ -1432,20 +1683,52 @@ export function PracticeView({
           </div>
           <div className="read-bar">
             {player('read')}
-            <button
-              type="button"
-              className="btn btn-primary read-hide-btn"
-              onClick={() => setStage('write')}
-              data-testid="hide-and-write-btn"
-            >
-              Hide and write
-            </button>
+            <div className="read-actions">
+              {easier && (
+                <button type="button" className="btn" onClick={easier.act} data-testid="hide-more-btn">
+                  {easier.label}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setStage('write')}
+                data-testid="hide-and-write-btn"
+              >
+                {isReadingAgain(currentItem) ? 'Continue' : ordering ? 'Put in order' : 'Write'}
+              </button>
+            </div>
           </div>
         </section>
       )}
 
+      {(stage === 'write' || stage === 'cue') && ordering && (
+        <WordOrder
+          key={currentItem.ayah}
+          words={currentBundle.words}
+          seed={range.surah * 1000 + currentItem.ayah}
+          cue={settings.cueLang === 'bn' ? bnDisplay : enDisplay}
+          cueLang={settings.cueLang}
+          prevLabel={currentBundle.prevLabel}
+          prevTailText={prevTailText}
+          haptics={settings.haptics}
+          tiles={currentItem.tiles}
+          misses={currentItem.tileMisses}
+          finishLabel={currentIndex < items.length - 1 ? 'Next ayah' : 'Finish'}
+          onChange={(update) =>
+            setItems((prev) =>
+              prev.map((item, idx) =>
+                idx === currentIndex ? { ...item, ...update(item.tiles ?? [], item.tileMisses ?? []) } : item
+              )
+            )
+          }
+          onUseLetters={() => handleOrdering(false)}
+          onFinish={handleOrderFinished}
+        />
+      )}
+
       {/* Write stage: Letters (default) */}
-      {(stage === 'write' || stage === 'cue') && activeInput === 'letters' && (
+      {(stage === 'write' || stage === 'cue') && activeInput === 'letters' && !ordering && (
         <LettersPractice
           words={currentBundle.words}
           enCue={enDisplay}
@@ -1487,6 +1770,7 @@ export function PracticeView({
             }
           }}
           onCheck={handleCheckLetters}
+          onOrder={canOrder(currentItem, currentBundle.words) ? () => handleOrdering(true) : undefined}
           prevLabel={currentBundle.prevLabel}
           prevTailText={prevTailText}
           joiningNote={joiningNote}
@@ -1652,8 +1936,14 @@ export function PracticeView({
       {stage === 'check' && activeInput === 'letters' && (
         <div className="check-stage" data-testid="letters-check-results">
           <div className="check-scroll">
-            <div className={`check-status-line ${allCorrect ? 'is-perfect' : ''}`} data-testid="check-status">
-              {allCorrect ? (
+            <div className={`check-status-line ${allCorrect && !currentItem.onlyOrdered ? 'is-perfect' : ''}`} data-testid="check-status">
+              {currentItem.onlyOrdered ? (
+                <span>
+                  {allCorrect
+                    ? 'Every word in its place'
+                    : `${correctCount} of ${currentBundle.words.length} in place at the first tap`}
+                </span>
+              ) : allCorrect ? (
                 <>
                   <span className="check-perfect-icon" aria-hidden="true">
                     <Check size={20} strokeWidth={2} />
@@ -1699,10 +1989,13 @@ export function PracticeView({
                     <button
                       type="button"
                       className={`check-run-word is-${mark}`}
+                      disabled={currentItem.onlyOrdered}
                       onClick={() => setMarkTarget(index)}
                       data-testid={`check-word-${index}`}
                       data-mark={mark}
-                      aria-label={`Word ${index + 1}: ${markLabel(mark)}. Tap to change.`}
+                      aria-label={
+                        currentItem.onlyOrdered ? wordHafs(word) : `Word ${index + 1}: ${markLabel(mark)}. Tap to change.`
+                      }
                     >
                       {wordHafs(word)}
                     </button>
@@ -1723,7 +2016,7 @@ export function PracticeView({
 
             {player('result')}
 
-            {settings.composeLevel === 'letters' && !settings.hasSeenAutoSignsTip && correctCount > 0 && (
+            {settings.composeLevel === 'letters' && !currentItem.onlyOrdered && !settings.hasSeenAutoSignsTip && correctCount > 0 && (
               <div className="context-tip compose-auto-tip" role="status" data-testid="auto-signs-tip">
                 <span>
                   The small signs are added for you. To write them yourself, turn on vowel marks.
@@ -1752,7 +2045,7 @@ export function PracticeView({
               </div>
             )}
 
-            {settings.composeLevel === 'full' && !settings.hasSeenFullAutoMarksTip && !marksJustEnabled && ayahHasAutoSigns && (
+            {settings.composeLevel === 'full' && !settings.hasSeenFullAutoMarksTip && !marksJustEnabled && !currentItem.onlyOrdered && ayahHasAutoSigns && (
               <div className="context-tip compose-auto-tip" role="status" data-testid="full-auto-marks-tip">
                 <span>
                   Marks without a key (like alif wasla, madd, and pause signs) attach by themselves. You never need to type them.
@@ -1771,7 +2064,7 @@ export function PracticeView({
             )}
 
             {/* Below: words that were not correct, swapped pairs, and extra words */}
-            {(nonCorrectResults.length > 0 || extraWords.length > 0) && (
+            {!currentItem.onlyOrdered && (nonCorrectResults.length > 0 || extraWords.length > 0) && (
               <div className="check-errors-list" aria-label="Words to review">
                 {nonCorrectResults.map((res) => {
                   const word = currentBundle.words[res.index];
@@ -1951,18 +2244,16 @@ export function PracticeView({
           </div>
 
           <div className="check-bottom-bar">
-            <button type="button" className="btn btn-quiet" onClick={() => setStage('write')}>
-              Edit
-            </button>
+            {closing}
             <button
               type="button"
-              className="btn btn-primary"
-              onClick={handleAdvanceFromCheck}
-              data-testid="continue-to-rate-btn"
+              className="btn btn-quiet"
+              onClick={() => (currentItem.onlyOrdered ? handleOrdering(false) : setStage('write'))}
+              data-testid="check-back-btn"
             >
-              <span>{currentIndex < items.length - 1 ? 'Next ayah' : 'Finish'}</span>
-              <ArrowRight size={16} strokeWidth={1.6} aria-hidden="true" />
+              {currentItem.onlyOrdered ? 'Write it now' : 'Edit'}
             </button>
+            {nextButton}
           </div>
         </div>
       )}
@@ -2104,19 +2395,12 @@ export function PracticeView({
 
               {player('result')}
 
+              {closing}
               <div className="row-between" style={{ paddingTop: 6 }}>
                 <button type="button" className="btn btn-quiet" onClick={() => setStage('write')}>
                   Back
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleAdvanceFromCheck}
-                  data-testid="continue-to-rate-btn"
-                >
-                  <span>{currentIndex < items.length - 1 ? 'Next ayah' : 'Finish'}</span>
-                  <ArrowRight size={15} strokeWidth={1.6} aria-hidden="true" />
-                </button>
+                {nextButton}
               </div>
             </section>
           </div>
@@ -2259,94 +2543,61 @@ export function PracticeView({
         )}
       </BottomSheet>
 
-      {/* Rate stage */}
-      {stage === 'rate' && (
-        <section className="rating-panel" aria-label="Rate this range">
-          <div className="stack-xs">
-            <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 500 }}>
-              How well did you know {formatRange(range)}?
-            </h2>
-            <p className="secondary tabular" style={{ margin: 0, fontSize: '0.875rem' }} data-testid="rate-summary">
-              {allMarks.filter((m) => m === 'correct').length} of {allMarks.length} words right
-              {items.some((i) => i.firstResults) ? ' on the first try' : ''}
-              {totalHints > 0 ? ` · ${totalHints} ${totalHints === 1 ? 'hint' : 'hints'}` : ''}
-            </p>
-            <p className="muted" style={{ margin: 0, fontSize: '0.8125rem' }}>
-              Your answer decides when it comes back. We suggest{' '}
-              <strong style={{ fontWeight: 500, color: 'var(--text)' }}>
-                {suggested.rating[0].toUpperCase() + suggested.rating.slice(1)}
-              </strong>
-              .
-            </p>
-          </div>
-
-          {uncheckedAyahs.length > 0 && (
-            <div className="notice notice-warn" role="alert">
-              Ayah{uncheckedAyahs.length > 1 ? 's' : ''} {uncheckedAyahs.join(', ')} not checked yet.
+      <BottomSheet
+        open={changeOpen}
+        title={`When to see ${formatRange(range)} again`}
+        onClose={() => setChangeOpen(false)}
+        testId="change-time-sheet"
+      >
+        {finish && comeBack && (
+          <>
+            <div className="sheet-option-list" role="radiogroup" aria-label="When to see it again">
+              {comeBack.times.map((t, i) => {
+                const active = t === comeBack.use;
+                return (
+                  <button
+                    key={t.rating}
+                    type="button"
+                    className={`sheet-option-btn ${active ? 'is-active' : ''}`}
+                    aria-pressed={active}
+                    data-testid={`time-${t.rating}`}
+                    data-own={i === comeBack.own || undefined}
+                    onClick={() => {
+                      setPickedTime(t.rating);
+                      setChangeOpen(false);
+                    }}
+                  >
+                    <span className="sheet-option-title">{timeLabel(t, i, comeBack.own, finish.at)}</span>
+                    <span className="sheet-option-desc tabular">{t.due - finish.at < 60_000 ? '' : exactWhen(t.due, finish.at)}</span>
+                  </button>
+                );
+              })}
             </div>
-          )}
-
-          {saveError && (
-            <div className="notice notice-error" role="alert">
-              {saveError}
+            <div className="closing-line">
+              <span className="muted tabular" data-testid="practice-summary">
+                {orderedAyahs.length === items.length
+                  ? 'Words put in order'
+                  : `${allMarks.filter((m) => m === 'correct').length} of ${allMarks.length} words right${
+                      items.some((i) => i.firstResults) ? ' on the first try' : ''
+                    }`}
+                {totalHints > 0 && orderedAyahs.length < items.length
+                  ? ` · ${totalHints} ${totalHints === 1 ? 'hint' : 'hints'}`
+                  : ''}
+              </span>
+              <button
+                type="button"
+                className="btn btn-quiet btn-sm"
+                onClick={() => {
+                  setChangeOpen(false);
+                  setDiscardOpen(true);
+                }}
+              >
+                Discard
+              </button>
             </div>
-          )}
-
-          {weakSuggestions.length > 0 && (
-            <div className="stack-sm" aria-label="Weak ayah suggestions">
-              {weakSuggestions.map((s) => (
-                <div key={s.ayah} className="draft-strip" data-testid={`weak-ayah-${s.ayah}`}>
-                  <span className="tabular" style={{ flex: '1 1 180px' }}>
-                    Ayah {s.ayah} was harder than the rest. Practise it on its own too?
-                  </span>
-                  {splitDone.has(s.ayah) ? (
-                    <span className="muted" style={{ fontSize: '0.8125rem' }}>Added</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => handleSplitWeakAyah(s.ayah)}
-                    >
-                      Add ayah {s.ayah}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="rating-grid">
-            {(['again', 'hard', 'good', 'easy'] as Rating[]).map((r) => {
-              const isSuggested = suggested.rating === r;
-              const labelText = r[0].toUpperCase() + r.slice(1);
-              return (
-                <button
-                  key={r}
-                  type="button"
-                  className={`rating-btn ${isSuggested ? 'is-suggested' : ''}`}
-                  onClick={() => handleRate(r)}
-                  disabled={saving || uncheckedAyahs.length > 0}
-                  data-testid={`rate-btn-${r}`}
-                >
-                  <span className="rating-title">{labelText}</span>
-                  <span className="rating-meta tabular">
-                    {formatWhen(previews[r], now)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="row-between">
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => setStage('check')}>
-              Back to check
-            </button>
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => setDiscardOpen(true)}>
-              Discard
-            </button>
-          </div>
-        </section>
-      )}
+          </>
+        )}
+      </BottomSheet>
 
       <ConfirmSheet
         open={earlyCheckOpen}
@@ -2365,7 +2616,7 @@ export function PracticeView({
       <ConfirmSheet
         open={discardOpen}
         title="Discard this practice?"
-        text={`Your writing for ${formatRange(range)} will be deleted and not counted.`}
+        text={`This practice of ${formatRange(range)} will be deleted and not counted.`}
         cancelLabel="Keep it"
         confirmLabel="Discard"
         onCancel={() => setDiscardOpen(false)}

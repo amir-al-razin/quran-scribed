@@ -202,7 +202,8 @@ test('Android back closes sheets and steps back within practice without leaving 
   await expect(page.getByTestId('surah-range-sheet')).toBeHidden();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
 
-  await startPractice(page, { surah: 112, from: 1, to: 1 });
+  // Two ayahs: the result of the last one is the end of the practice, where Back leads Home.
+  await startPractice(page, { surah: 112, from: 1, to: 2 });
   await page.getByTestId('practice-options-btn').click();
   await expect(page.getByTestId('practice-options-sheet')).toBeVisible();
   await page.goBack();

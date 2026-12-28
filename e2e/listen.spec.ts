@@ -50,7 +50,7 @@ test('listening while reading: nothing before Play, pause, and silence when the 
   await listen(page).click();
   await expect(listen(page)).toHaveText('Pause');
   expect(audio.asked).toEqual(['112001']);
-  await page.getByTestId('continue-to-rate-btn').click(); // the next ayah is another sound
+  await page.getByTestId('check-next-btn').click(); // the next ayah is another sound
   await expect(listen(page)).toHaveText('Listen');
   expect(await sound(page)).toMatchObject({ playing: false, elements: 1 });
 

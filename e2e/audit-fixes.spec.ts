@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { drawStroke, openHome, openSurahSheet, startPractice, typeWordKeys, checkLetters } from './helpers';
+import { drawStroke, openHome, openSurahSheet, startPractice, typeWordKeys, checkLetters, expectChoice } from './helpers';
 
 const OUT_DIR = resolve(process.cwd(), 'docs/screenshots/v2/audit');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -35,10 +35,8 @@ test('S1: extra word is flagged at its place, blocks Every word right, and lower
   await expect(page.locator('[data-testid^="check-extra-"]').first()).toBeVisible();
   await shot(page, 's1-extra-word-390x844-light');
 
-  // Must lower score on rating screen and suggest Hard (not Good).
-  await page.getByTestId('continue-to-rate-btn').click();
-  await expect(page.getByTestId('rate-btn-hard')).toHaveClass(/is-suggested/);
-  await expect(page.getByTestId('rate-summary')).toContainText('4 of 5 words right');
+  // Must lower the score and bring the portion back sooner (hard, not good).
+  await expectChoice(page, 'hard', '4 of 5 words right');
   await expect(page.getByText(/0\.85|0\.60|1\.00/)).toHaveCount(0);
   await shot(page, 'm6-rating-hard-390x844-light');
 });
@@ -94,7 +92,7 @@ test('M1-M8 UI checks and screenshots at 390x844 and 360x740 light and dark', as
   await decline.waitFor({ state: 'visible', timeout: 800 }).catch(() => {});
   if (await decline.isVisible().catch(() => false)) await decline.click();
   await expect(page.getByTestId('check-words-area')).toBeVisible();
-  const nextBtnBox = await page.getByTestId('continue-to-rate-btn').boundingBox();
+  const nextBtnBox = await page.getByTestId('check-next-btn').boundingBox();
   expect((nextBtnBox?.y ?? 9999) + (nextBtnBox?.height ?? 0)).toBeLessThanOrEqual(844);
   await shot(page, 'm3-selfcheck-390x844-light');
   await page.getByRole('button', { name: 'Back to home' }).click();
@@ -131,8 +129,7 @@ test('M1-M8 UI checks and screenshots at 390x844 and 360x740 light and dark', as
 
   // M1: Progress labels Portions due vs ayahs due
   await page.getByRole('button', { name: 'Rest are correct' }).click();
-  await page.getByTestId('continue-to-rate-btn').click();
-  await page.getByTestId('rate-btn-good').click();
+  await page.getByTestId('check-next-btn').click();
   await page.locator('.bottom-nav').getByRole('button', { name: 'Progress' }).click();
   await expect(page.getByText('Portions due')).toBeVisible();
   await expect(page.getByText(/\d+ of \d+ remembered/)).toBeVisible();

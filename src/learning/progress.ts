@@ -229,7 +229,8 @@ export function last14Days(attempts: Attempt[], now: TimeInput): DayStat[] {
     const stat = stats[index];
     stat.sessions += 1;
     stat.ayahsWritten += rangeLength(attempt.range);
-    if (Array.isArray(attempt.marks)) {
+    // Words that were only put in order were not written.
+    if (Array.isArray(attempt.marks) && attempt.input !== 'words') {
       for (const mark of attempt.marks) {
         if (mark === 'correct') stat.wordsCorrect += 1;
       }

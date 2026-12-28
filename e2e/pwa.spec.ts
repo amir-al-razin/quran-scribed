@@ -143,7 +143,6 @@ test('Install app entry in Settings and one dismissible Home offer only after fi
 
   await startPractice(page, { surah: 112, from: 1, to: 1, method: 'canvas' });
   await finishHandwritingAyahs(page, 1);
-  await page.getByTestId('rate-btn-good').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
   await expect(page.getByTestId('install-offer')).toBeVisible();
   await page.getByTestId('dismiss-install-btn').click();

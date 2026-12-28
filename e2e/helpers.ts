@@ -133,8 +133,15 @@ export async function finishHandwritingAyahs(page: Page, ayahCount: number): Pro
     }
     await expect(page.getByTestId('check-words-area')).toBeVisible();
     await page.getByRole('button', { name: 'Rest are correct' }).click();
-    await page.getByTestId('continue-to-rate-btn').click();
+    await page.getByTestId('check-next-btn').click();
   }
+}
+
+/** What the app chose for the finished practice, with the summary it is based on. */
+export async function expectChoice(page: Page, rating: 'again' | 'hard' | 'good' | 'easy', summary: string): Promise<void> {
+  await page.getByTestId('change-time-btn').click();
+  await expect(page.getByTestId(`time-${rating}`)).toHaveAttribute('data-own', 'true');
+  await expect(page.getByTestId('practice-summary')).toContainText(summary);
 }
 
 /** Leave the reading step of a new ayah. */
@@ -170,7 +177,7 @@ export async function answerAyah(page: Page, surah: number, ayah: number): Promi
   await toWriting(page);
   await completeLettersAyah(page, ayahWords(surah, ayah));
   await checkLetters(page);
-  await page.getByTestId('continue-to-rate-btn').click();
+  await page.getByTestId('check-next-btn').click();
 }
 
 /** A quiet tone as a WAV file, so no test needs the internet. */

@@ -73,9 +73,8 @@ test('handwriting flow with cue, hint, strokes, manual marks, rating and queue',
   await page.getByRole('button', { name: 'Rest are correct' }).click();
   await expect(page.getByTestId('word-chip-1')).toHaveAttribute('data-mark', 'correct');
 
-  await page.getByTestId('continue-to-rate-btn').click();
-  await expect(page.getByRole('heading', { name: /How well did you know 1:1/i })).toBeVisible();
-  await page.getByTestId('rate-btn-hard').click();
+  await expect(page.getByTestId('closing-line')).toContainText('You will see this again');
+  await page.getByTestId('check-next-btn').click();
 
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
   // Practised a moment ago, so it rests until its next step instead of being asked again at once.
@@ -361,12 +360,10 @@ test('home due list renders in mushaf order; mushaf shows meta and app surah pic
 
   await startPractice(page, { surah: 114, from: 6, to: 6, method: 'canvas' });
   await finishHandwritingAyahs(page, 1);
-  await page.getByTestId('rate-btn-hard').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
 
   await startPractice(page, { surah: 114, from: 4, to: 6, method: 'canvas' });
   await finishHandwritingAyahs(page, 3);
-  await page.getByTestId('rate-btn-hard').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
 
   await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('114:4-6');
@@ -465,7 +462,6 @@ test('backup export and import round trip with broken file guard', async ({ page
   await openHome(page);
   await startPractice(page, { surah: 1, from: 1, to: 1, method: 'canvas' });
   await finishHandwritingAyahs(page, 1);
-  await page.getByTestId('rate-btn-good').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
 
   await goTab(page, 'Settings');
@@ -526,7 +522,6 @@ test('makes zero requests to any foreign origin across all screens', async ({ pa
   await openHome(page);
   await startPractice(page, { surah: 1, from: 1, to: 1, method: 'canvas' });
   await finishHandwritingAyahs(page, 1);
-  await page.getByTestId('rate-btn-good').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
 
   await goTab(page, 'Mushaf');
@@ -600,9 +595,9 @@ test('first handwriting use offers automatic check plainly; declining leaves neu
     await expect(chip).toContainText('Please check');
   }
   await expect(page.getByTestId('handwriting-auto-note')).toHaveCount(0);
-  await page.getByTestId('continue-to-rate-btn').click();
-  await expect(page.getByTestId('rate-btn-good')).toBeDisabled();
-  await expect(page.getByText(/not checked yet/i)).toBeVisible();
+  // The user's own marks come first: nothing is finished or saved before them.
+  await expect(page.getByTestId('check-next-btn')).toBeDisabled();
+  await expect(page.getByTestId('closing-line')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -683,9 +678,8 @@ test('cancelled model download can retry; real model checks a drawn page conserv
   }
 
   await page.getByRole('button', { name: 'Rest are correct' }).click();
-  await page.getByTestId('continue-to-rate-btn').click();
-  await expect(page.getByTestId('rate-btn-good')).toBeEnabled();
-  await page.getByTestId('rate-btn-good').click();
+  await expect(page.getByTestId('check-next-btn')).toBeEnabled();
+  await page.getByTestId('check-next-btn').click();
   await expect(page.getByTestId('surah-search-input')).toBeVisible();
 
   await goTab(page, 'Settings');
