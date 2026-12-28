@@ -341,3 +341,28 @@ for (const width of [360, 430]) {
     await check('[data-testid=plan-change-sheet]');
   });
 }
+
+test('a late save never brings finished practice back as unfinished', async ({ page }) => {
+  // Rate at once, and hold the page while the draft is deleted, so the delayed save is overdue right then.
+  await page.addInitScript(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (key) {
+      const request = remove.call(this, key);
+      if (this.name === 'drafts') for (const until = performance.now() + 200; performance.now() < until; );
+      return request;
+    };
+    new MutationObserver((_, watcher) => {
+      const rate = document.querySelector<HTMLButtonElement>('[data-testid="rate-btn-good"]');
+      if (!rate) return;
+      watcher.disconnect();
+      rate.click();
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await openHome(page);
+  await startPractice(page, { surah: 113, from: 1, to: 1 });
+  await answerAyah(page, 113, 1).catch(() => {}); // the rating may be gone before the helper sees it
+  await expect(page.getByTestId('home-progress-line')).toContainText('1 ayah practised');
+  await page.waitForTimeout(300);
+  expect(await count(page, 'drafts')).toBe(0);
+  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toHaveCount(0);
+});

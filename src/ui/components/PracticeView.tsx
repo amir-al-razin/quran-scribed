@@ -407,6 +407,8 @@ export function PracticeView({
     if (loading) return;
     if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
     draftTimerRef.current = window.setTimeout(() => {
+      // Finished or discarded meanwhile: saving now would bring it back as unfinished.
+      if (skipDraftSaveRef.current) return;
       void saveDraft({
         mode,
         range,
@@ -1083,6 +1085,7 @@ export function PracticeView({
       await clearDraft();
       onComplete(range, rating === 'again', nextCard.due);
     } catch (err) {
+      skipDraftSaveRef.current = false;
       setSaveError(
         err instanceof Error
           ? `Could not save review: ${err.message}`
