@@ -327,6 +327,27 @@ export function updateSettings(patch: Partial<Omit<AppSettings, 'id'>>): Promise
   return run;
 }
 
+/**
+ * Whether an ayah holds something the user would miss: letters, words in place, strokes, a photo, a
+ * check, or a hiding step. Opening, reading or listening leaves nothing.
+ */
+export function holdsWork(item: DraftAyahItem): boolean {
+  return (
+    !!item.typedWords?.some((w) => w.keys.length > 0) ||
+    !!item.tiles?.length ||
+    !!item.ink?.strokes.length ||
+    !!item.paperImageDataUrl ||
+    !!item.results?.length ||
+    !!item.firstResults?.length ||
+    !!item.hideStep ||
+    !!item.hidePart
+  );
+}
+
+export function isUnfinished(draft: Pick<PracticeDraft, 'items'> | null | undefined): boolean {
+  return !!draft?.items?.some(holdsWork);
+}
+
 export async function saveDraft(draft: Omit<PracticeDraft, 'id' | 'updatedAt'>): Promise<void> {
   await db.drafts.put({
     ...draft,
@@ -335,8 +356,10 @@ export async function saveDraft(draft: Omit<PracticeDraft, 'id' | 'updatedAt'>):
   });
 }
 
+/** The unfinished practice. Older versions also saved ayahs that were only opened; those are none. */
 export async function loadDraft(): Promise<PracticeDraft | null> {
-  return (await db.drafts.get('active')) ?? null;
+  const draft = await db.drafts.get('active');
+  return draft && isUnfinished(draft) ? draft : null;
 }
 
 export async function clearDraft(): Promise<void> {

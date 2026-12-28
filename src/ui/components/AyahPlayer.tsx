@@ -16,6 +16,7 @@ import {
   type RepeatCount,
 } from '../../audio/player';
 import { getReciter, RECITERS } from '../../audio/reciters';
+import { portionName } from '../utils/planText';
 import { BottomSheet } from './BottomSheet';
 
 export type AudioSettings = Pick<AppSettings, 'reciter' | 'audioRepeat' | 'audioSpeed'>;
@@ -28,8 +29,7 @@ export function repeatLabel(count: RepeatCount): string {
 }
 
 export function ayahTitle(surahs: SurahMeta[], ayah: AyahRef): string {
-  const name = surahs.find((s) => s.n === ayah.surah)?.nameEn ?? `Surah ${ayah.surah}`;
-  return `${name} ${ayah.surah}:${ayah.ayah}`;
+  return portionName(surahs, { surah: ayah.surah, from: ayah.ayah, to: ayah.ayah });
 }
 
 /** Play, Pause, or say that it is loading. Pressing it while loading cancels. */

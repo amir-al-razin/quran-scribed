@@ -57,7 +57,7 @@ test('listening while reading: nothing before Play, pause, and silence when the 
   await listen(page).click();
   await expect(listen(page)).toHaveText('Pause');
   await page.getByTestId('practice-home-btn').click();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   expect((await sound(page)).playing).toBe(false);
 });
 
@@ -104,13 +104,19 @@ test('repeat, speed and reciter work and are remembered', async ({ page }) => {
 
   await page.getByTestId('practice-home-btn').click();
   await go(page, 'Settings');
-  const row = page.getByRole('region', { name: 'Listening' });
+  const row = page.getByRole('region', { name: 'Listening and reading' });
   await expect(row).toContainText('Mishari Rashid Al-Afasy');
-  await expect(row).toContainText('Repeats until stopped, slower');
   await page.getByTestId('settings-reciter-btn').click();
   await page.getByTestId('reciter-minshawi').click();
   await page.keyboard.press('Escape');
   await expect(row).toContainText('Mohamed Siddiq Al-Minshawi');
+
+  // The player keeps all three choices, also after the app was closed.
+  await openHome(page);
+  await startPractice(page, { surah: 112, from: 1, to: 1, readFirst: true });
+  await expect(page.getByTestId('player-repeat')).toHaveText('∞');
+  await expect(page.getByTestId('player-speed')).toContainText('0.75');
+  await expect(page.getByTestId('player-reciter')).toHaveText('Al-Minshawi');
 });
 
 test('offline and failed loading say so, and Retry works', async ({ page, context }) => {

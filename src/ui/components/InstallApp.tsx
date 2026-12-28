@@ -13,7 +13,7 @@ export function InstallAppActions({ info, compact = false }: InstallAppProps) {
     return (
       <button
         type="button"
-        className={`btn btn-sm btn-primary ${compact ? 'btn-compact' : ''}`}
+        className={`btn btn-sm ${compact ? '' : 'btn-primary'}`}
         onClick={() => void promptInstall()}
         data-testid="install-app-btn"
       >

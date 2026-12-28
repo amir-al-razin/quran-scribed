@@ -18,7 +18,7 @@ test('first load is usable within about 3 seconds on 4x CPU and slow 4G; only fi
 
   const started = Date.now();
   await page.goto('/#skip-onboarding', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('surah-search-input')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('choose-surah')).toBeVisible({ timeout: 15_000 });
   const usableMs = Date.now() - started;
   expect(usableMs, `first screen took ${usableMs}ms`).toBeLessThanOrEqual(3500);
 
@@ -37,6 +37,7 @@ test('first load is usable within about 3 seconds on 4x CPU and slow 4G; only fi
   expect(beforeReady).toEqual([]);
 
   // A key press under the same 4x CPU slowdown still responds promptly.
+  await page.getByTestId('choose-surah').click();
   await page.getByTestId('surah-search-input').fill('112');
   await page.getByTestId('surah-row-112').click();
   await page.getByLabel('From ayah').fill('1');

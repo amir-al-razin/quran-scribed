@@ -19,44 +19,38 @@ test('fresh install onboarding shows only English translation', async ({ page })
   expect(text ?? '').not.toMatch(/[\u0980-\u09FF]/);
 });
 
-test('fresh Home on 360x740 explains the app, peeks surah list, hides 0 due, and aligns rows with search', async ({ page }) => {
+test('fresh Home on 360x740 explains the app, starts in one tap, hides 0 due, and the list lines up with its search', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await openHome(page);
 
   await expect(page.getByTestId('home-intro')).toBeVisible();
   await expect(page.getByTestId('home-start-112')).toBeVisible();
-  await expect(page.getByText('Choose a surah to memorise')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toHaveText('Choose another surah');
   await expect(page.getByText('0 due')).toHaveCount(0);
   await expect(page.getByText('Local only')).toHaveCount(0);
-
-  // Al-Fatihah must not be preselected
-  await expect(page.getByTestId('surah-row-1')).not.toHaveClass(/is-selected/);
 
   // Real preview rendered with Arabic from 112:1 and letter keys
   await expect(page.locator('.home-preview-word').first()).toBeVisible();
   await expect(page.locator('.home-preview-key').first()).toBeVisible();
 
-  const metrics = await page.evaluate(() => {
-    const search = document.querySelector('[data-testid="surah-search-input"]')!.getBoundingClientRect();
-    const row1 = document.querySelector('[data-testid="surah-row-1"]')!.getBoundingClientRect();
-    const startBtn = document.querySelector('[data-testid="home-start-112"]')!.getBoundingClientRect();
-    return {
-      searchLeft: Math.round(search.left),
-      searchRight: Math.round(search.right),
-      rowLeft: Math.round(row1.left),
-      rowRight: Math.round(row1.right),
-      rowTop: Math.round(row1.top),
-      startBottom: Math.round(startBtn.bottom),
-      bottomNavTop: Math.round(document.querySelector('.bottom-nav')!.getBoundingClientRect().top),
-    };
-  });
+  // The way to start, and the way to another surah, are visible without scrolling.
+  const above = (id: string) =>
+    page.evaluate((id) => {
+      const nav = document.querySelector('.bottom-nav')!.getBoundingClientRect().top;
+      return nav - document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect().bottom;
+    }, id);
+  expect(await above('home-start-112')).toBeGreaterThan(0);
+  expect(await above('choose-surah')).toBeGreaterThan(0);
+
+  await page.getByTestId('choose-surah').click();
+  // Al-Fatihah must not be preselected
+  await expect(page.getByTestId('surah-row-1')).not.toHaveClass(/is-selected/);
 
   // Surah rows share the same left and right margins as the search box.
-  expect(Math.abs(metrics.rowLeft - metrics.searchLeft)).toBeLessThanOrEqual(1);
-  expect(Math.abs(metrics.rowRight - metrics.searchRight)).toBeLessThanOrEqual(1);
-  // CTA and top of surah list are visible above the bottom nav without scrolling.
-  expect(metrics.startBottom).toBeLessThan(metrics.bottomNavTop);
-  expect(metrics.rowTop).toBeLessThan(metrics.bottomNavTop);
+  const search = (await page.getByTestId('surah-search-input').boundingBox())!;
+  const row = (await page.getByTestId('surah-row-1').boundingBox())!;
+  expect(Math.abs(row.x - search.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(row.x + row.width - search.x - search.width)).toBeLessThanOrEqual(1);
 });
 
 test('Settings has only English and Bangla; switching to Bangla shows only Bangla in practice', async ({ page }) => {
@@ -151,7 +145,7 @@ test('saved cueLang both migrates to en without losing practice history or draft
   await page.reload();
   // Returning user: no intro, draft and due card preserved.
   await expect(page.getByTestId('home-intro')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('112:2');
+  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('Al-Ikhlas, ayah 2');
   await expect(page.getByRole('region', { name: 'Revision queue' })).toContainText('1 portion due');
   await expect(page.getByTestId('home-progress-line')).toBeVisible();
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { checkLetters, expectChoice, hideAndWrite, openHome, startPractice, typeWordKeys } from './helpers';
+import { checkLetters, expectChoice, hideAndWrite, openHome, startPractice, typeWordKeys, openMore } from './helpers';
 
 const word = (letters: string) => [...letters].map((l) => `L:${l}`);
 const space = (page: Page) => page.getByTestId('kb-space').dispatchEvent('pointerdown');
@@ -46,7 +46,7 @@ test('a new ayah is read first, then hidden; reading again counts as a hint', as
   await expectChoice(page, 'hard', '6 of 6 words right on the first try · 1 hint');
   await page.keyboard.press('Escape');
   await page.getByTestId('check-next-btn').click();
-  await expect(page.getByTestId('saved-note')).toContainText('112:1-2 comes back');
+  await expect(page.getByTestId('saved-note')).toContainText('You will see Al-Ikhlas, ayahs 1-2 again');
 
   // Practised before: straight to writing.
   await startPractice(page, { surah: 112, from: 1, to: 2, readFirst: true });
@@ -93,7 +93,7 @@ test('correcting a mark by hand counts, and discarding asks first', async ({ pag
   await page.getByTestId('change-time-btn').click();
   await page.getByRole('button', { name: 'Discard' }).click();
   await page.getByTestId('confirm-yes').click();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Unfinished draft' })).toHaveCount(0);
 });
 
@@ -103,7 +103,7 @@ test('a finished portion rests, then can be removed from revision', async ({ pag
   await writeIkhlas1(page);
   await checkLetters(page);
   await page.getByTestId('check-next-btn').click();
-  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('112:1');
+  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('Al-Ikhlas, ayah 1');
   await expect(page.getByRole('region', { name: 'Revision queue' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Progress' }).filter({ visible: true }).click();
@@ -116,6 +116,7 @@ test('a finished portion rests, then can be removed from revision', async ({ pag
 test('settings show plain credits, privacy and a way to report a problem', async ({ page }) => {
   await openHome(page);
   await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).click();
+  await openMore(page);
   const credits = page.getByRole('region', { name: 'Credits and sources' });
   await expect(credits).toContainText('Quran.com');
   await credits.getByText('All sources and licences').click();

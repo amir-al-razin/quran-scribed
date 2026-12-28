@@ -98,8 +98,8 @@ test('letters mode: pointer, physical Arabic keyboard, edit word, backspace, che
 
   await expect(page.getByTestId('closing-line')).toContainText('You will see this again');
   await page.getByTestId('check-next-btn').click();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('112:1');
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('Al-Ikhlas, ayah 1');
 
   expect(errors).toEqual([]);
 });
@@ -133,6 +133,7 @@ test('options sheet holds method, marks level and feedback with plain descriptio
   await expect(sheet.getByTestId('opt-feedback-guided')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
+  await typeWordKeys(page, ['L:ق']); // something written, so there is work to come back to
   await page.getByTestId('switch-mode-canvas').click();
   await expect(page.getByTestId('lawh-write-canvas')).toBeVisible();
   if (await page.getByTestId('handwriting-auto-sheet').isVisible().catch(() => false)) {
@@ -280,7 +281,7 @@ test('hint reveals a word, draft persists across reload, and look-alike ayah use
 test('two-word range tracks progress in the top bar', async ({ page }) => {
   await openHome(page);
   await startPractice(page, { surah: 112, from: 1, to: 2 });
-  await expect(page.locator('.practice-topbar')).toContainText('112:1-2');
+  await expect(page.locator('.practice-topbar')).toContainText('Al-Ikhlas, ayahs 1-2');
   await expect(page.locator('.practice-topbar')).toContainText('1/2');
 });
 

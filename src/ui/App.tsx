@@ -28,13 +28,15 @@ import {
   type StudyPlan,
 } from './services';
 import { applyTheme } from './utils/theme';
-import { formatRange, formatWhen } from './utils/format';
-import { countOf, practiceNote } from './utils/planText';
+import { formatWhen } from './utils/format';
+import { portionName, practiceNote, reminderText } from './utils/planText';
 import { HomeView } from './components/HomeView';
+import { SurahListView } from './components/SurahListView';
 import { PracticeView } from './components/PracticeView';
 import { MushafView } from './components/MushafView';
 import { ProgressView } from './components/ProgressView';
 import { SettingsView } from './components/SettingsView';
+import { MoreView } from './components/MoreView';
 import { PlanSheet } from './components/PlanSheet';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { BrandMark } from './components/BrandMark';
@@ -53,13 +55,16 @@ import { isNativeAndroid, isNativeApp } from './utils/platform';
 import { syncDailyReminder } from './utils/reminders';
 import { keepRecitationsShort } from '../audio/store';
 
-type TabId = 'home' | 'practice' | 'mushaf' | 'progress' | 'settings';
+type TabId = 'home' | 'surahs' | 'practice' | 'mushaf' | 'progress' | 'settings' | 'more';
+
+/** Screens opened from another one. Back leads there. */
+const PARENT: Partial<Record<TabId, 'home' | 'settings'>> = { surahs: 'home', more: 'settings' };
 
 /** The screen to open first: the same one after a reload or coming back from the About page. */
 function initialTab(): TabId {
   const last = recall<TabId>('tab', 'home');
   // Practice reopens from its saved work on Home.
-  return last === 'mushaf' || last === 'progress' || last === 'settings' ? last : 'home';
+  return last === 'practice' ? 'home' : last;
 }
 
 function rangeKey(r: AyahRange): string {
@@ -89,6 +94,8 @@ export function App() {
   // Counts practice starts, so changing a setting never restarts the open practice.
   const [practiceSession, setPracticeSession] = useState(0);
   const [resumeDraft, setResumeDraft] = useState<PracticeDraft | null>(null);
+  /** Where practice was left, also when nothing was done there. Kept only while the app is open. */
+  const [opened, setOpened] = useState<PracticeDraft | null>(null);
   const [retryQueue, setRetryQueue] = useState<AyahRange[]>([]);
   const [retriedKeys, setRetriedKeys] = useState<Set<string>>(new Set());
   const [ready, setReady] = useState(false);
@@ -279,6 +286,44 @@ export function App() {
     };
   }, [tab, ready, practiceSession]);
 
+  // A screen opened from another one takes one step in the browser history, so Back leads out of it.
+  const afterSub = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const parent = PARENT[tab];
+    if (tab === 'home' || tab === 'settings') remember(`sub.${tab}`, null);
+    if (!parent) return;
+    remember(`sub.${parent}`, tab);
+    if (!window.history.state?.qsSub) window.history.pushState({ qsSub: true }, '');
+    const onPop = () => {
+      if (window.history.state?.qsSub) return; // only a sheet on top of it was closed
+      const next = afterSub.current;
+      afterSub.current = null;
+      if (next) next();
+      else setTab(parent);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [tab]);
+
+  /** Do something that leaves the present screen, once its step in the history is gone. */
+  const leaveSub = (next: () => void) => {
+    const state = window.history.state as { qsSub?: boolean; __qsSheet?: number } | null;
+    if (!PARENT[tab] || !state?.qsSub) {
+      next();
+      return;
+    }
+    const onItsWay = afterSub.current !== null;
+    afterSub.current = next;
+    if (!onItsWay) window.history.go(state.__qsSheet ? -2 : -1);
+  };
+
+  /** Home or Settings, on the screen where it was left. Pressed there, it goes to the first one. */
+  const goTo = (id: 'home' | 'settings') => {
+    if (tab === id) return;
+    if (PARENT[tab] === id) leaveSub(() => setTab(id));
+    else leaveSub(() => setTab(recall<TabId | null>(`sub.${id}`, null) ?? id));
+  };
+
   useEffect(() => {
     if (settings.theme !== 'system') return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -308,6 +353,11 @@ export function App() {
         }
         return;
       }
+      if (PARENT[tab]) {
+        if (window.history.state?.qsSub) window.history.back();
+        else setTab(PARENT[tab]!);
+        return;
+      }
       if (tab !== 'home') {
         setTab('home');
         return;
@@ -330,26 +380,17 @@ export function App() {
       const now = new Date();
       const [hh, mm] = settings.reminderTime.split(':').map(Number);
       if (now.getHours() !== hh || now.getMinutes() !== mm) return;
+      let body: string | null;
       if (plan && !plan.paused) {
         const day = planDay(plan, cards, attempts, now.getTime());
-        if (day.status !== 'todo') return;
-        const fresh = day.fresh.reduce((n, r) => n + r.to - r.from + 1, 0);
-        const parts = [
-          day.revision.length > 0 ? `revise ${countOf(day.revision.length, 'portion')}` : '',
-          fresh > 0 ? `learn ${countOf(fresh, 'new ayah')}` : '',
-        ];
-        new Notification('Quran Scribe', { body: `Today: ${parts.filter(Boolean).join(', ')}.` });
-        return;
+        body = day.status === 'todo' ? reminderText(surahs, day.revision.map((c) => c.range), day.fresh) : null;
+      } else {
+        body = reminderText(surahs, dueNowCards(cards, now.getTime()).map((c) => c.range), []);
       }
-      const due = dueNowCards(cards, now.getTime());
-      if (due.length > 0) {
-        new Notification('Quran Scribe', {
-          body: `${due.length} ${due.length === 1 ? 'portion is' : 'portions are'} due for revision.`,
-        });
-      }
+      if (body) new Notification('Quran Scribe', { body });
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [settings.notificationsEnabled, settings.reminderTime, cards, attempts, plan]);
+  }, [settings.notificationsEnabled, settings.reminderTime, surahs, cards, attempts, plan]);
 
   const handleUpdateSettings = async (patch: Partial<Omit<AppSettings, 'id'>>) => {
     const next = await updateSettings(patch);
@@ -362,12 +403,15 @@ export function App() {
     mode: 'practice' | 'joining',
     inputMethod?: PracticeInputMode
   ) => {
-    if (tab === 'home') {
-      // The search has done its job; Home opens at the top after practice.
+    // The search has done its job; Home opens at the top after practice.
+    if (tab === 'surahs') {
       remember('home.query', '');
-      remember('scroll.home', 0);
+      remember('scroll.surahs', 0);
+      remember('sub.home', null);
     }
+    if (tab === 'surahs' || tab === 'home') remember('scroll.home', 0);
     setResumeDraft(null);
+    setOpened(null);
     setActiveRange(range);
     setActiveMode(mode);
     setActiveInputMethod(inputMethod);
@@ -384,6 +428,7 @@ export function App() {
     setResumeDraft(draft);
     setActiveRange(draft.range);
     setActiveMode(draft.mode);
+    setOpened(null);
     // Unfinished work from the plan goes on with the plan.
     const day = plan && !plan.paused ? planDay(plan, cards, attempts, Date.now()) : null;
     const isNew = !isRangeKnown(firstPractised(cards, attempts), draft.range);
@@ -392,6 +437,16 @@ export function App() {
         ? { note: isNew ? 'Today · new ayahs' : 'Today · revision', isNew, more: hasMore(day, draft.range) }
         : null
     );
+    setPracticeSession((n) => n + 1);
+    setTab('practice');
+  };
+
+  /** Open practice as it was left a moment ago. */
+  const reopen = (last: PracticeDraft) => {
+    setResumeDraft(last);
+    setOpened(null);
+    setActiveRange(last.range);
+    setActiveMode(last.mode);
     setPracticeSession((n) => n + 1);
     setTab('practice');
   };
@@ -424,6 +479,7 @@ export function App() {
     await clearDraft();
     setDraft(null);
     setResumeDraft(null);
+    setOpened(null);
   };
 
   // Practice saves its last change while closing, after Home has already read the draft.
@@ -461,8 +517,8 @@ export function App() {
     const when = formatWhen(nextDue);
     setSavedNote(
       ratedAgain
-        ? `Saved. Try ${formatRange(completedRange)} again when you are ready`
-        : `Saved. ${formatRange(completedRange)} comes back ${/^(In|Tomorrow|Right)/.test(when) ? when[0].toLowerCase() + when.slice(1) : `on ${when}`}`
+        ? `Saved. Try ${portionName(surahs, completedRange)} again when you are ready.`
+        : `Saved. You will see ${portionName(surahs, completedRange)} again ${/^(In|Tomorrow|Right)/.test(when) ? when[0].toLowerCase() + when.slice(1) : `on ${when}`}.`
     );
     setTab('home');
   };
@@ -473,9 +529,27 @@ export function App() {
     await reloadDbState();
   };
 
+  /** Today's button: unfinished work first, then the next part of the day. */
+  const continuePlan = () => {
+    if (draft) {
+      handleResumeDraft();
+      return;
+    }
+    const day = plan && !plan.paused ? planDay(plan, cards, attempts, Date.now()) : null;
+    if (day?.next && opened?.mode === 'practice' && rangeKey(opened.range) === rangeKey(day.next.range)) {
+      reopen(opened);
+      setPlanRun({ note: practiceNote(day), isNew: day.next.kind === 'new', more: hasMore(day, day.next.range) });
+      return;
+    }
+    startNextOf(plan, cards, attempts);
+  };
+
   const openPracticeTab = () => {
     if (tab === 'practice' && activeRange) return;
-    // Unfinished work comes first: opening the range afresh would overwrite it.
+    if (opened) {
+      reopen(opened);
+      return;
+    }
     if (draft) {
       handleResumeDraft();
       return;
@@ -540,6 +614,7 @@ export function App() {
             practiceMode: method,
           });
           setResumeDraft(null);
+          setOpened(null);
           setActiveRange({ surah: 112, from: 1, to: surahs.find((s) => s.n === 112)?.ayahs ?? 4 });
           setActiveMode('practice');
           setActiveInputMethod(method);
@@ -550,12 +625,13 @@ export function App() {
     );
   }
 
+  const isLit = (id: TabId) => tab === id || PARENT[tab] === id;
   const navItems: Array<{ id: TabId; label: string; icon: typeof Home; onClick: () => void }> = [
-    { id: 'home', label: 'Home', icon: Home, onClick: () => setTab('home') },
-    { id: 'practice', label: 'Practise', icon: Keyboard, onClick: openPracticeTab },
-    { id: 'mushaf', label: 'Mushaf', icon: BookOpen, onClick: () => setTab('mushaf') },
-    { id: 'progress', label: 'Progress', icon: BarChart3, onClick: () => setTab('progress') },
-    { id: 'settings', label: 'Settings', icon: Settings, onClick: () => setTab('settings') },
+    { id: 'home', label: 'Home', icon: Home, onClick: () => goTo('home') },
+    { id: 'practice', label: 'Practise', icon: Keyboard, onClick: () => leaveSub(openPracticeTab) },
+    { id: 'mushaf', label: 'Mushaf', icon: BookOpen, onClick: () => leaveSub(() => setTab('mushaf')) },
+    { id: 'progress', label: 'Progress', icon: BarChart3, onClick: () => leaveSub(() => setTab('progress')) },
+    { id: 'settings', label: 'Settings', icon: Settings, onClick: () => goTo('settings') },
   ];
 
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -569,7 +645,7 @@ export function App() {
     <div className="app-shell">
       <aside className="sidebar" aria-label="Primary navigation">
         <div className="sidebar-brand">
-          <button type="button" className="brand" onClick={() => setTab('home')}>
+          <button type="button" className="brand" onClick={() => leaveSub(() => setTab('home'))}>
             <BrandMark />
             <span>Quran Scribe</span>
           </button>
@@ -582,8 +658,8 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                className={`sidebar-nav-btn ${tab === item.id ? 'is-active' : ''}`}
-                aria-current={tab === item.id ? 'page' : undefined}
+                className={`sidebar-nav-btn ${isLit(item.id) ? 'is-active' : ''}`}
+                aria-current={isLit(item.id) ? 'page' : undefined}
                 onClick={item.onClick}
               >
                 <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
@@ -599,8 +675,8 @@ export function App() {
         </div>
       </aside>
 
-      <header className={`mobile-topbar ${tab === 'practice' ? 'is-hidden' : ''}`}>
-        <button type="button" className="brand" onClick={() => setTab('home')}>
+      <header className={`mobile-topbar ${tab === 'practice' || PARENT[tab] ? 'is-hidden' : ''}`}>
+        <button type="button" className="brand" onClick={() => leaveSub(() => setTab('home'))}>
           <BrandMark />
           <span>Quran Scribe</span>
         </button>
@@ -625,7 +701,7 @@ export function App() {
                 attempts={attempts}
                 draft={draft}
                 plan={plan}
-                onContinuePlan={openPracticeTab}
+                onContinuePlan={continuePlan}
                 onLearnMore={() => {
                   if (!plan) return;
                   const at = Date.now();
@@ -634,16 +710,27 @@ export function App() {
                 onOpenPlan={setPlanSheet}
                 onResumePlan={() => plan && void handleSavePlan({ ...plan, paused: false })}
                 retryQueue={retryQueue}
-                practiceMode={settings.practiceMode}
-                readFirst={settings.readFirst}
-                onReadFirstChange={(value) => void handleUpdateSettings({ readFirst: value })}
                 onStartPractice={handleStartPractice}
+                onChooseSurah={() => setTab('surahs')}
                 onResumeDraft={handleResumeDraft}
                 onDiscardDraft={handleDiscardDraft}
                 offlineReady={offlineReady && !savedNote}
                 installInfo={installInfo}
                 showInstallOffer={showInstallOffer}
                 onDismissInstall={handleDismissInstall}
+              />
+            )}
+
+            {tab === 'surahs' && (
+              <SurahListView
+                surahs={surahs}
+                cards={cards}
+                attempts={attempts}
+                practiceMode={settings.practiceMode}
+                readFirst={settings.readFirst}
+                onReadFirstChange={(value) => void handleUpdateSettings({ readFirst: value })}
+                onStartPractice={(...choice) => leaveSub(() => handleStartPractice(...choice))}
+                onBack={() => leaveSub(() => setTab('home'))}
               />
             )}
 
@@ -662,6 +749,7 @@ export function App() {
                 onUpdateSettings={handleUpdateSettings}
                 onExit={handlePracticeExit}
                 onDraftSaved={handleDraftSaved}
+                onLeave={setOpened}
                 onComplete={handlePracticeComplete}
               />
             )}
@@ -688,14 +776,21 @@ export function App() {
               <SettingsView
                 settings={settings}
                 surahs={surahs}
-                cards={cards}
-                attempts={attempts}
                 plan={plan}
                 onOpenPlan={setPlanSheet}
+                onUpdateSettings={handleUpdateSettings}
+                onOpenMore={() => setTab('more')}
+              />
+            )}
+
+            {tab === 'more' && (
+              <MoreView
+                settings={settings}
                 onUpdateSettings={handleUpdateSettings}
                 onDataRestored={async () => void (await reloadDbState())}
                 installInfo={installInfo}
                 offlineData={offlineData}
+                onBack={() => leaveSub(() => setTab('settings'))}
               />
             )}
           </>
@@ -739,8 +834,8 @@ export function App() {
             <button
               key={item.id}
               type="button"
-              className={`bottom-nav-btn ${tab === item.id ? 'is-active' : ''}`}
-              aria-current={tab === item.id ? 'page' : undefined}
+              className={`bottom-nav-btn ${isLit(item.id) ? 'is-active' : ''}`}
+              aria-current={isLit(item.id) ? 'page' : undefined}
               onClick={item.onClick}
             >
               <Icon size={18} strokeWidth={1.6} aria-hidden="true" />

@@ -72,6 +72,7 @@ async function capture(palette, theme) {
   await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
   await page.waitForTimeout(250);
   await tab('Home');
+  await page.getByTestId('choose-surah').click();
   await page.getByTestId('surah-search-input').fill('112');
   await page.getByTestId('surah-row-112').click();
   await page.getByLabel('From ayah').fill('1');

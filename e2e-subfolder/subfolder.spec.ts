@@ -14,7 +14,7 @@ test('subfolder production build: manifest, fonts, data, model, service worker a
   });
 
   await page.goto('/quran-scribed/?sub=1#skip-onboarding');
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   const manifestHref = await page.locator('link[rel="manifest"]').getAttribute('href');
   expect(manifestHref).toBe('/quran-scribed/manifest.webmanifest');
@@ -58,6 +58,7 @@ test('subfolder production build: manifest, fonts, data, model, service worker a
   expect(cacheInfo.doubled).toEqual([]);
 
   // Practice data, fonts, and the optional handwriting model all load from the subfolder.
+  await page.getByTestId('choose-surah').click();
   await page.getByTestId('surah-search-input').fill('112');
   await page.getByTestId('surah-row-112').click();
   await page.getByLabel('From ayah').fill('1');
@@ -100,10 +101,10 @@ test('subfolder production build: manifest, fonts, data, model, service worker a
   });
   expect(scope).toBe(`${origin}/quran-scribed/`);
   await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await page.locator('.bottom-nav').getByRole('button', { name: 'Mushaf' }).click();
   await expect(page.locator('.mushaf-word').first()).toBeVisible();
   await context.setOffline(false);

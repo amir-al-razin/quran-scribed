@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { WordUnit } from '../../types';
+import { FittedAyah } from './FittedAyah';
 import { hiddenAt, hideSteps, wordText, type WordSpan } from '../services';
 
 const PEEK_MS = 2000;
@@ -47,12 +48,7 @@ export function ReadingAyah({ words, parts, step, part, onPart }: ReadingAyahPro
 
   return (
     <>
-      <div
-        className={`read-ayah ${words.length > 40 ? 'is-long' : ''}`}
-        dir="rtl"
-        lang="ar"
-        data-testid="read-ayah"
-      >
+      <FittedAyah fitKey={words} className="read-ayah" data-testid="read-ayah">
         {words.slice(span.from, span.to).map((w, i) => {
           const text = wordText(w);
           // One plain space between words, so lines break where they did before.
@@ -74,7 +70,7 @@ export function ReadingAyah({ words, parts, step, part, onPart }: ReadingAyahPro
             </span>
           );
         })}
-      </div>
+      </FittedAyah>
 
       {inParts && (
         <div className="part-progress-wrap" role="group" aria-label="Ayah parts">

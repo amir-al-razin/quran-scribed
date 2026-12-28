@@ -28,7 +28,7 @@ async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
   await goTab(page, 'Home');
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 }
 
 async function shot(page: Page, name: string, vp: string, theme: string): Promise<void> {
@@ -80,7 +80,7 @@ for (const vp of VIEWPORTS) {
 
       // Back to home and into long ayah 2:255.
       await page.getByRole('button', { name: 'Back to home' }).click();
-      await expect(page.getByTestId('surah-search-input')).toBeVisible();
+      await expect(page.getByTestId('choose-surah')).toBeVisible();
       await startPractice(page, { surah: 2, from: 255, to: 255 });
       await expect(page.getByTestId('letters-stage')).toBeVisible();
       await shot(page, 'letters-2-255', vp.name, theme);

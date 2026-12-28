@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { drawStroke, openHome, openSurahSheet, startPractice, typeWordKeys, checkLetters, expectChoice } from './helpers';
+import { drawStroke, openHome, openSurahSheet, startPractice, typeWordKeys, checkLetters, expectChoice, openMore } from './helpers';
 
 const OUT_DIR = resolve(process.cwd(), 'docs/screenshots/v2/audit');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -108,7 +108,8 @@ test('M1-M8 UI checks and screenshots at 390x844 and 360x740 light and dark', as
 
   // M4 & M5: Settings backup layout + consistent download sizes + no stray 'v'
   await page.locator('.bottom-nav').getByRole('button', { name: 'Settings' }).click();
-  await expect(page.getByText('23 MB download (8 MB model + 15 MB runtime)')).toBeVisible();
+  await openMore(page);
+  await expect(page.getByTestId('auto-check-desc')).toContainText('one download of about 23 MB');
   const creditsText = await page.getByRole('region', { name: 'Credits and sources' }).textContent();
   expect(creditsText ?? '').not.toContain('vv4');
   expect(creditsText ?? '').not.toContain('vMD5');
@@ -119,6 +120,7 @@ test('M1-M8 UI checks and screenshots at 390x844 and 360x740 light and dark', as
 
   // Dark mode check on 360x740 for M3 + S1
   await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByTestId('screen-back').click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await page.locator('.bottom-nav').getByRole('button', { name: 'Home' }).click();
   await startPractice(page, { surah: 112, from: 1, to: 1, method: 'canvas' });

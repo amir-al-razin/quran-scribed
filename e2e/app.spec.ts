@@ -2,13 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { WordUnit } from '../src/types';
-import {
-  drawStroke,
-  finishHandwritingAyahs,
-  openHome,
-  startPractice,
-  typeWordKeys,
-} from './helpers';
+import { drawStroke, finishHandwritingAyahs, openHome, startPractice, typeWordKeys, openSurahList, openMore } from './helpers';
 
 const surah1Words = JSON.parse(
   readFileSync(resolve(process.cwd(), 'public/data/ayahs/001.json'), 'utf8')
@@ -76,9 +70,9 @@ test('handwriting flow with cue, hint, strokes, manual marks, rating and queue',
   await expect(page.getByTestId('closing-line')).toContainText('You will see this again');
   await page.getByTestId('check-next-btn').click();
 
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   // Practised a moment ago, so it rests until its next step instead of being asked again at once.
-  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('1:1');
+  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('Al-Fatihah, ayah 1');
   expect(errors).toEqual([]);
 });
 
@@ -311,6 +305,7 @@ test('invalid paper file is rejected without crashing', async ({ page }) => {
 test('joining drill hides on 1:1 and uses previous surah last ayah for 112:1', async ({ page }) => {
   const errors = attachErrorGuard(page);
   await openHome(page);
+  await openSurahList(page);
   await page.getByTestId('surah-row-1').click();
   await expect(page.getByTestId('surah-range-sheet')).toBeVisible();
   await page.getByLabel('From ayah').fill('1');
@@ -319,7 +314,7 @@ test('joining drill hides on 1:1 and uses previous surah last ayah for 112:1', a
   await page.getByTestId('surah-range-sheet').getByLabel('Close').click();
 
   await startPractice(page, { surah: 112, from: 1, to: 1, mode: 'joining' });
-  await expect(page.locator('.practice-screen')).toContainText('111:5');
+  await expect(page.locator('.practice-screen')).toContainText('Al-Masad, ayah 5');
   expect(errors).toEqual([]);
 });
 
@@ -330,6 +325,7 @@ test('rapid settings taps persist, 200% text scales, credits and Amiri removal a
 
   await page.getByRole('button', { name: 'Bangla', exact: true }).click();
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Stylus only', exact: true }).click();
 
   await page.getByText('All sources and licences').click();
@@ -343,6 +339,7 @@ test('rapid settings taps persist, 200% text scales, credits and Amiri removal a
   await goTab(page, 'Settings');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('button', { name: 'Bangla', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await openMore(page);
   await expect(page.getByRole('button', { name: 'Stylus only', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   const h1Normal = await page.locator('h1').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -360,14 +357,14 @@ test('home due list renders in mushaf order; mushaf shows meta and app surah pic
 
   await startPractice(page, { surah: 114, from: 6, to: 6, method: 'canvas' });
   await finishHandwritingAyahs(page, 1);
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   await startPractice(page, { surah: 114, from: 4, to: 6, method: 'canvas' });
   await finishHandwritingAyahs(page, 3);
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
-  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('114:4-6');
-  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('114:6');
+  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('An-Nas, ayahs 4-6');
+  await expect(page.getByRole('region', { name: 'Coming up' })).toContainText('An-Nas, ayah 6');
 
   // The next day both are due, and the list follows the mushaf.
   await page.evaluate(
@@ -395,8 +392,8 @@ test('home due list renders in mushaf order; mushaf shows meta and app surah pic
   await page.reload();
   const queue = page.getByRole('region', { name: 'Revision queue' });
   await expect(queue).toContainText('2 portions due');
-  await expect(queue.getByRole('listitem').nth(0)).toContainText('114:4-6');
-  await expect(queue.getByRole('listitem').nth(1)).toContainText('114:6');
+  await expect(queue.getByRole('listitem').nth(0)).toContainText('An-Nas, ayahs 4-6');
+  await expect(queue.getByRole('listitem').nth(1)).toContainText('An-Nas, ayah 6');
 
   await goTab(page, 'Mushaf');
   await page.getByLabel('Page number').fill('187');
@@ -462,9 +459,10 @@ test('backup export and import round trip with broken file guard', async ({ page
   await openHome(page);
   await startPractice(page, { surah: 1, from: 1, to: 1, method: 'canvas' });
   await finishHandwritingAyahs(page, 1);
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   await goTab(page, 'Settings');
+  await openMore(page);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByTestId('export-backup-btn').click(),
@@ -493,15 +491,16 @@ test('backup export and import round trip with broken file guard', async ({ page
   });
   await expect(page.getByTestId('backup-error')).toBeVisible();
 
-  await page.getByLabel('Import mode').selectOption('replace');
   await page.getByTestId('import-backup-input').setInputFiles({
     name: 'backup.json',
     mimeType: 'application/json',
     buffer: Buffer.from(backupJson, 'utf8'),
   });
   await expect(page.getByTestId('backup-confirm-dialog')).toBeVisible();
-  await expect(page.getByTestId('backup-confirm-dialog')).toContainText('Replace all local data');
-  await page.getByTestId('confirm-import-btn').click();
+  await expect(page.getByTestId('backup-confirm-dialog')).toContainText('This backup has');
+  await page.getByTestId('restore-replace').click();
+  await expect(page.getByTestId('replace-sheet')).toBeVisible(); // replacing asks once more
+  await page.getByTestId('confirm-yes').click();
   await expect(page.getByTestId('backup-status')).toContainText('Restored');
   expect(errors).toEqual([]);
 });
@@ -522,7 +521,7 @@ test('makes zero requests to any foreign origin across all screens', async ({ pa
   await openHome(page);
   await startPractice(page, { surah: 1, from: 1, to: 1, method: 'canvas' });
   await finishHandwritingAyahs(page, 1);
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   await goTab(page, 'Mushaf');
   await expect(page.locator('.mushaf-word').first()).toBeVisible();
@@ -546,11 +545,11 @@ test('offline mode works after first load including mushaf and translations', as
     }
   });
   await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   await goTab(page, 'Mushaf');
   await expect(page.locator('.mushaf-word').first()).toBeVisible();
@@ -582,7 +581,7 @@ test('first handwriting use offers automatic check plainly; declining leaves neu
 
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText('one-time download of about 23 MB');
-  await expect(sheet).toContainText('Writing works without it');
+  await expect(sheet).toContainText('You can also mark your writing yourself');
   const cachesBefore = await page.evaluate(() => caches.keys());
   expect(cachesBefore).not.toContain('quran-scribed-recognition-v1');
 
@@ -680,10 +679,11 @@ test('cancelled model download can retry; real model checks a drawn page conserv
   await page.getByRole('button', { name: 'Rest are correct' }).click();
   await expect(page.getByTestId('check-next-btn')).toBeEnabled();
   await page.getByTestId('check-next-btn').click();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   await goTab(page, 'Settings');
-  await expect(page.getByText('Automatic handwriting check', { exact: true })).toBeVisible();
+  await openMore(page);
+  await expect(page.getByText('Automatic check', { exact: true })).toBeVisible();
   await expect(page.getByTestId('remove-handwriting-model')).toBeVisible();
   await page.getByTestId('remove-handwriting-model').click();
   await expect(page.getByTestId('recognition-status')).toContainText(/removed/i);
@@ -708,11 +708,11 @@ test('downloaded handwriting model keeps working offline after reload without ne
     if ('serviceWorker' in navigator) await navigator.serviceWorker.ready;
   });
   await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await startPractice(page, { surah: 112, from: 1, to: 1, method: 'canvas' });
   // Model was cached, so no first-use offer appears.
   await expect(page.getByTestId('handwriting-auto-sheet')).toHaveCount(0);
@@ -732,12 +732,12 @@ test('token design page is not reachable in the product build', async ({ page })
   await page.goto('/');
   await expect(page.getByTestId('onboarding-flow')).toBeVisible();
   await page.getByTestId('onboarding-skip').click();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   await page.evaluate(() => {
     window.location.hash = '#design';
   });
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await expect(page.locator('.ds-preview')).toHaveCount(0);
   expect(await page.locator('body').innerText()).not.toContain('Design System Preview');
   expect(await page.locator('main').innerText()).not.toContain('Token');
@@ -748,7 +748,7 @@ test('onboarding teaches 112:1 with no type error and can be skipped', async ({ 
   await expect(page.getByTestId('onboarding-flow')).toBeVisible();
   await expect(page.getByTestId('onboarding-skip')).toBeVisible();
   await page.getByTestId('onboarding-skip').click();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await openHome(page);
   await startPractice(page, { surah: 112, from: 1, to: 1 });
   await typeWordKeys(page, ['L:ق']);

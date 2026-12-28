@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { openHome, startPractice, typeWordKeys, toWriting } from './helpers';
+import { openHome, startPractice, typeWordKeys, toWriting, openMore } from './helpers';
 
 const OUT_DIR = resolve(process.cwd(), 'docs/screenshots/v2/firstrun');
 mkdirSync(OUT_DIR, { recursive: true });
@@ -52,7 +52,7 @@ test('three-step first run works for all three writing modes and does not return
     // Reloading does not bring back onboarding.
     await page.reload();
     await expect(page.getByTestId('onboarding-flow')).toHaveCount(0);
-    await expect(page.getByTestId('surah-search-input')).toBeVisible();
+    await expect(page.getByTestId('choose-surah')).toBeVisible();
   }
 });
 
@@ -61,7 +61,7 @@ test('first run Skip works, old users see v2 intro once with data preserved, and
   await page.goto('/?skip-v2=1');
   await expect(page.getByTestId('onboarding-flow')).toBeVisible();
   await page.getByTestId('onboarding-skip').click();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('onboarding-flow')).toHaveCount(0);
 
@@ -112,6 +112,7 @@ test('first run Skip works, old users see v2 intro once with data preserved, and
 
   // Settings replay button brings back the 3-step intro.
   await page.locator('.bottom-nav').getByRole('button', { name: 'Settings' }).click();
+  await openMore(page);
   await page.getByTestId('replay-onboarding-btn').click();
   await expect(page.getByTestId('onboarding-step-1')).toBeVisible();
 });

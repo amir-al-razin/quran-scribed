@@ -7,10 +7,28 @@ import type { ComposeLevel, WordUnit } from '../src/types';
 export async function openHome(page: Page): Promise<void> {
   const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   await page.goto(`/?e2e=${nonce}#skip-onboarding`);
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
+}
+
+/** The list of all surahs has its own screen, opened from Home. */
+export async function openSurahList(page: Page): Promise<void> {
+  const search = page.getByTestId('surah-search-input');
+  const choose = page.getByTestId('choose-surah');
+  await expect(search.or(choose)).toBeVisible();
+  if (await choose.isVisible()) await choose.click();
+  await expect(search).toBeVisible();
+}
+
+/** Settings that are not needed every day. */
+export async function openMore(page: Page): Promise<void> {
+  const more = page.getByTestId('settings-more');
+  await expect(more.or(page.getByRole('heading', { name: 'More', exact: true }))).toBeVisible();
+  if (await more.isVisible()) await more.click();
+  await expect(page.getByRole('heading', { name: 'More', exact: true })).toBeVisible();
 }
 
 export async function openSurahSheet(page: Page, surah: number): Promise<void> {
+  await openSurahList(page);
   await page.getByTestId('surah-search-input').fill(String(surah));
   await page.getByTestId(`surah-row-${surah}`).click();
   await expect(page.getByTestId('surah-range-sheet')).toBeVisible();
@@ -33,7 +51,7 @@ export async function startPractice(
     readFirst?: boolean;
   }
 ): Promise<void> {
-  if (!(await page.getByTestId('surah-search-input').isVisible().catch(() => false))) {
+  if (!(await page.locator('[data-testid=choose-surah], [data-testid=surah-search-input]').first().isVisible())) {
     await openHome(page);
   }
   await openSurahSheet(page, opts.surah);

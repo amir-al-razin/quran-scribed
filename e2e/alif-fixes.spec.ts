@@ -23,7 +23,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
     await page.keyboard.type('5');
     await expect(toInput).toHaveValue('5');
     await toInput.blur();
-    await expect(page.getByTestId('start-practice-btn')).toContainText('2:5');
+    await expect(page.getByTestId('start-practice-btn')).toContainText('Al-Baqarah, ayah 5');
 
     // Clearing To ayah and typing "14" gives "14", not "286".
     await toInput.click();
@@ -32,7 +32,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
     await page.keyboard.type('14');
     await expect(toInput).toHaveValue('14');
     await toInput.blur();
-    await expect(page.getByTestId('start-practice-btn')).toContainText('2:5-14');
+    await expect(page.getByTestId('start-practice-btn')).toContainText('Al-Baqarah, ayahs 5-14');
 
     // Typing above surah max clamps only on blur.
     await toInput.click();
@@ -53,7 +53,7 @@ test.describe('Alif, keyboard, Home button, and range input fixes', () => {
     // Type one letter so draft is saved.
     await typeWordKeys(page, ['L:م']);
     await homeBtn.click();
-    await expect(page.getByTestId('surah-search-input')).toBeVisible();
+    await expect(page.getByTestId('choose-surah')).toBeVisible();
     await expect(page.getByLabel('Unfinished draft')).toBeVisible();
   });
 

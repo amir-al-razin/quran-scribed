@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { checkLetters, hideAndWrite, openHome, startPractice } from './helpers';
+import { checkLetters, hideAndWrite, openHome, startPractice, openSurahList, openMore } from './helpers';
 
 test.use({ viewport: { width: 394, height: 700 }, hasTouch: true, isMobile: true });
 
@@ -83,6 +83,7 @@ test('on the writing board one finger writes, two fingers scroll, and finished w
 
 test('the page behind an open sheet stays still', async ({ page }) => {
   await openHome(page);
+  await openSurahList(page);
   await page.getByTestId('surah-row-2').click();
   const sheet = page.getByTestId('surah-range-sheet');
   await expect(sheet).toBeVisible();
@@ -96,6 +97,7 @@ test('the page behind an open sheet stays still', async ({ page }) => {
 test('with stylus only on, one finger on the writing board scrolls', async ({ page }) => {
   await openHome(page);
   await page.locator('.bottom-nav').getByRole('button', { name: 'Settings' }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Stylus only', exact: true }).click();
   await page.locator('.bottom-nav').getByRole('button', { name: 'Home' }).click();
   await startPractice(page, { surah: 2, from: 282, to: 282, method: 'canvas' });

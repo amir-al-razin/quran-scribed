@@ -141,7 +141,7 @@ test.describe('Per-word Hint, Delete, part changes, legacy drafts, and auto-sign
     await expect(page.getByTestId('compose-hint-strip')).toBeVisible();
   });
 
-  test('old saved draft with hintsUsed only opens cleanly and preserves count', async ({ page }) => {
+  test('old saved draft with only a count of hints opens cleanly and preserves count', async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 851 });
     await openHome(page);
     await page.evaluate(async () => {
@@ -166,7 +166,7 @@ test.describe('Per-word Hint, Delete, part changes, legacy drafts, and auto-sign
               inputType: 'letters',
               ink: null,
               paperImageDataUrl: null,
-              typedWords: [{ keys: [] }],
+              typedWords: [{ keys: [] }, { keys: ['L:ا'] }],
               activeWord: 0,
               activePart: 0,
               guidedWrongWords: [],

@@ -1,18 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import {
-  answerAyah,
-  ayahWords,
-  checkLetters,
-  completeLettersAyah,
-  drawStroke,
-  expectChoice,
-  fakeAudio,
-  hideAndWrite,
-  openHome,
-  sound,
-  startPractice,
-} from './helpers';
+import { answerAyah, ayahWords, checkLetters, completeLettersAyah, drawStroke, expectChoice, fakeAudio, hideAndWrite, openHome, sound, startPractice, openMore } from './helpers';
 import { hideParts, tileGroups } from '../src/compose/index';
 import type { Attempt } from '../src/types';
 import type { LearningCard } from '../src/learning/types';
@@ -276,18 +264,19 @@ test.describe('putting the words in order', () => {
     await by(page, 'order-finish').click();
     await expect(by(page, 'closing-line')).toContainText('to write ayah 2 with letters');
     await by(page, 'check-next-btn').click();
-    await expect(by(page, 'surah-search-input')).toBeVisible();
+    await expect(by(page, 'choose-surah')).toBeVisible();
     expect((await attempts(page))[0]).toMatchObject({ input: 'letters', how: ['letters', 'words'], rating: 'hard' });
 
     await page.getByRole('button', { name: 'Progress' }).filter({ visible: true }).first().click();
     await expect(page.getByRole('region', { name: 'Progress by surah' })).toContainText('0 of 4 remembered');
     await page.getByRole('button', { name: 'Settings' }).filter({ visible: true }).first().click();
+    await openMore(page);
     const [download] = await Promise.all([page.waitForEvent('download'), by(page, 'export-backup-btn').click()]);
     const text = readFileSync(await download.path(), 'utf8');
     expect(JSON.parse(text).attempts[0].how).toEqual(['letters', 'words']);
-    await page.getByLabel('Import mode').selectOption('replace');
     await by(page, 'import-backup-input').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text) });
-    await by(page, 'confirm-import-btn').click();
+    await by(page, 'restore-replace').click();
+    await by(page, 'confirm-yes').click();
     await expect(by(page, 'backup-status')).toContainText('Restored');
     expect((await attempts(page))[0]!.how).toEqual(['letters', 'words']);
   });
@@ -385,7 +374,7 @@ test.describe('the app chooses when it comes back', () => {
       b.click();
       b.click();
     });
-    await expect(by(page, 'surah-search-input')).toBeVisible();
+    await expect(by(page, 'choose-surah')).toBeVisible();
     expect((await attempts(page)).map((a) => a.marks)).toEqual([['correct', 'correct', 'correct', 'wrong']]);
     const stats = await rows<{ correctCount: number; wrongCount: number }>(page, 'wordStats');
     expect(stats.map((s) => [s.correctCount, s.wrongCount])).toEqual([[1, 0], [1, 0], [1, 0], [0, 1]]);
@@ -394,8 +383,8 @@ test.describe('the app chooses when it comes back', () => {
     await completeLettersAyah(page, ayahWords(112, 2));
     await checkLetters(page);
     await page.goBack(); // one step back is Home, with the practice saved
-    await expect(by(page, 'surah-search-input')).toBeVisible();
-    await expect(by(page, 'saved-note')).toContainText('112:2');
+    await expect(by(page, 'choose-surah')).toBeVisible();
+    await expect(by(page, 'saved-note')).toContainText('Al-Ikhlas, ayah 2');
     expect(await attempts(page)).toHaveLength(2);
     await expect(page.getByRole('region', { name: 'Unfinished draft' })).toHaveCount(0);
   });
@@ -415,7 +404,7 @@ test.describe('the app chooses when it comes back', () => {
     await expect(sheet).toBeHidden();
     await expect(by(page, 'closing-line')).toHaveText(`You will see this again in ${shown} days`);
     await by(page, 'check-next-btn').click();
-    await expect(by(page, 'surah-search-input')).toBeVisible();
+    await expect(by(page, 'choose-surah')).toBeVisible();
     expect(await attempts(page)).toMatchObject([{ rating: 'easy' }]);
     const due = new Date((await cards(page))[0]!.due);
     expect(due.toDateString()).toBe(new Date(2027, 2, 9 + shown).toDateString());
@@ -432,7 +421,7 @@ test.describe('the app chooses when it comes back', () => {
     await by(page, 'change-time-btn').click();
     await page.getByRole('button', { name: 'Discard' }).click();
     await by(page, 'confirm-yes').click();
-    await expect(by(page, 'surah-search-input')).toBeVisible();
+    await expect(by(page, 'choose-surah')).toBeVisible();
     expect(await attempts(page)).toHaveLength(1);
     expect(await cards(page)).toEqual(before);
     expect(await rows(page, 'wordStats')).toEqual([]);
@@ -452,7 +441,7 @@ test.describe('the app chooses when it comes back', () => {
     await expect(by(page, 'closing-line')).toContainText('You will see this again');
     await expect.poll(async () => (await attempts(page)).map((a) => a.input)).toEqual(['canvas']);
     await by(page, 'check-next-btn').click();
-    await expect(by(page, 'surah-search-input')).toBeVisible();
+    await expect(by(page, 'choose-surah')).toBeVisible();
     expect(await rows(page, 'inkSnapshots')).toHaveLength(1);
   });
 

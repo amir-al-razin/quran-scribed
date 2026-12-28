@@ -34,7 +34,7 @@ async function setThemeAndLang(
   await langGroup.getByRole('button', { name: lang, exact: true }).click();
   await expect(langGroup.getByRole('button', { name: lang, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await goTab(page, 'Home');
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 }
 
 async function shot(page: Page, name: string, vp: string, theme: string): Promise<void> {
@@ -53,7 +53,7 @@ for (const vp of VIEWPORTS) {
         await page.waitForTimeout(200);
         await shot(page, 'first-run', vp.name, theme);
         await page.getByTestId('onboarding-skip').click();
-        await expect(page.getByTestId('surah-search-input')).toBeVisible();
+        await expect(page.getByTestId('choose-surah')).toBeVisible();
       } else {
         await openHome(page);
       }

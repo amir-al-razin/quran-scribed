@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { isUnfinished, type DraftAyahItem } from '../db';
+import type { SurahMeta } from '../types';
+import { portionName, portionNames, reminderText } from './utils/planText';
+
+const surahs = [
+  { n: 74, nameEn: 'Al-Muddaththir', ayahs: 56 },
+  { n: 111, nameEn: 'Al-Masad', ayahs: 5 },
+  { n: 112, nameEn: 'Al-Ikhlas', ayahs: 4 },
+] as SurahMeta[];
+const at = (surah: number, from: number, to = from) => ({ surah, from, to });
+
+describe('portions are called by their surah name', () => {
+  it('says ayah for one and ayahs for more', () => {
+    expect(portionName(surahs, at(112, 1))).toBe('Al-Ikhlas, ayah 1');
+    expect(portionName(surahs, at(112, 1, 3))).toBe('Al-Ikhlas, ayahs 1-3');
+    expect(portionName(surahs, at(5, 1))).toBe('Surah 5, ayah 1');
+  });
+
+  it('keeps several names apart, although each has a comma', () => {
+    expect(portionNames(surahs, [])).toBe('');
+    expect(portionNames(surahs, [at(112, 1), at(111, 2, 3)])).toBe('Al-Ikhlas, ayah 1, and Al-Masad, ayahs 2-3');
+    expect(portionNames(surahs, [at(112, 1), at(111, 2), at(74, 3)])).toBe(
+      'Al-Ikhlas, ayah 1; Al-Masad, ayah 2; and Al-Muddaththir, ayah 3'
+    );
+  });
+
+  it('names today in the reminder, and says nothing when nothing is left', () => {
+    expect(reminderText(surahs, [at(112, 1, 3), at(111, 1), at(74, 1)], [at(74, 2)])).toBe(
+      'Revise Al-Ikhlas, ayahs 1-3 and 2 more. Learn Al-Muddaththir, ayah 2.'
+    );
+    expect(reminderText(surahs, [], [at(112, 4)])).toBe('Learn Al-Ikhlas, ayah 4.');
+    expect(reminderText(surahs, [], [])).toBeNull();
+  });
+});
+
+describe('what counts as unfinished work', () => {
+  const opened: DraftAyahItem = { ayah: 1, hintsUsed: 0, inputType: 'letters', ink: null, typedWords: [{ keys: [] }], results: [] };
+  const holds = (patch: Partial<DraftAyahItem>) => isUnfinished({ items: [opened, { ...opened, ...patch }] });
+
+  it('an ayah that was only opened, or only hinted at, is not', () => {
+    expect(isUnfinished(null)).toBe(false);
+    expect(isUnfinished({ items: [] })).toBe(false);
+    expect(holds({})).toBe(false);
+    expect(holds({ hintsUsed: 2 })).toBe(false);
+    expect(holds({ ink: { strokes: [] } as unknown as DraftAyahItem['ink'], hideStep: 0, tiles: [] })).toBe(false);
+  });
+
+  it('letters, placed words, strokes, a photo, a check or a hiding step are', () => {
+    expect(holds({ typedWords: [{ keys: [] }, { keys: ['L:ق'] }] })).toBe(true);
+    expect(holds({ tiles: [0] })).toBe(true);
+    expect(holds({ ink: { strokes: [{}] } as unknown as DraftAyahItem['ink'] })).toBe(true);
+    expect(holds({ paperImageDataUrl: 'data:image/png;base64,x' })).toBe(true);
+    expect(holds({ results: [{ index: 0, mark: 'correct', source: 'user' }] })).toBe(true);
+    expect(holds({ hideStep: 1 })).toBe(true);
+  });
+});

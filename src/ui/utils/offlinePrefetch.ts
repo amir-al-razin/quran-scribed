@@ -97,6 +97,7 @@ export function prefetchQuranData(): Promise<void> {
       cache = await caches.open(ASSET_CACHE_NAME);
     } catch {
       setStatus({ state: 'partial', done: 0, total });
+      runPromise = null;
       return;
     }
     const queue = files.map((rel) => `data/${rel}`);
@@ -131,6 +132,7 @@ export function prefetchQuranData(): Promise<void> {
     const concurrency = 4;
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
     setStatus({ state: failed === 0 ? 'ready' : 'partial', done, total });
+    if (failed > 0) runPromise = null; // may be tried again
   })();
   return runPromise;
 }

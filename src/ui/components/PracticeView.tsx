@@ -33,6 +33,7 @@ import type {
 import {
   clearDraft,
   db,
+  isUnfinished,
   removeFinished,
   saveDraft,
   saveFinished,
@@ -80,11 +81,10 @@ import {
 import {
   cleanCueDisplayText,
   exactWhen,
-  formatRange,
-  formatRef,
   uid,
   whenInWords,
 } from '../utils/format';
+import { ayahsText, portionName, surahName } from '../utils/planText';
 import { consumeSuppressedPopState, enterPracticeHistory } from '../utils/history';
 import {
   cacheRecognitionRuntimeModules,
@@ -96,6 +96,7 @@ import { pickPaperPhotoNative } from '../utils/media';
 import { AyahPlayer } from './AyahPlayer';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmSheet } from './ConfirmSheet';
+import { FittedAyah } from './FittedAyah';
 import { LawhCanvas } from './LawhCanvas';
 import { LettersPractice } from './LettersPractice';
 import { PaperCropEditor } from './PaperCropEditor';
@@ -122,6 +123,8 @@ interface PracticeViewProps {
   onUpdateSettings: (patch: Partial<Omit<AppSettings, 'id'>>) => Promise<void>;
   onExit: () => void;
   onDraftSaved?: () => void;
+  /** The state at leaving, to come back to, or null when the practice is finished or discarded. */
+  onLeave: (last: PracticeDraft | null) => void;
   /** The practice is saved. `goOn` is false when the user left instead of going on. */
   onComplete: (completedRange: AyahRange, ratedAgain: boolean, nextDue: number, goOn: boolean) => void;
 }
@@ -295,6 +298,7 @@ export function PracticeView({
   onUpdateSettings,
   onExit,
   onDraftSaved,
+  onLeave,
   onComplete,
 }: PracticeViewProps) {
   const [bundles, setBundles] = useState<Map<number, AyahBundle>>(new Map());
@@ -363,6 +367,8 @@ export function PracticeView({
   stageRef.current = stage;
   const onDraftSavedRef = useRef(onDraftSaved);
   onDraftSavedRef.current = onDraftSaved;
+  const onLeaveRef = useRef(onLeave);
+  onLeaveRef.current = onLeave;
   const forceExitRef = useRef(false);
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
@@ -370,6 +376,18 @@ export function PracticeView({
   const pendingCheckRef = useRef(false);
   const draftRef = useRef({ mode, range, currentIndex, stage, items });
   draftRef.current = { mode, range, currentIndex, stage, items };
+  /** The saved unfinished work is this practice, not an older one that waits on Home. */
+  const ownsDraftRef = useRef(isUnfinished(initialDraft));
+  const persistRef = useRef(async () => {
+    if (isUnfinished(draftRef.current)) {
+      ownsDraftRef.current = true;
+      await saveDraft(draftRef.current);
+    } else if (ownsDraftRef.current) {
+      // Everything was taken away again.
+      ownsDraftRef.current = false;
+      await clearDraft();
+    }
+  });
 
   const currentItem = items[currentIndex] ?? items[0];
   const currentAyahNum = currentItem.ayah;
@@ -408,7 +426,7 @@ export function PracticeView({
             const prevSurah = allSurahs.find((s) => s.n === range.surah - 1);
             if (prevSurah) {
               prevWords = await getAyah({ surah: prevSurah.n, ayah: prevSurah.ayahs });
-              prevLabel = `End of ${prevSurah.nameEn} (${prevSurah.n}:${prevSurah.ayahs})`;
+              prevLabel = `End of ${prevSurah.nameEn}, ayah ${prevSurah.ayahs}`;
             }
           }
         }
@@ -448,13 +466,7 @@ export function PracticeView({
     draftTimerRef.current = window.setTimeout(() => {
       // Finished or discarded meanwhile: saving now would bring it back as unfinished.
       if (skipDraftSaveRef.current) return;
-      void saveDraft({
-        mode,
-        range,
-        currentIndex,
-        stage,
-        items,
-      }).catch(() => {});
+      void persistRef.current().catch(() => {});
     }, 100);
     return () => {
       if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
@@ -463,9 +475,15 @@ export function PracticeView({
 
   useEffect(() => {
     return () => {
-      if (loadingRef.current || skipDraftSaveRef.current) return;
+      if (loadingRef.current) return;
+      if (skipDraftSaveRef.current) {
+        onLeaveRef.current(null);
+        return;
+      }
+      onLeaveRef.current({ ...draftRef.current, id: 'active', updatedAt: Date.now() });
       // Home may read the draft before this last save lands, so tell it when the save is done.
-      void saveDraft(draftRef.current)
+      void persistRef
+        .current()
         .then(() => onDraftSavedRef.current?.())
         .catch(() => {});
     };
@@ -805,7 +823,7 @@ export function PracticeView({
   const handleCheck = async () => {
     if (!currentBundle) return;
     const hasInk = !!(currentItem.ink && currentItem.ink.strokes.length > 0);
-    if (activeInput === 'canvas' && hasInk && settings.handwritingAutoCheck === 'ask') {
+    if (activeInput === 'canvas' && hasInk && settings.handwritingAutoCheck !== 'off') {
       const status = await getRecognitionCacheStatus();
       if (!status.cached) {
         pendingCheckRef.current = true;
@@ -814,7 +832,7 @@ export function PracticeView({
         setAutoSheetOpen(true);
         return;
       }
-      void onUpdateSettings({ handwritingAutoCheck: 'on' });
+      if (settings.handwritingAutoCheck === 'ask') void onUpdateSettings({ handwritingAutoCheck: 'on' });
       void performCheck('on');
       return;
     }
@@ -1229,18 +1247,19 @@ export function PracticeView({
     return (
       <div className="practice-screen" style={{ alignItems: 'center', justifyContent: 'center' }}>
         <p className="muted" style={{ margin: 0, fontSize: '0.875rem' }}>
-          Loading {formatRange(range)}...
+          Loading {portionName(surahs, range)}...
         </p>
       </div>
     );
   }
 
+  const ayahName = (surah: number, ayah: number) => portionName(surahs, { surah, from: ayah, to: ayah });
   const prevTailWords =
     mode === 'joining' && currentBundle.prevWords ? currentBundle.prevWords.slice(-3) : [];
   const prevTailText = prevTailWords.length > 0 ? prevTailWords.map((w) => wordHafs(w)).join(' ') : undefined;
   const joiningNote =
     mode === 'joining' && range.surah === 1 && currentItem.ayah === 1
-      ? 'No ayah before 1:1. Practise the opening ayah from memory.'
+      ? 'No ayah comes before this one. Practise it from memory.'
       : undefined;
 
   const currentHintedIndices = effectiveHintedWords(currentItem, currentBundle.words.length);
@@ -1265,7 +1284,7 @@ export function PracticeView({
       <div key={`${entry.pair.surah}:${entry.pair.ayah}-${idx}`} className="mutashabihat-grid">
         <div className="stack-xs">
           <div className="muted tabular" style={{ fontSize: '0.75rem' }}>
-            This ayah ({formatRef({ surah: range.surah, ayah: currentItem.ayah })})
+            {ayahName(range.surah, currentItem.ayah)} (this one)
           </div>
           <div className="ar-text mutashabihat-text">
             {diff.a.map((tok, wi) => (
@@ -1277,7 +1296,7 @@ export function PracticeView({
         </div>
         <div className="stack-xs">
           <div className="muted tabular" style={{ fontSize: '0.75rem' }}>
-            Near twin ({formatRef({ surah: entry.pair.surah, ayah: entry.pair.ayah })})
+            {ayahName(entry.pair.surah, entry.pair.ayah)}
           </div>
           <div className="ar-text mutashabihat-text">
             {diff.b.map((tok, wi) => (
@@ -1425,12 +1444,21 @@ export function PracticeView({
             <ArrowLeft size={17} strokeWidth={1.6} aria-hidden="true" />
             <span>Home</span>
           </button>
-          <span className="practice-ref tabular">{formatRange(range)}</span>
-          {items.length > 1 && (
-            <span className="practice-progress-meta tabular">
-              {currentIndex + 1}/{items.length}
+          {/* One line where there is room, two on a phone. */}
+          <div className="practice-ref tabular" data-testid="practice-ref">
+            <span className="practice-ref-surah">
+              {surahName(surahs, range.surah)}
+              <span className="practice-ref-comma">, </span>
             </span>
-          )}
+            <span className="practice-ref-ayahs">
+              {ayahsText(range)}
+              {items.length > 1 && (
+                <span className="practice-progress-meta" aria-label={`${currentIndex + 1} of ${items.length}`}>
+                  {currentIndex + 1}/{items.length}
+                </span>
+              )}
+            </span>
+          </div>
         </div>
 
         <div className="practice-topbar-right">
@@ -1473,7 +1501,7 @@ export function PracticeView({
 
           <button
             type="button"
-            className="tool-btn tool-btn-labelled"
+            className="tool-btn tool-btn-labelled practice-options-btn"
             onClick={() => setOptionsOpen(true)}
             aria-label="Practice options"
             data-testid="practice-options-btn"
@@ -1901,7 +1929,7 @@ export function PracticeView({
                 lineHeight={settings.lineHeight}
                 inputMode={settings.inputMode}
                 hero
-                label={`Writing tablet for ${formatRef({ surah: range.surah, ayah: currentItem.ayah })}`}
+                label={`Writing tablet for ${ayahName(range.surah, currentItem.ayah)}`}
               />
             )}
 
@@ -1967,7 +1995,7 @@ export function PracticeView({
             )}
 
             {/* Whole ayah as normal running Arabic, including any extra words at their place */}
-            <div className="check-running-ayah" dir="rtl" lang="ar">
+            <FittedAyah fitKey={currentBundle.words} className="check-running-ayah">
               {extraWords
                 .filter((ew) => ew.afterWord === 0)
                 .map((ew) => (
@@ -2012,7 +2040,7 @@ export function PracticeView({
                   </span>
                 );
               })}
-            </div>
+            </FittedAyah>
 
             {player('result')}
 
@@ -2458,8 +2486,8 @@ export function PracticeView({
           <>
             <p style={{ margin: 0, fontSize: '0.9375rem', lineHeight: 1.55 }}>
               {isNativeAndroid()
-                ? 'Automatic handwriting check is built into this app. Nothing needs downloading, it works offline, and your writing stays on this device.'
-                : 'Automatic handwriting check needs a one-time download of about 23 MB (8 MB model + 15 MB runtime), then it works offline. Writing works without it. Your writing stays on this device.'}
+                ? 'Automatic handwriting check is built into this app. It works without internet, and your writing stays on this device.'
+                : 'Automatic handwriting check needs a one-time download of about 23 MB, then it works without internet. Your writing stays on this device. You can also mark your writing yourself.'}
             </p>
             <p className="sheet-option-desc" style={{ margin: 0 }}>
               It confirms words it is sure about and asks you to check the rest. Paper photos are
@@ -2489,15 +2517,15 @@ export function PracticeView({
         {autoPhase === 'downloading' && (
           <>
             <p style={{ margin: 0, fontSize: '0.9375rem' }} role="status" data-testid="auto-progress-label">
-              Downloading handwriting model… {Math.round(autoProgress * 100)}%
+              Downloading… {Math.round(autoProgress * 100)}%
             </p>
             <div className="progress-track" aria-hidden="true">
               <div className="progress-fill" style={{ width: `${Math.round(autoProgress * 100)}%` }} />
             </div>
             <p className="sheet-option-desc" style={{ margin: 0 }}>
               {isNativeAndroid()
-                ? 'Built into this app - nothing to download. Works offline and stays on this device.'
-                : 'One download of about 23 MB, then it works offline. Your writing stays on this device.'}
+                ? 'Built into this app. Your writing stays on this device.'
+                : 'About 23 MB, only once. Your writing stays on this device.'}
             </p>
             <button
               type="button"
@@ -2545,7 +2573,7 @@ export function PracticeView({
 
       <BottomSheet
         open={changeOpen}
-        title={`When to see ${formatRange(range)} again`}
+        title={`When to see ${portionName(surahs, range)} again`}
         onClose={() => setChangeOpen(false)}
         testId="change-time-sheet"
       >
@@ -2616,7 +2644,7 @@ export function PracticeView({
       <ConfirmSheet
         open={discardOpen}
         title="Discard this practice?"
-        text={`This practice of ${formatRange(range)} will be deleted and not counted.`}
+        text={`This practice of ${portionName(surahs, range)} will be deleted and not counted.`}
         cancelLabel="Keep it"
         confirmLabel="Discard"
         onCancel={() => setDiscardOpen(false)}

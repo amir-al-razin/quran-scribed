@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openHome } from './helpers';
+import { openHome, openMore, openSurahList } from './helpers';
 
 const go = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
@@ -22,9 +22,10 @@ test('the mushaf keeps its page and cover when you leave and return, and its pag
   await expect(page.getByRole('button', { name: 'Cover page for recall' })).toBeVisible();
 });
 
-test('Home keeps the search and every screen keeps its scroll place', async ({ page }) => {
+test('the surah list keeps the search and every screen keeps its scroll place', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await openHome(page);
+  await openSurahList(page);
   await page.getByTestId('surah-row-60').scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
   expect(await scrollY(page)).toBeGreaterThan(1000);
@@ -33,6 +34,7 @@ test('Home keeps the search and every screen keeps its scroll place', async ({ p
   await go(page, 'Settings');
   await expect(page.getByText('Translation language')).toBeVisible();
   expect(await scrollY(page)).toBe(0);
+  await openMore(page);
   await page.evaluate(() => window.scrollTo(0, 500));
   await page.waitForTimeout(200);
   await go(page, 'Home');
@@ -53,6 +55,7 @@ test('Back from the About page returns to the same place in Settings', async ({ 
   await page.setViewportSize({ width: 390, height: 700 });
   await openHome(page);
   await go(page, 'Settings');
+  await openMore(page);
   const link = page.locator('a[href$="welcome/"]');
   await link.scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
@@ -61,36 +64,44 @@ test('Back from the About page returns to the same place in Settings', async ({ 
   await link.click();
   await expect(page).toHaveURL(/welcome/);
   await page.goBack();
-  await expect(page.getByText('Translation language')).toBeAttached();
+  await expect(page.getByRole('heading', { name: 'More', exact: true })).toBeAttached();
   await expect.poll(() => scrollY(page)).toBeGreaterThan(before - 60);
 });
 
 test('the mushaf download carries on after leaving Settings', async ({ page, context }) => {
-  await context.route(/mushaf.*\.woff2/, async (route) => {
-    await new Promise((r) => setTimeout(r, 40));
-    await route.fulfill({ status: 200, contentType: 'font/woff2', body: 'x' });
+  // The test hands out the pages, so nothing here depends on how fast the machine is.
+  let allowed = 60;
+  let served = 0;
+  await context.route(/hafs\/v1\/woff2\/p\d+\.woff2/, async (route) => {
+    while (served >= allowed) await new Promise((r) => setTimeout(r, 20));
+    served += 1;
+    await route.fulfill({ status: 200, contentType: 'font/woff2', body: 'x' }).catch(() => {});
   });
   await openHome(page);
   await go(page, 'Settings');
-  await page.getByRole('button', { name: 'Download', exact: true }).click();
-  const label = page.getByText(/Downloading \d+ \/ 604 pages/);
-  await expect(label).toBeVisible();
-  const count = async () => Number((await label.textContent())!.match(/(\d+) \/ 604/)![1]);
+  await openMore(page);
+  await page.getByTestId('offline-btn').click();
+  const label = page.getByText(/^Saving, \d+%/);
+  const percent = async () => Number((await label.textContent())!.match(/(\d+)%/)![1]);
+  await expect.poll(percent).toBeGreaterThan(5);
+  expect(await percent()).toBeLessThan(15);
   await go(page, 'Mushaf');
-  await page.waitForTimeout(500);
+  allowed = 300;
+  await expect.poll(() => served, { timeout: 30_000 }).toBe(300);
   await go(page, 'Settings');
-  const first = await count();
-  expect(first).toBeGreaterThan(5);
-  await expect.poll(count).toBeGreaterThan(first);
-  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect.poll(percent).toBeGreaterThan(40);
+  await expect(page.getByTestId('offline-btn')).toHaveText('Stop');
+  await page.getByTestId('offline-btn').click();
+  allowed = Infinity;
   await expect(label).toBeHidden();
+  await expect(page.getByTestId('offline-btn')).toHaveText('Save');
 });
 
-test('the offline note never moves the surah list', async ({ page }) => {
+test('the offline note never moves the screen', async ({ page }) => {
   await openHome(page);
   const note = page.getByTestId('offline-ready');
   await expect(note).toBeVisible({ timeout: 30_000 });
-  const top = async () => (await page.getByTestId('surah-row-1').boundingBox())!.y;
+  const top = async () => (await page.getByTestId('choose-surah').boundingBox())!.y;
   const before = await top();
   await expect(note).toBeHidden({ timeout: 8000 });
   expect(await top()).toBe(before);

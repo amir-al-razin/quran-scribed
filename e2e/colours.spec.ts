@@ -165,7 +165,7 @@ test.describe('Colour themes (Ink, Lapis, Plum)', () => {
 
         // Skip onboarding
         await page.getByTestId('onboarding-skip').click();
-        await expect(page.getByTestId('surah-search-input')).toBeVisible();
+        await expect(page.getByTestId('choose-surah')).toBeVisible();
         await page.waitForTimeout(150);
 
         // 2. Home
@@ -200,6 +200,7 @@ test.describe('Colour themes (Ink, Lapis, Plum)', () => {
             await expect(start112).toBeVisible();
             await start112.click();
           } else {
+            await page.getByTestId('choose-surah').click();
             await page.getByTestId('surah-search-input').fill('112');
             await page.getByTestId('surah-row-112').click();
             await page.getByTestId('start-practice-btn').click();
@@ -266,6 +267,7 @@ test.describe('Colour themes (Ink, Lapis, Plum)', () => {
             await expect(start112).toBeVisible();
             await start112.click();
           } else {
+            await page.getByTestId('choose-surah').click();
             await page.getByTestId('surah-search-input').fill('112');
             await page.getByTestId('surah-row-112').click();
             await page.getByTestId('start-practice-btn').click();

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { typedToText } from '../src/compose/index';
-import { finishHandwritingAyahs, openHome, startPractice, typeWordKeys, checkLetters } from './helpers';
+import { finishHandwritingAyahs, openHome, startPractice, typeWordKeys, checkLetters, openMore } from './helpers';
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -59,12 +59,13 @@ test('all phone sizes and landscape have no sideways scroll, safe targets, and 1
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     await page.goto(`/?phone=${width}x${height}#skip-onboarding`);
-    await expect(page.getByTestId('surah-search-input')).toBeVisible();
+    await expect(page.getByTestId('choose-surah')).toBeVisible();
     await auditLayout(page, `home ${width}x${height}`);
     const navBox = await page.locator('.bottom-nav').boundingBox();
     expect(navBox, 'bottom nav').toBeTruthy();
     expect((navBox?.y ?? 0) + (navBox?.height ?? 0)).toBeLessThanOrEqual(height + 1);
 
+    await page.getByTestId('choose-surah').click();
     await page.getByTestId('surah-search-input').fill('112');
     await page.getByTestId('surah-row-112').click();
     const sheet = page.getByTestId('surah-range-sheet');
@@ -101,7 +102,7 @@ test('all phone sizes and landscape have no sideways scroll, safe targets, and 1
     expect((bottomBar?.y ?? 0) + (bottomBar?.height ?? 0)).toBeLessThanOrEqual(height + 1);
 
     await page.getByRole('button', { name: 'Back to home' }).click();
-    await expect(page.getByTestId('surah-search-input')).toBeVisible();
+    await expect(page.getByTestId('choose-surah')).toBeVisible();
     await goTab(page, 'Mushaf');
     await expect(page.locator('.mushaf-word').first()).toBeVisible();
     await auditLayout(page, `mushaf ${width}x${height}`);
@@ -123,7 +124,7 @@ test('all phone sizes and landscape have no sideways scroll, safe targets, and 1
 test('14 letter keys plus marks fit 360x640 with the ayah and Check; landscape puts ayah beside keys', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto('/?kb=fit#skip-onboarding');
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   // 3:49 and 15:77 have the fullest keyboards; 15:77 needs 14 letters and 7 marks at once.
   await startPractice(page, { surah: 15, from: 77, to: 77 });
   await page.getByTestId('practice-options-btn').click();
@@ -166,7 +167,7 @@ test('14 letter keys plus marks fit 360x640 with the ayah and Check; landscape p
   // Landscape: ayah hero on the left and keys on the right, both in the viewport.
   await page.setViewportSize({ width: 740, height: 360 });
   await page.getByRole('button', { name: 'Back to home' }).click();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await startPractice(page, { surah: 112, from: 1, to: 1 });
   const landscape = await page.evaluate(() => {
     const rect = (sel: string) => {
@@ -192,15 +193,18 @@ test('14 letter keys plus marks fit 360x640 with the ayah and Check; landscape p
 
 test('Android back closes sheets and steps back within practice without leaving or losing work', async ({ page }) => {
   await page.goto('/?back=test#skip-onboarding');
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
-  // Back closes the surah sheet and stays on Home.
+  // Back closes the surah sheet, then the list.
+  await page.getByTestId('choose-surah').click();
   await page.getByTestId('surah-search-input').fill('112');
   await page.getByTestId('surah-row-112').click();
   await expect(page.getByTestId('surah-range-sheet')).toBeVisible();
   await page.goBack();
   await expect(page.getByTestId('surah-range-sheet')).toBeHidden();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('surah-search-input')).toHaveValue('112');
+  await page.goBack();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   // Two ayahs: the result of the last one is the end of the practice, where Back leads Home.
   await startPractice(page, { surah: 112, from: 1, to: 2 });
@@ -218,8 +222,8 @@ test('Android back closes sheets and steps back within practice without leaving 
   await expect(page.getByTestId('letters-stage')).toBeVisible();
   await expect(page.getByTestId('letters-check-results')).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('112:1');
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('Al-Ikhlas, ayahs 1-2');
 });
 
 test('work left within the save delay still shows as unfinished on Home', async ({ page }) => {
@@ -233,8 +237,8 @@ test('work left within the save delay still shows as unfinished on Home', async 
   await startPractice(page, { surah: 112, from: 1, to: 1 });
   await typeWordKeys(page, ['L:ق']);
   await page.goBack();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('112:1');
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Unfinished draft' })).toContainText('Al-Ikhlas, ayah 1');
 });
 
 test('key presses are fast, rapid taps lose no keys, and no phone keyboard or double-tap zoom opens', async ({ page }) => {
@@ -307,7 +311,7 @@ test('key presses are fast, rapid taps lose no keys, and no phone keyboard or do
 
   // Drawing tablet keeps touch gestures, and the app declares no overscroll pull-to-refresh.
   await page.getByRole('button', { name: 'Back to home' }).click();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await startPractice(page, { surah: 1, from: 1, to: 1, method: 'canvas' });
   const canvasTouch = await page
     .getByTestId('lawh-write-canvas')
@@ -352,6 +356,7 @@ test('iPhone Safari shows the short Share then Add to Home Screen steps', async 
   if (testInfo.project.name !== 'mobile-webkit') return;
   await openHome(page);
   await goTab(page, 'Settings');
+  await openMore(page);
   await expect(page.getByTestId('install-ios-steps')).toContainText('Tap Share');
   await expect(page.getByTestId('install-ios-steps')).toContainText('Add to Home Screen');
 });

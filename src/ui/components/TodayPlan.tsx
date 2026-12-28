@@ -88,7 +88,7 @@ export function TodayPlan({
           </dl>
 
           <button type="button" className="btn btn-primary today-main-btn" onClick={onContinue} data-testid="today-start">
-            <span>{draft ? `Continue ${formatRange(draft.range)}` : started ? 'Continue' : 'Start today'}</span>
+            <span>{draft ? `Continue ${portionName(surahs, draft.range)}` : started ? 'Continue' : 'Start today'}</span>
             <ArrowRight size={16} strokeWidth={1.6} aria-hidden="true" />
           </button>
 

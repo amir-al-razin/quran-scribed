@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { finishHandwritingAyahs, openHome, startPractice, typeWordKeys } from './helpers';
+import { finishHandwritingAyahs, openHome, startPractice, typeWordKeys, openMore } from './helpers';
 
 async function goTab(page: Page, label: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
@@ -105,7 +105,8 @@ test('Install app entry in Settings and one dismissible Home offer only after fi
   await expect(page.getByTestId('install-offer')).toHaveCount(0);
 
   await goTab(page, 'Settings');
-  await expect(page.getByText('Install app', { exact: true }).first()).toBeVisible();
+  await openMore(page);
+  await expect(page.getByTestId('install-row')).toContainText('Install the app');
 
   // Simulate Android's beforeinstallprompt and verify the install entry uses it.
   await page.evaluate(() => {
@@ -126,7 +127,7 @@ test('Install app entry in Settings and one dismissible Home offer only after fi
     await page.evaluate(() => (window as unknown as { __installPromptCalled?: boolean }).__installPromptCalled)
   ).toBe(true);
   // After accepting, install UI is hidden and persistent storage is requested.
-  await expect(page.getByText('Install Quran Scribe')).toHaveCount(0);
+  await expect(page.getByTestId('install-row')).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem('quran-scribed-persist-requested')))
     .toBe('1');
@@ -138,17 +139,17 @@ test('Install app entry in Settings and one dismissible Home offer only after fi
     window.localStorage.removeItem('quran-scribed-install-offer-dismissed');
   });
   await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await expect(page.getByTestId('install-offer')).toHaveCount(0);
 
   await startPractice(page, { surah: 112, from: 1, to: 1, method: 'canvas' });
   await finishHandwritingAyahs(page, 1);
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await expect(page.getByTestId('install-offer')).toBeVisible();
   await page.getByTestId('dismiss-install-btn').click();
   await expect(page.getByTestId('install-offer')).toHaveCount(0);
   await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await expect(page.getByTestId('install-offer')).toHaveCount(0);
 });
 
@@ -162,7 +163,8 @@ test('app reports offline readiness and starts offline with cached data and mush
   await expect(page.getByTestId('offline-ready')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('offline-ready')).toBeHidden({ timeout: 8000 });
   await goTab(page, 'Settings');
-  await expect(page.getByTestId('offline-data-status')).toContainText('Ready for offline use');
+  await openMore(page);
+  await expect(page.getByTestId('offline-data-status')).toContainText('Practice already does.');
   await page.evaluate(async () => {
     if ('serviceWorker' in navigator) await navigator.serviceWorker.ready;
   });
@@ -172,7 +174,7 @@ test('app reports offline readiness and starts offline with cached data and mush
   await page.reload(); // a reload stays on the same screen
   await expect(page.getByTestId('offline-data-status')).toBeVisible();
   await goTab(page, 'Home');
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await goTab(page, 'Mushaf');
   await expect(page.locator('.mushaf-word').first()).toBeVisible();
   await context.setOffline(false);
@@ -186,7 +188,7 @@ test('new version banner appears, never reloads in practice, and reloads only on
     if ('serviceWorker' in navigator) await navigator.serviceWorker.ready;
   });
   await page.reload();
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
 
   const swFile = resolve(process.cwd(), process.env.PWA_SW_FILE || 'dist/sw.js');
   const originalSw = readFileSync(swFile, 'utf8');
@@ -207,10 +209,10 @@ test('new version banner appears, never reloads in practice, and reloads only on
     await expect(page.getByTestId('compose-word-0')).not.toBeEmpty();
 
     await page.getByRole('button', { name: 'Back to home' }).click();
-    await expect(page.getByTestId('surah-search-input')).toBeVisible();
+    await expect(page.getByTestId('choose-surah')).toBeVisible();
     await expect(page.getByTestId('update-banner')).toBeVisible();
     await page.getByTestId('update-reload-btn').click();
-    await expect(page.getByTestId('surah-search-input')).toBeVisible();
+    await expect(page.getByTestId('choose-surah')).toBeVisible();
     await expect(page.getByTestId('update-banner')).toHaveCount(0);
     // The offline note was already shown once, so the new version does not repeat it.
     await page.waitForTimeout(1500);

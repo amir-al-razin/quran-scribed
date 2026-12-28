@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { answerAyah, ayahWords, completeLettersAyah, hideAndWrite, openHome, startPractice, toWriting } from './helpers';
+import { answerAyah, ayahWords, completeLettersAyah, hideAndWrite, openHome, startPractice, toWriting, openMore } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -82,7 +82,7 @@ test("a new user starts Juz 'Amma in three taps", async ({ page }) => {
   await expect(page.getByTestId('plan-summary')).toContainText('About 5 weeks');
   await page.getByTestId('per-day-3').click();
   await page.getByTestId('save-plan').click();
-  await expect(page.getByTestId('today-new')).toContainText('An-Nas 114:1-3');
+  await expect(page.getByTestId('today-new')).toContainText('An-Nas, ayahs 1-3');
   await page.getByTestId('today-start').click();
   await expect(page.getByTestId('read-stage')).toBeVisible();
   await expect(page.getByTestId('plan-note')).toHaveText('Today · new ayahs');
@@ -99,9 +99,9 @@ test('a range over two surahs starts where the user chooses', async ({ page }) =
   await expect(page.getByTestId('plan-summary')).toContainText('5 new ayahs, 3 a day');
   await expect(page.getByTestId('plan-summary')).toContainText('2 days');
   await page.getByTestId('save-plan').click();
-  await expect(page.getByTestId('today-new')).toContainText('Al-Mulk 67:29-30');
-  await expect(page.getByTestId('today-new')).toContainText('Al-Qalam 68:1');
-  await expect(today(page)).toContainText('Al-Mulk 67:29 to Al-Qalam 68:3');
+  await expect(page.getByTestId('today-new')).toContainText('Al-Mulk, ayahs 29-30');
+  await expect(page.getByTestId('today-new')).toContainText('Al-Qalam, ayah 1');
+  await expect(today(page)).toContainText('Al-Mulk, ayah 29 to Al-Qalam, ayah 3');
 });
 
 test('through a day, its end, the next day with revision first, and the end of the plan', async ({ page }) => {
@@ -119,7 +119,7 @@ test('through a day, its end, the next day with revision first, and the end of t
   await expect(today(page)).toContainText('0 of 4 ayahs learned');
   await open(page, MORNING + DAY);
   await expect(today(page)).toContainText('Unfinished');
-  await expect(page.getByTestId('today-start')).toHaveText('Continue 112:1-3');
+  await expect(page.getByTestId('today-start')).toHaveText('Continue Al-Ikhlas, ayahs 1-3');
   await page.getByTestId('today-start').click();
   await expect(page.locator('.practice-progress-meta')).toHaveText('2/3');
   await expect(page.getByTestId('compose-word-0')).toContainText('الله');
@@ -130,8 +130,8 @@ test('through a day, its end, the next day with revision first, and the end of t
   await answerAyah(page, 112, 3);
 
   await expect(page.getByTestId('today-done')).toHaveText('Done for today');
-  await expect(today(page)).toContainText('You learned Al-Ikhlas 112:1-3.');
-  await expect(today(page)).toContainText('Tomorrow: revise 1 portion, then learn Al-Ikhlas 112:4.');
+  await expect(today(page)).toContainText('You learned Al-Ikhlas, ayahs 1-3.');
+  await expect(today(page)).toContainText('Tomorrow: revise 1 portion, then learn Al-Ikhlas, ayah 4.');
   await expect(today(page)).toContainText('3 of 4 ayahs learned');
 
   // Later the same day it may come back, but the day stays done.
@@ -141,15 +141,15 @@ test('through a day, its end, the next day with revision first, and the end of t
 
   // Next day: revision first, straight on to the new ayah, then the plan is complete.
   await open(page, MORNING + 2 * DAY);
-  await expect(page.getByTestId('today-revision')).toContainText('Al-Ikhlas 112:1-3');
-  await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas 112:4');
+  await expect(page.getByTestId('today-revision')).toContainText('Al-Ikhlas, ayahs 1-3');
+  await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas, ayah 4');
   await page.getByTestId('today-start').click();
   await expect(page.getByTestId('plan-note')).toHaveText('Today · last revision');
   for (const ayah of [1, 2, 3]) await answerAyah(page, 112, ayah);
   await expect(page.getByTestId('plan-note')).toHaveText('Today · new ayahs');
   await expect(page.getByTestId('read-stage')).toBeVisible();
   await page.goBack(); // one step back is Home, also after going on by itself
-  await expect(page.getByTestId('today-start')).toHaveText('Continue 112:4');
+  await expect(page.getByTestId('today-start')).toHaveText('Continue');
   await page.getByTestId('today-start').click();
   await answerAyah(page, 112, 4);
   await expect(page.getByTestId('today-done')).toHaveText('You have learned all of Al-Ikhlas');
@@ -163,14 +163,14 @@ test('"learn more" adds a set for today, and known ayahs are skipped', async ({ 
   await page.reload();
   await planIkhlas(page, 1);
   await expect(today(page)).toContainText('1 of 4 ayahs learned');
-  await expect(page.getByTestId('today-new')).toContainText('112:1');
+  await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas, ayah 1');
   await seed(page, [{ surah: 112, from: 1, to: 1 }], MORNING + 60_000);
   await open(page, MORNING + 120_000);
   await expect(page.getByTestId('today-done')).toBeVisible();
   await page.getByTestId('learn-more').click();
-  await expect(page.getByTestId('today-new')).toContainText('112:3');
+  await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas, ayah 3');
   await page.reload();
-  await expect(page.getByTestId('today-new')).toContainText('112:3');
+  await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas, ayah 3');
 });
 
 test('a lot of revision: revision only is suggested and explained, new ones stay possible', async ({ page }) => {
@@ -182,7 +182,7 @@ test('a lot of revision: revision only is suggested and explained, new ones stay
   await expect(page.getByTestId('today-new')).toHaveCount(0);
   await expect(page.getByTestId('today-revision-only')).toContainText('30 ayahs to revise. With more than 24');
   await page.getByTestId('learn-anyway').click();
-  await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas 112:1-3');
+  await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas, ayahs 1-3');
 });
 
 test('change, pause, resume and end the plan; progress always stays', async ({ page }) => {
@@ -196,7 +196,7 @@ test('change, pause, resume and end the plan; progress always stays', async ({ p
   await page.getByTestId('open-plan').click();
   await page.getByTestId('per-day-3').click();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('today-new')).toContainText('112:2-4');
+  await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas, ayahs 2-4');
 
   await page.getByTestId('open-plan').click();
   await page.getByTestId('plan-pause').click();
@@ -208,7 +208,7 @@ test('change, pause, resume and end the plan; progress always stays', async ({ p
   await expect(today(page)).toBeVisible();
 
   await go(page, 'Settings');
-  await expect(page.getByTestId('settings-plan')).toContainText('3 new ayahs a day · 1 of 4 ayahs learned');
+  await expect(page.getByTestId('settings-plan')).toContainText('Al-Ikhlas · 3 new ayahs a day');
   await page.getByTestId('settings-plan-btn').click();
   await page.getByTestId('plan-end').click();
   await page.getByTestId('confirm-yes').click();
@@ -225,14 +225,17 @@ test('the plan travels in a backup, and a backup without one still imports', asy
   await page.reload();
   const exportFile = async () => {
     await go(page, 'Settings');
+    await openMore(page);
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-backup-btn').click()]);
     return readFileSync(await download.path(), 'utf8');
   };
   const importFile = async (text: string, mode: 'merge' | 'replace') => {
-    await page.getByLabel('Import mode').selectOption(mode);
+    await openMore(page);
     await page.getByTestId('import-backup-input').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text) });
-    await page.getByTestId('confirm-import-btn').click();
+    await page.getByTestId(mode === 'merge' ? 'restore-add' : 'restore-replace').click();
+    if (mode === 'replace') await page.getByTestId('confirm-yes').click();
     await expect(page.getByTestId('backup-status')).toContainText('Restored');
+    await page.getByTestId('screen-back').click();
   };
   const without = await exportFile();
   expect(JSON.parse(without).extras.plan).toBeUndefined();
@@ -297,9 +300,9 @@ test('opening the new version keeps everything saved by the old one', async ({ p
   );
 
   await page.goto('/');
-  await expect(page.getByTestId('surah-search-input')).toBeVisible();
+  await expect(page.getByTestId('choose-surah')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'plum');
-  await expect(page.getByRole('region', { name: 'Revision queue' })).toContainText('112:1-4');
+  await expect(page.getByRole('region', { name: 'Revision queue' })).toContainText('Al-Ikhlas, ayahs 1-4');
   await expect(page.getByTestId('home-progress-line')).toContainText('4 ayahs practised');
   for (const store of ['settings', 'cards', 'attempts', 'wordStats', 'inkSnapshots', 'drafts']) expect(await count(page, store)).toBe(1);
   expect(await count(page, 'plans')).toBe(0);
@@ -313,7 +316,7 @@ test('the daily plan does not get in the way of picking any surah', async ({ pag
   await startPractice(page, { surah: 113, from: 1, to: 1 });
   await answerAyah(page, 113, 1);
   await expect(page.getByTestId('today-start')).toHaveText('Start today');
-  await expect(page.getByTestId('today-new')).toContainText('112:1');
+  await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas, ayah 1');
 });
 
 for (const width of [360, 430]) {
