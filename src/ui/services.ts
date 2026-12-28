@@ -83,7 +83,22 @@ export const {
   diffWords,
   exportBackup,
   parseBackup,
+  MAX_PER_DAY,
+  countAyahs,
+  describeDays,
+  firstPractised,
+  isRangeKnown,
+  juzAmmaRanges,
+  learnMoreToday,
+  newPlan,
+  normalizePerDay,
+  parsePlan,
+  planDay,
+  planSize,
+  rangesBetween,
 } = realLearning;
+
+export type { PlanDay, PlanKind, StudyPlan } from '../learning/plan';
 
 export type {
   LearningCard,

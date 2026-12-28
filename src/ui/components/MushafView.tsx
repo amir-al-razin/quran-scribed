@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, PenLine } from 'lucide-react';
-import type { AyahRange, SurahMeta } from '../../types';
+import { ChevronDown, ChevronLeft, ChevronRight, Eye, EyeOff, Mic, PenLine, Play, X } from 'lucide-react';
+import type { AyahRange, AyahRef, SurahMeta } from '../../types';
 import { getWeakWordsForPage } from '../../db';
 import {
   BASMALA_HAFS,
@@ -14,11 +14,16 @@ import {
 } from '../services';
 import { juzOfPage } from '../utils/juz';
 import { useRemembered } from '../utils/viewState';
+import { adjust, play, stop, usePlayer } from '../../audio/player';
+import { getReciter } from '../../audio/reciters';
+import { ayahTitle, PlayButton, PlayerMessage, ReciterSheet, type AudioSettings } from './AyahPlayer';
 import { SurahPickerSheet } from './SurahPickerSheet';
 
 interface MushafViewProps {
   surahs: SurahMeta[];
   onPracticeRange: (range: AyahRange) => void;
+  audio: AudioSettings;
+  onAudioChange: (patch: Partial<AudioSettings>) => void;
 }
 
 const LAST_PAGE_KEY = 'quran-scribe-mushaf-page';
@@ -37,7 +42,9 @@ function lastPage(): number {
 const V1_WIDTH_RATIO = 14.9;
 const V1_LINE_HEIGHT_RATIO = 1.52;
 
-export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
+const OWNER = 'mushaf';
+
+export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: MushafViewProps) {
   const [pageNum, setPageNum] = useState(lastPage);
   const [pageData, setPageData] = useState<MushafV1Page | null>(null);
   const [weakMap, setWeakMap] = useState<Map<string, 'weak' | 'close'>>(new Map());
@@ -46,6 +53,9 @@ export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
   const [selectedAyah, setSelectedAyah] = useState<{ surah: number; ayah: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [reciterOpen, setReciterOpen] = useState(false);
+  const player = usePlayer(OWNER);
+  const listening = player.status !== 'idle';
   const [dims, setDims] = useState<{ fontSize: number; lineWidth: number }>({
     fontSize: 24,
     lineWidth: 358,
@@ -126,6 +136,28 @@ export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
       active = false;
     };
   }, [pageNum]);
+
+  // Turning the page or leaving the mushaf ends the sound.
+  useEffect(() => () => stop(OWNER), [pageNum]);
+
+  // Keep the playing ayah in view, unless the reader has scrolled somewhere else.
+  const lastPlayingRef = useRef<string | null>(null);
+  const playingKey = player.ayah ? `${player.ayah.surah}:${player.ayah.ayah}` : null;
+  useEffect(() => {
+    const inView = (k: string | null) => {
+      const el = k ? sheetRef.current?.querySelector<HTMLElement>(`[data-ayah="${k}"]`) : null;
+      if (!el) return null;
+      const box = el.getBoundingClientRect();
+      return { el, visible: box.bottom > 60 && box.top < window.innerHeight - 160 };
+    };
+    const before = inView(lastPlayingRef.current);
+    const current = inView(playingKey);
+    lastPlayingRef.current = playingKey;
+    if (before?.visible && current && !current.visible) {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      current.el.scrollIntoView({ block: 'center', behavior: calm ? 'instant' : 'smooth' });
+    }
+  }, [playingKey]);
 
   /**
    * Compute font size & line width from available width AND height (on desktop)
@@ -232,6 +264,29 @@ export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
   const changePage = (next: number) => {
     setPageNum(Math.max(1, Math.min(604, Math.floor(next) || 1)));
   };
+
+  const pageAyahs: AyahRef[] = [];
+  for (const line of pageData?.lines ?? []) {
+    if (line.type !== 'text') continue;
+    for (const g of line.glyphs) {
+      const last = pageAyahs[pageAyahs.length - 1];
+      if (last?.surah !== g.s || last.ayah !== g.a) pageAyahs.push({ surah: g.s, ayah: g.a });
+    }
+  }
+
+  const listenFrom = (start: number) => {
+    setSelectedAyah(null);
+    play({
+      owner: OWNER,
+      ayahs: pageAyahs.slice(start),
+      reciter: audio.reciter,
+      speed: audio.audioSpeed,
+      repeat: 1,
+      titleOf: (a) => ayahTitle(surahs, a),
+    });
+  };
+
+  const marked = player.ayah ?? selectedAyah;
 
   const weakCount = Array.from(weakMap.values()).filter((v) => v === 'weak').length;
   const pageSurahNums = (() => {
@@ -403,8 +458,15 @@ export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
                     <button
                       key={`${glyph.s}:${glyph.a}:${idx}`}
                       type="button"
-                      className={`mushaf-word ${glyph.t === 'e' ? 'is-ayah-end' : ''} ${status === 'weak' ? 'is-weak' : status === 'close' ? 'is-close' : ''}`}
-                      onClick={() => setSelectedAyah({ surah: glyph.s, ayah: glyph.a })}
+                      className={`mushaf-word ${glyph.t === 'e' ? 'is-ayah-end' : ''} ${status === 'weak' ? 'is-weak' : status === 'close' ? 'is-close' : ''} ${marked?.surah === glyph.s && marked.ayah === glyph.a ? 'is-marked' : ''}`}
+                      data-ayah={`${glyph.s}:${glyph.a}`}
+                      onClick={() =>
+                        setSelectedAyah(
+                          listening && selectedAyah?.surah === glyph.s && selectedAyah.ayah === glyph.a
+                            ? null
+                            : { surah: glyph.s, ayah: glyph.a }
+                        )
+                      }
                       aria-label={accessibleName}
                       title={`${glyph.s}:${glyph.a}`}
                     >
@@ -418,27 +480,83 @@ export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
         )}
       </section>
 
-      {selectedAyah && (
-        <div className="mushaf-selected-banner">
+      {!listening && !loading && (
+        <button
+          type="button"
+          className="btn btn-quiet btn-sm mushaf-listen-page"
+          onClick={() => listenFrom(0)}
+          data-testid="mushaf-listen-page"
+        >
+          <Play size={15} strokeWidth={1.8} aria-hidden="true" />
+          <span>Listen to this page</span>
+        </button>
+      )}
+
+      {selectedAyah ? (
+        <div className="mushaf-selected-banner" data-testid="mushaf-selected">
           <span style={{ fontSize: '0.875rem' }}>
             Ayah <strong className="tabular">{selectedAyah.surah}:{selectedAyah.ayah}</strong>
           </span>
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            onClick={() =>
-              onPracticeRange({
-                surah: selectedAyah.surah,
-                from: selectedAyah.ayah,
-                to: selectedAyah.ayah,
-              })
-            }
-          >
-            <PenLine size={15} strokeWidth={1.6} aria-hidden="true" />
-            <span>Practise</span>
-          </button>
+          <span className="mushaf-banner-actions">
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="mushaf-listen-ayah"
+              onClick={() =>
+                listenFrom(
+                  Math.max(0, pageAyahs.findIndex((a) => a.surah === selectedAyah.surah && a.ayah === selectedAyah.ayah))
+                )
+              }
+            >
+              <Play size={15} strokeWidth={1.8} aria-hidden="true" />
+              <span>Listen</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() =>
+                onPracticeRange({
+                  surah: selectedAyah.surah,
+                  from: selectedAyah.ayah,
+                  to: selectedAyah.ayah,
+                })
+              }
+            >
+              <PenLine size={15} strokeWidth={1.6} aria-hidden="true" />
+              <span>Practise</span>
+            </button>
+          </span>
         </div>
-      )}
+      ) : listening && player.ayah ? (
+        <div className="mushaf-selected-banner" role="group" aria-label="Listening" data-testid="mushaf-player">
+          <span className="mushaf-banner-now">
+            <strong className="tabular">{player.ayah.surah}:{player.ayah.ayah}</strong>
+            <button
+              type="button"
+              className="player-option"
+              onClick={() => setReciterOpen(true)}
+              aria-label={`Reciter: ${getReciter(audio.reciter).name}. Press to change.`}
+              data-testid="player-reciter"
+            >
+              <Mic size={14} strokeWidth={1.8} aria-hidden="true" />
+              <span>{getReciter(audio.reciter).short}</span>
+            </button>
+          </span>
+          <span className="mushaf-banner-actions">
+            <PlayButton state={player} onPlay={() => {}} className="btn btn-sm" />
+            <button
+              type="button"
+              className="btn btn-quiet btn-icon btn-sm"
+              onClick={() => stop(OWNER)}
+              aria-label="Stop listening"
+              data-testid="mushaf-stop"
+            >
+              <X size={18} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+          </span>
+          <PlayerMessage state={player} />
+        </div>
+      ) : null}
 
       <footer
         className="mushaf-footer"
@@ -446,6 +564,20 @@ export function MushafView({ surahs, onPracticeRange }: MushafViewProps) {
       >
         <span className="tabular">{pageNum}</span>
       </footer>
+
+      <ReciterSheet
+        open={reciterOpen}
+        settings={audio}
+        showRepeat={false}
+        onChange={(patch) => {
+          adjust({
+            ...(patch.reciter ? { reciter: patch.reciter } : {}),
+            ...(patch.audioSpeed ? { speed: patch.audioSpeed } : {}),
+          });
+          onAudioChange(patch);
+        }}
+        onClose={() => setReciterOpen(false)}
+      />
 
       <SurahPickerSheet
         open={pickerOpen}

@@ -25,6 +25,7 @@ import type {
   Ink,
   Mark,
   Rating,
+  SurahMeta,
   WordResult,
   WordUnit,
 } from '../../types';
@@ -75,7 +76,7 @@ import {
   formatRef,
   uid,
 } from '../utils/format';
-import { consumeSuppressedPopState, suppressNextPopState } from '../utils/history';
+import { consumeSuppressedPopState, enterPracticeHistory } from '../utils/history';
 import {
   cacheRecognitionRuntimeModules,
   cancelRecognition,
@@ -83,6 +84,7 @@ import {
 } from '../utils/recognition';
 import { isNativeAndroid } from '../utils/platform';
 import { pickPaperPhotoNative } from '../utils/media';
+import { AyahPlayer } from './AyahPlayer';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmSheet } from './ConfirmSheet';
 import { LawhCanvas } from './LawhCanvas';
@@ -94,6 +96,11 @@ function wordHafs(w: WordUnit): string {
 }
 
 interface PracticeViewProps {
+  surahs: SurahMeta[];
+  /** Where this portion stands in today's plan, when it was started from there. */
+  planNote?: string | null;
+  /** New ayahs of the plan are read first, whatever was chosen for other practice. */
+  planNew?: boolean;
   range: AyahRange;
   mode: 'practice' | 'joining';
   initialInputMethod?: PracticeInputMode;
@@ -248,6 +255,9 @@ function diffWordUnits(
 }
 
 export function PracticeView({
+  surahs,
+  planNote,
+  planNew = false,
   range,
   mode,
   initialInputMethod,
@@ -275,6 +285,8 @@ export function PracticeView({
     return buildInitialItems(range, initialInputMethod ?? settings.practiceMode ?? 'letters');
   });
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [planReads, setPlanReads] = useState(planNew);
+  const readFirst = settings.readFirst || planReads;
   const [earlyCheckOpen, setEarlyCheckOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   // Ayahs written in an earlier practice. The others are shown first, to read them.
@@ -379,7 +391,7 @@ export function PracticeView({
       setPractised(known);
       if (firstLoadRef.current) {
         firstLoadRef.current = false;
-        if (!initialDraft && settings.readFirst && !known.has(range.from)) setStage('read');
+        if (!initialDraft && readFirst && !known.has(range.from)) setStage('read');
       }
       setBundles(nextMap);
       setExistingCard(matchedCard);
@@ -419,7 +431,7 @@ export function PracticeView({
   }, []);
 
   useEffect(() => {
-    window.history.pushState({ qsPractice: true }, '');
+    const leaveHistory = enterPracticeHistory();
     const onPop = () => {
       if (consumeSuppressedPopState()) return;
       if (forceExitRef.current) {
@@ -447,10 +459,7 @@ export function PracticeView({
     window.addEventListener('popstate', onPop);
     return () => {
       window.removeEventListener('popstate', onPop);
-      if (window.history.state?.qsPractice) {
-        suppressNextPopState();
-        window.history.back();
-      }
+      leaveHistory();
     };
   }, []);
 
@@ -548,7 +557,7 @@ export function PracticeView({
   };
 
   const startsWithReading = (item: DraftAyahItem | undefined): boolean =>
-    !!item && settings.readFirst && !practised.has(item.ayah) && isUntouched(item) && !item.looks;
+    !!item && readFirst && !practised.has(item.ayah) && isUntouched(item) && !item.looks;
 
   /** Open the ayah to read it again. It counts as help unless the answer was already shown. */
   const handleLook = () => {
@@ -1158,6 +1167,17 @@ export function PracticeView({
     );
   };
 
+  // Only where the ayah is on the screen anyway. While writing, it would give the answer away.
+  const player = (owner: string) => (
+    <AyahPlayer
+      owner={owner}
+      ayah={{ surah: range.surah, ayah: currentItem.ayah }}
+      surahs={surahs}
+      settings={settings}
+      onChange={(patch) => void onUpdateSettings(patch)}
+    />
+  );
+
   const correctCount = currentItem.results.filter((r) => r.mark === 'correct').length;
   const extraWords = currentItem.extraWords ?? [];
   const allCorrect =
@@ -1248,6 +1268,12 @@ export function PracticeView({
         </div>
       </header>
 
+      {planNote && (
+        <p className="practice-plan-note" data-testid="plan-note">
+          {planNote}
+        </p>
+      )}
+
       {(stage === 'write' || stage === 'cue') && (
         <div className="practice-method-bar" role="radiogroup" aria-label="How to write" data-testid="method-switch">
           {([
@@ -1328,16 +1354,19 @@ export function PracticeView({
                 <button
                   key={String(opt.id)}
                   type="button"
-                  className={`sheet-option-btn ${settings.readFirst === opt.id ? 'is-active' : ''}`}
-                  aria-pressed={settings.readFirst === opt.id}
+                  className={`sheet-option-btn ${readFirst === opt.id ? 'is-active' : ''}`}
+                  aria-pressed={readFirst === opt.id}
                   data-testid={`opt-read-${opt.id ? 'first' : 'memory'}`}
-                  onClick={() => void onUpdateSettings({ readFirst: opt.id })}
+                  onClick={() => {
+                    setPlanReads(false);
+                    void onUpdateSettings({ readFirst: opt.id });
+                  }}
                 >
                   <div className="stack-xs">
                     <span className="sheet-option-title">{opt.label}</span>
                     <span className="sheet-option-desc">{opt.desc}</span>
                   </div>
-                  {settings.readFirst === opt.id && <Check size={16} strokeWidth={2} color="var(--accent-deep)" />}
+                  {readFirst === opt.id && <Check size={16} strokeWidth={2} color="var(--accent-deep)" />}
                 </button>
               ))}
             </div>
@@ -1399,6 +1428,7 @@ export function PracticeView({
             )}
           </div>
           <div className="read-bar">
+            {player('read')}
             <button
               type="button"
               className="btn btn-primary read-hide-btn"
@@ -1687,6 +1717,8 @@ export function PracticeView({
                 );
               })}
             </div>
+
+            {player('result')}
 
             {settings.composeLevel === 'letters' && !settings.hasSeenAutoSignsTip && correctCount > 0 && (
               <div className="context-tip compose-auto-tip" role="status" data-testid="auto-signs-tip">
@@ -2066,6 +2098,8 @@ export function PracticeView({
                   );
                 })}
               </div>
+
+              {player('result')}
 
               <div className="row-between" style={{ paddingTop: 6 }}>
                 <button type="button" className="btn btn-quiet" onClick={() => setStage('write')}>

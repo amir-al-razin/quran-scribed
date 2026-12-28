@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useLayoutEffect, useRef } from 'react';
-import { ArrowRight, Camera, Keyboard, Link2, PenTool, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, Camera, Keyboard, Link2, PenTool, RotateCcw, Search, X } from 'lucide-react';
 import type { Attempt, AyahRange, SurahMeta, WordUnit } from '../../types';
 import type { PracticeDraft, PracticeInputMode } from '../../db';
 import {
@@ -7,14 +7,18 @@ import {
   dueNowCards,
   getAyah,
   partsFor,
+  planDay,
   surahNameGlyph,
   surahProgress,
   type LearningCard,
+  type StudyPlan,
 } from '../services';
-import { formatRange, formatWhen } from '../utils/format';
+import { formatRange, formatWhen, onlyDigits } from '../utils/format';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmSheet } from './ConfirmSheet';
 import { InstallAppActions } from './InstallApp';
+import { TodayPlan } from './TodayPlan';
+import { planName } from '../utils/planText';
 import type { InstallInfo } from '../utils/install';
 import { useRemembered } from '../utils/viewState';
 
@@ -66,6 +70,11 @@ interface HomeViewProps {
   cards: LearningCard[];
   attempts: Attempt[];
   draft: PracticeDraft | null;
+  plan: StudyPlan | null;
+  onContinuePlan: () => void;
+  onLearnMore: () => void;
+  onOpenPlan: (mode: 'choose' | 'change') => void;
+  onResumePlan: () => void;
   retryQueue: AyahRange[];
   practiceMode: PracticeInputMode;
   readFirst: boolean;
@@ -84,6 +93,11 @@ export function HomeView({
   cards,
   attempts,
   draft,
+  plan,
+  onContinuePlan,
+  onLearnMore,
+  onOpenPlan,
+  onResumePlan,
   retryQueue,
   practiceMode,
   readFirst,
@@ -130,7 +144,8 @@ export function HomeView({
   const now = Date.now();
   const due = dueNowCards(cards, now);
   const dueIds = new Set(due.map((c) => c.id));
-  const hasHistory = cards.length > 0 || attempts.length > 0 || !!draft;
+  const hasHistory = cards.length > 0 || attempts.length > 0 || !!draft || !!plan;
+  const day = plan && !plan.paused ? planDay(plan, cards, attempts, now) : null;
 
   const progressList = useMemo(
     () => surahProgress(cards, attempts, surahs, now),
@@ -153,7 +168,7 @@ export function HomeView({
   );
 
   const nextToContinue = useMemo<AyahRange | null>(() => {
-    if (!hasHistory || due.length > 0 || draft) return null;
+    if ((cards.length === 0 && attempts.length === 0) || due.length > 0 || draft) return null;
     const lastAttempt = [...attempts].sort((a, b) => b.at - a.at)[0];
     const targetSurahNum = lastAttempt?.range.surah ?? cards[0]?.range.surah;
     const targetSurah = surahs.find((s) => s.n === targetSurahNum);
@@ -169,7 +184,7 @@ export function HomeView({
       return { surah: nextSurah.n, from: 1, to: Math.min(3, nextSurah.ayahs) };
     }
     return { surah: targetSurah.n, from: 1, to: Math.min(3, targetSurah.ayahs) };
-  }, [hasHistory, due.length, draft, attempts, cards, surahs]);
+  }, [due.length, draft, attempts, cards, surahs]);
 
   const normalizedRange = (surah: SurahMeta = activeSurah): AyahRange => {
     const parsedFrom = parseInt(fromText, 10);
@@ -251,13 +266,7 @@ export function HomeView({
     }
   };
 
-  const handleRangeChange = (raw: string, setter: (v: string) => void) => {
-    // A Bangla or Arabic number pad types its own digits: ৫ and ٥ both mean 5.
-    const ascii = raw.replace(/[\u09E6-\u09EF\u0660-\u0669\u06F0-\u06F9]/g, (d) =>
-      String((d.codePointAt(0)! - (d >= '\u09E6' ? 0x09e6 : d >= '\u06F0' ? 0x06f0 : 0x0660)) % 10)
-    );
-    setter(ascii.replace(/[^\d]/g, ''));
-  };
+  const handleRangeChange = (raw: string, setter: (v: string) => void) => setter(onlyDigits(raw));
 
   const openSurahSheet = (s: SurahMeta) => {
     setSelectedSurah(s.n);
@@ -330,11 +339,29 @@ export function HomeView({
               <span>Start with {surah112?.nameEn ?? 'Al-Ikhlas'}</span>
               <ArrowRight size={16} strokeWidth={1.6} aria-hidden="true" />
             </button>
+            <button type="button" className="btn" onClick={() => onOpenPlan('choose')} data-testid="home-make-plan">
+              Daily plan
+            </button>
           </div>
         </section>
       )}
 
-      {draft && (
+      {plan && day && (
+        <TodayPlan
+          plan={plan}
+          day={day}
+          surahs={surahs}
+          draft={draft}
+          onContinue={onContinuePlan}
+          onDiscardDraft={() => setDiscardOpen(true)}
+          onLearnMore={onLearnMore}
+          onRevise={(r) => onStartPractice(r, 'practice')}
+          onOpenPlan={() => onOpenPlan('change')}
+          onChooseNext={() => onOpenPlan('choose')}
+        />
+      )}
+
+      {draft && day?.status !== 'todo' && (
         <section className="draft-strip" aria-label="Unfinished draft">
           <span>
             Unfinished <strong className="tabular">{formatRange(draft.range)}</strong>
@@ -352,7 +379,7 @@ export function HomeView({
       )}
 
       {/* Revision comes first when portions are due */}
-      {due.length > 0 && nextDueRange && (
+      {!day && due.length > 0 && nextDueRange && (
         <section className="section-block" aria-label="Revision queue">
           <div className="due-strip">
             <div className="stack-xs">
@@ -464,7 +491,7 @@ export function HomeView({
       )}
 
       {/* Returning user: continue next ayahs when nothing is due and no draft */}
-      {hasHistory && due.length === 0 && !draft && nextToContinue && (
+      {!day && nextToContinue && (
         <section className="due-strip" aria-label="Continue memorising">
           <div className="stack-xs">
             <span className="due-strip-title tabular">
@@ -485,11 +512,36 @@ export function HomeView({
         </section>
       )}
 
-      {hasHistory && (
+      {startedAyahs > 0 && (
         <p className="home-progress-line tabular" data-testid="home-progress-line">
           {startedAyahs} {startedAyahs === 1 ? 'ayah' : 'ayahs'} practised
           {surahsStarted > 0 ? ` · ${surahsStarted} ${surahsStarted === 1 ? 'surah' : 'surahs'}` : ''}
         </p>
+      )}
+
+      {hasHistory && !day && (
+        <section className="plan-offer" aria-label="Daily plan" data-testid="plan-offer">
+          <CalendarDays size={18} strokeWidth={1.6} aria-hidden="true" />
+          <div className="stack-xs">
+            <span className="setting-name">{plan ? 'Plan paused' : 'Daily plan'}</span>
+            <span className="setting-desc">
+              {plan ? planName(plan, surahs) : 'A few new ayahs each day, with revision first'}
+            </span>
+          </div>
+          {plan && (
+            <button type="button" className="btn btn-quiet btn-sm" onClick={() => onOpenPlan('change')}>
+              Change
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => (plan ? onResumePlan() : onOpenPlan('choose'))}
+            data-testid={plan ? 'resume-plan' : 'home-make-plan'}
+          >
+            {plan ? 'Resume' : 'Set up'}
+          </button>
+        </section>
       )}
 
       {/* Searchable Surah picker: choosing a surah opens its range sheet in place */}

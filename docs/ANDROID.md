@@ -1,6 +1,6 @@
 # Android app
 
-Quran Scribe ships as an offline-first Android app built with Capacitor 9 from the same web codebase (`src/`). All Quran text, translations, all 604 Madani mushaf page fonts, and the on-device PP-OCRv5 Arabic handwriting recogniser (ONNX model + ONNX Runtime Web WASM) are packaged inside the APK so the app works in airplane mode from the first launch with no downloads. No service worker runs inside the Android app.
+Quran Scribe ships as an offline-first Android app built with Capacitor 9 from the same web codebase (`src/`). All Quran text, translations, all 604 Madani mushaf page fonts, and the on-device PP-OCRv5 Arabic handwriting recogniser (ONNX model + ONNX Runtime Web WASM) are packaged inside the APK so the app works in airplane mode from the first launch with no downloads. Only listening to a recitation needs internet: it is streamed from Quran Foundation's servers over HTTPS when Play is pressed. No service worker runs inside the Android app.
 
 ## Install the APK on a phone
 
@@ -61,7 +61,7 @@ At runtime, status bar and navigation bar colours are read directly from the `--
 
 ## Permissions used
 
-- `INTERNET`: only needed if an optional remote model download is ever invoked; nothing written leaves the device.
+- `INTERNET`: fetches a recitation when the user presses Play (and an optional remote model download, if ever invoked); nothing written leaves the device.
 - `POST_NOTIFICATIONS`: asked at runtime (Android 13+) only when the user turns daily reminders on.
 - `RECEIVE_BOOT_COMPLETED`: keeps scheduled daily reminders after a device restart.
 - `VIBRATE`: optional light tap vibration controlled in Settings.
@@ -73,5 +73,5 @@ At runtime, status bar and navigation bar colours are read directly from the `--
 2. **Version bumping**: increment `versionCode` and `versionName` in `android/app/build.gradle` for each upload.
 3. **Target API & 64-bit / R8 review**: verify the release bundle with Play Console's pre-launch report on real devices under R8 minification (`minifyEnabled true`).
 4. **Store listing assets**: feature graphic, high-res icon, screenshots across phone/tablet sizes, short and full descriptions.
-5. **Privacy policy & Data safety form**: host a plain privacy policy URL and declare that no user data is collected, shared, or sent off-device.
+5. **Privacy policy & Data safety form**: host a plain privacy policy URL and declare that no user data is collected or shared. Mention that pressing Play fetches a recording from Quran Foundation's servers, which see the IP address.
 6. **Testing track**: roll out to an internal/closed testing track first and verify daily reminders, camera capture, stylus input, and backup export/import on physical phones across Android versions.

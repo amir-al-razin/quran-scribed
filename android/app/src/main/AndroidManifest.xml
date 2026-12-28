@@ -40,7 +40,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- Minimal permissions only -->
-    <!-- INTERNET is used solely for the optional one-time ML Kit Arabic model download -->
+    <!-- INTERNET fetches a recitation when the user presses Play, and the optional ML Kit Arabic model -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Asked at runtime (Android 13+) only when the user turns daily reminders on -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

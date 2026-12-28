@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Download, HardDrive, Trash2, Upload } from 'lucide-react';
-import type { ComposeLevel } from '../../types';
+import type { Attempt, ComposeLevel, SurahMeta } from '../../types';
 import {
   db,
   DEFAULT_SETTINGS,
+  getPlan,
   getSettings,
   getStorageStatus,
   normalizeCueLanguage,
   normalizePalette,
+  savePlan,
   requestPersistentStorage,
   type AppSettings,
   type CueLanguage,
@@ -22,10 +24,15 @@ import {
 import {
   buildIcs,
   exportBackup,
+  firstPractised,
   parseBackup,
+  parsePlan,
+  planSize,
   SOURCES,
   type BackupFile,
   type JsonObject,
+  type LearningCard,
+  type StudyPlan,
 } from '../services';
 import {
   clearOfflineMushafFonts,
@@ -37,12 +44,20 @@ import { downloadTextFile, formatBytes } from '../utils/format';
 import type { InstallInfo } from '../utils/install';
 import type { OfflineDataStatus } from '../utils/offlinePrefetch';
 import { InstallAppActions } from './InstallApp';
+import { ReciterSheet, repeatLabel } from './AyahPlayer';
+import { getReciter, RECITERS } from '../../audio/reciters';
+import { countOf, joinNames, planName } from '../utils/planText';
 import { getRecognitionCacheStatus, removeRecognitionDownload } from '../utils/recognition';
 import { isNativeAndroid, isNativeApp } from '../utils/platform';
 import { cancelDailyReminder, enableDailyReminder, syncDailyReminder } from '../utils/reminders';
 import { openFileWithPicker, saveFileWithPicker } from '../utils/systemBars';
 
 interface SettingsViewProps {
+  surahs: SurahMeta[];
+  cards: LearningCard[];
+  attempts: Attempt[];
+  plan: StudyPlan | null;
+  onOpenPlan: (mode: 'choose' | 'change') => void;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<Omit<AppSettings, 'id'>>) => Promise<void>;
   onDataRestored: () => Promise<void>;
@@ -57,6 +72,7 @@ interface PendingImport {
   existingAttempts: number;
   incomingWordStats: WordStat[];
   incomingInk: InkSnapshot[];
+  incomingPlan: StudyPlan | null;
 }
 
 const RECOGNITION_MODEL_CREDIT = {
@@ -86,7 +102,21 @@ const QURAN_COM_CREDIT = {
   attribution: 'Design system, colors, Figtree/Surah name/Mushaf font setup adapted from quran.com-frontend-next.',
 };
 
+const RECITATION_CREDIT = {
+  id: 'quran-foundation-audio',
+  name: 'Recitations',
+  version: 'streamed, not included in the app',
+  licence: 'Quran Foundation developer terms',
+  url: 'https://quran.foundation',
+  attribution: `Quran Foundation (Quran.com). Reciters: ${joinNames(RECITERS.map((r) => (r.note ? `${r.name} (${r.note})` : r.name)))}.`,
+};
+
 export function SettingsView({
+  surahs,
+  cards,
+  attempts,
+  plan,
+  onOpenPlan,
   settings,
   onUpdateSettings,
   onDataRestored,
@@ -108,6 +138,12 @@ export function SettingsView({
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
+  const [listenOpen, setListenOpen] = useState(false);
+  const planLearned = useMemo(() => {
+    if (!plan) return null;
+    const size = planSize(plan.ranges, firstPractised(cards, attempts));
+    return `${size.total - size.fresh} of ${countOf(size.total, 'ayah')} learned`;
+  }, [plan, cards, attempts]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const confirmRef = useRef<HTMLDivElement | null>(null);
 
@@ -174,7 +210,7 @@ export function SettingsView({
         setNotifStatus('Daily reminder turned off.');
         return;
       }
-      const res = await enableDailyReminder(settings.reminderTime);
+      const res = await enableDailyReminder(settings.reminderTime, plan !== null && !plan.paused);
       if (res === 'enabled') {
         await onUpdateSettings({ notificationsEnabled: true });
         setNotifStatus(`Daily reminder scheduled for ${settings.reminderTime}.`);
@@ -216,6 +252,8 @@ export function SettingsView({
       const extras: JsonObject = {
         wordStats: wordStats as unknown as JsonObject[],
       };
+      const savedPlan = await getPlan();
+      if (savedPlan) extras.plan = savedPlan as unknown as JsonObject;
       if (settings.includeInkInBackup) {
         const inkSnapshots = await db.inkSnapshots.toArray();
         extras.inkSnapshots = inkSnapshots as unknown as JsonObject[];
@@ -266,6 +304,7 @@ export function SettingsView({
         existingAttempts,
         incomingWordStats,
         incomingInk,
+        incomingPlan: parsePlan(rawExtras.plan),
       });
     } catch (err) {
       setBackupError(err instanceof Error ? err.message : 'Invalid backup file. Nothing was changed.');
@@ -298,7 +337,7 @@ export function SettingsView({
 
   const handleConfirmImport = async () => {
     if (!pendingImport) return;
-    const { file, mode, incomingWordStats, incomingInk } = pendingImport;
+    const { file, mode, incomingWordStats, incomingInk, incomingPlan } = pendingImport;
     const nextSettings =
       file.settings && Object.keys(file.settings).length > 0
         ? {
@@ -312,7 +351,7 @@ export function SettingsView({
 
     await db.transaction(
       'rw',
-      [db.settings, db.cards, db.attempts, db.wordStats, db.inkSnapshots],
+      [db.settings, db.cards, db.attempts, db.wordStats, db.inkSnapshots, db.plans],
       async () => {
         if (mode === 'replace') {
           await Promise.all([
@@ -320,8 +359,11 @@ export function SettingsView({
             db.attempts.clear(),
             db.wordStats.clear(),
             db.inkSnapshots.clear(),
+            db.plans.clear(),
           ]);
         }
+        // Merging never replaces a plan the user is following here.
+        if (incomingPlan && !(await db.plans.get('active'))) await savePlan(incomingPlan);
         if (nextSettings) await db.settings.put(nextSettings);
         if (file.cards.length > 0) await db.cards.bulkPut(file.cards);
         if (file.attempts.length > 0) await db.attempts.bulkPut(file.attempts);
@@ -344,6 +386,7 @@ export function SettingsView({
     : [QURAN_COM_CREDIT, ...visibleSources];
   const allSources = [
     ...baseSources,
+    RECITATION_CREDIT,
     RECOGNITION_MODEL_CREDIT,
     ONNX_RUNTIME_CREDIT,
   ];
@@ -633,6 +676,51 @@ export function SettingsView({
         </div>
       </section>
 
+      <section className="settings-group" aria-label="Daily plan" data-testid="settings-plan">
+        <h2 className="settings-group-title">Daily plan</h2>
+        <div className="setting-row">
+          <div className="setting-info">
+            <span className="setting-name">{plan ? planName(plan, surahs) : 'No plan'}</span>
+            <span className="setting-desc tabular">
+              {plan
+                ? `${plan.paused ? 'Paused · ' : ''}${countOf(plan.perDay, 'new ayah')} a day · ${planLearned}`
+                : 'Learn a few new ayahs each day, with revision first.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => onOpenPlan(plan ? 'change' : 'choose')}
+            data-testid="settings-plan-btn"
+          >
+            {plan ? 'Change' : 'Set up'}
+          </button>
+        </div>
+      </section>
+
+      <section className="settings-group" aria-label="Listening">
+        <h2 className="settings-group-title">Listening</h2>
+        <div className="setting-row">
+          <div className="setting-info">
+            <span className="setting-name">{getReciter(settings.reciter).name}</span>
+            <span className="setting-desc">
+              {settings.audioRepeat === 1 ? 'Plays once' : settings.audioRepeat === 0 ? 'Repeats until stopped' : `Plays ${repeatLabel(settings.audioRepeat)}`}
+              {settings.audioSpeed === 1 ? '' : ', slower'}. Needs internet: pressing Play fetches the recitation from
+              Quran.com&rsquo;s audio servers.
+            </span>
+          </div>
+          <button type="button" className="btn btn-sm" onClick={() => setListenOpen(true)} data-testid="settings-reciter-btn">
+            Change
+          </button>
+        </div>
+        <ReciterSheet
+          open={listenOpen}
+          settings={settings}
+          onChange={(patch) => void onUpdateSettings(patch)}
+          onClose={() => setListenOpen(false)}
+        />
+      </section>
+
       {!installInfo.installed && !isNativeApp() && (
         <section className="settings-group" aria-label="Install app">
           <h2 className="settings-group-title">Install app</h2>
@@ -655,7 +743,7 @@ export function SettingsView({
             <span className="setting-name">Quran data for offline use</span>
             <span className="setting-desc tabular" data-testid="offline-data-status">
               {isNativeApp()
-                ? 'All Quran data and 604 mushaf pages are included in this app.'
+                ? 'All Quran data and 604 mushaf pages are included in this app. Only listening needs internet.'
                 : offlineData.state === 'ready'
                   ? 'Ready for offline use'
                   : offlineData.state === 'partial'
@@ -731,7 +819,7 @@ export function SettingsView({
               const nextTime = e.target.value || '07:00';
               void onUpdateSettings({ reminderTime: nextTime });
               if (isNativeAndroid() && settings.notificationsEnabled) {
-                void syncDailyReminder(true, nextTime);
+                void syncDailyReminder(true, nextTime, plan !== null && !plan.paused);
                 setNotifStatus(`Daily reminder scheduled for ${nextTime}.`);
               }
             }}
@@ -930,7 +1018,7 @@ export function SettingsView({
         <p className="secondary" style={{ margin: 0, fontSize: '0.875rem', lineHeight: 1.55 }}>
           Mushaf fonts, layout and design from Quran.com and the King Fahd Complex.
           Quran text from Tanzil. Translations
-          from QuranEnc.
+          from QuranEnc. Recitations from Quran Foundation (Quran.com), by {joinNames(RECITERS.map((r) => r.name))}.
         </p>
         <details className="credits-details">
           <summary>All sources and licences</summary>

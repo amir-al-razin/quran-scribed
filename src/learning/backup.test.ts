@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Attempt } from '../types';
-import { exportBackup, newCard, parseBackup } from './index';
+import { exportBackup, newCard, newPlan, parseBackup, parsePlan } from './index';
 
 const NOW = new Date(2026, 0, 10, 12).getTime();
 
@@ -52,6 +52,14 @@ describe('exportBackup and parseBackup', () => {
     expect(parsed.extras).toBeUndefined();
     expect(parsed.cards).toEqual([]);
     expect(parsed.attempts).toEqual([]);
+  });
+
+  it('carries the daily plan, and reads an old backup without one', () => {
+    const plan = newPlan('surah', [{ surah: 67, from: 1, to: 30 }], 3, NOW);
+    const data = makeData();
+    const saved = exportBackup({ ...data, extras: { ...data.extras, plan: JSON.parse(JSON.stringify(plan)) } }, NOW);
+    expect(parsePlan(parseBackup(saved).extras?.plan)).toEqual(plan);
+    expect(parsePlan(parseBackup(exportBackup(data, NOW)).extras?.plan)).toBeNull();
   });
 
   it('imports legacy backups created before the rename (app: "quran-scribed")', () => {

@@ -6,22 +6,35 @@ import {
   clearDraft,
   db,
   DEFAULT_SETTINGS,
+  getPlan,
   getSettings,
   loadDraft,
   requestPersistentStorage,
+  savePlan,
   updateSettings,
   type AppSettings,
   type PracticeDraft,
   type PracticeInputMode,
 } from '../db';
-import { dueNowCards, getSurahs, type LearningCard } from './services';
+import {
+  dueNowCards,
+  firstPractised,
+  getSurahs,
+  isRangeKnown,
+  learnMoreToday,
+  planDay,
+  type LearningCard,
+  type StudyPlan,
+} from './services';
 import { applyTheme } from './utils/theme';
 import { formatRange, formatWhen } from './utils/format';
+import { countOf, practiceNote } from './utils/planText';
 import { HomeView } from './components/HomeView';
 import { PracticeView } from './components/PracticeView';
 import { MushafView } from './components/MushafView';
 import { ProgressView } from './components/ProgressView';
 import { SettingsView } from './components/SettingsView';
+import { PlanSheet } from './components/PlanSheet';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { BrandMark } from './components/BrandMark';
 import { useInstallInfo } from './utils/install';
@@ -37,6 +50,7 @@ import { withBase } from './utils/base';
 import { recall, remember } from './utils/viewState';
 import { isNativeAndroid, isNativeApp } from './utils/platform';
 import { syncDailyReminder } from './utils/reminders';
+import { keepRecitationsShort } from '../audio/store';
 
 type TabId = 'home' | 'practice' | 'mushaf' | 'progress' | 'settings';
 
@@ -62,6 +76,10 @@ export function App() {
   const [activeRange, setActiveRange] = useState<AyahRange | null>(null);
   const [activeMode, setActiveMode] = useState<'practice' | 'joining'>('practice');
   const [activeInputMethod, setActiveInputMethod] = useState<PracticeInputMode | undefined>(undefined);
+  const [plan, setPlan] = useState<StudyPlan | null>(null);
+  const [planSheet, setPlanSheet] = useState<'choose' | 'change' | null>(null);
+  /** The open practice belongs to today's plan, so finishing it goes on to the next part. */
+  const [planRun, setPlanRun] = useState<{ note: string | null; isNew: boolean } | null>(null);
   // Counts practice starts, so changing a setting never restarts the open practice.
   const [practiceSession, setPracticeSession] = useState(0);
   const [resumeDraft, setResumeDraft] = useState<PracticeDraft | null>(null);
@@ -84,6 +102,7 @@ export function App() {
     }
   });
   const installInfo = useInstallInfo();
+  const hasPlan = plan !== null && !plan.paused;
   const shortcutHandledRef = useRef(false);
 
   useEffect(() => {
@@ -93,17 +112,20 @@ export function App() {
   }, []);
 
   const reloadDbState = useCallback(async () => {
-    const [loadedSettings, loadedCards, loadedAttempts, loadedDraft] = await Promise.all([
+    const [loadedSettings, loadedCards, loadedAttempts, loadedDraft, loadedPlan] = await Promise.all([
       getSettings(),
       db.cards.toArray(),
       db.attempts.toArray(),
       loadDraft(),
+      getPlan(),
     ]);
     setSettings(loadedSettings);
     setCards(loadedCards);
     setAttempts(loadedAttempts);
     setDraft(loadedDraft);
+    setPlan(loadedPlan);
     applyTheme(loadedSettings.theme, loadedSettings.palette);
+    return { cards: loadedCards, attempts: loadedAttempts, plan: loadedPlan };
   }, []);
 
   useEffect(() => {
@@ -126,6 +148,8 @@ export function App() {
 
     });
   }, []);
+
+  useEffect(() => keepRecitationsShort(), []);
 
   useEffect(() => subscribeOfflineDataStatus(setOfflineData), []);
 
@@ -247,7 +271,7 @@ export function App() {
       touches.forEach((t) => window.removeEventListener(t, letGo));
       window.removeEventListener('scroll', onScroll);
     };
-  }, [tab, ready]);
+  }, [tab, ready, practiceSession]);
 
   useEffect(() => {
     if (settings.theme !== 'system') return;
@@ -259,8 +283,8 @@ export function App() {
 
   useEffect(() => {
     if (!ready || !isNativeAndroid() || !settings.notificationsEnabled) return;
-    void syncDailyReminder(true, settings.reminderTime);
-  }, [ready, settings.notificationsEnabled, settings.reminderTime]);
+    void syncDailyReminder(true, settings.reminderTime, hasPlan);
+  }, [ready, settings.notificationsEnabled, settings.reminderTime, hasPlan]);
 
   useEffect(() => {
     if (!isNativeAndroid()) return;
@@ -295,20 +319,31 @@ export function App() {
     if (isNativeAndroid()) return;
     if (!settings.notificationsEnabled || typeof Notification === 'undefined') return;
     if (Notification.permission !== 'granted') return;
-    const due = dueNowCards(cards, Date.now());
-    if (due.length === 0) return;
 
     const timer = window.setInterval(() => {
       const now = new Date();
       const [hh, mm] = settings.reminderTime.split(':').map(Number);
-      if (now.getHours() === hh && now.getMinutes() === mm) {
+      if (now.getHours() !== hh || now.getMinutes() !== mm) return;
+      if (plan && !plan.paused) {
+        const day = planDay(plan, cards, attempts, now.getTime());
+        if (day.status !== 'todo') return;
+        const fresh = day.fresh.reduce((n, r) => n + r.to - r.from + 1, 0);
+        const parts = [
+          day.revision.length > 0 ? `revise ${countOf(day.revision.length, 'portion')}` : '',
+          fresh > 0 ? `learn ${countOf(fresh, 'new ayah')}` : '',
+        ];
+        new Notification('Quran Scribe', { body: `Today: ${parts.filter(Boolean).join(', ')}.` });
+        return;
+      }
+      const due = dueNowCards(cards, now.getTime());
+      if (due.length > 0) {
         new Notification('Quran Scribe', {
           body: `${due.length} ${due.length === 1 ? 'portion is' : 'portions are'} due for revision.`,
         });
       }
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [settings.notificationsEnabled, settings.reminderTime, cards]);
+  }, [settings.notificationsEnabled, settings.reminderTime, cards, attempts, plan]);
 
   const handleUpdateSettings = async (patch: Partial<Omit<AppSettings, 'id'>>) => {
     const next = await updateSettings(patch);
@@ -330,6 +365,7 @@ export function App() {
     setActiveRange(range);
     setActiveMode(mode);
     setActiveInputMethod(inputMethod);
+    setPlanRun(null);
     setPracticeSession((n) => n + 1);
     if (inputMethod && inputMethod !== settings.practiceMode) {
       void handleUpdateSettings({ practiceMode: inputMethod });
@@ -342,8 +378,27 @@ export function App() {
     setResumeDraft(draft);
     setActiveRange(draft.range);
     setActiveMode(draft.mode);
+    // Unfinished work from the plan goes on with the plan.
+    const day = plan && !plan.paused ? planDay(plan, cards, attempts, Date.now()) : null;
+    const isNew = !isRangeKnown(firstPractised(cards, attempts), draft.range);
+    setPlanRun(day?.next ? { note: isNew ? 'Today · new ayahs' : 'Today · revision', isNew } : null);
     setPracticeSession((n) => n + 1);
     setTab('practice');
+  };
+
+  const handleSavePlan = async (next: StudyPlan | null) => {
+    setPlan(next);
+    await savePlan(next);
+  };
+
+  /** Open the next part of today. False when nothing is left. */
+  const startNextOf = (p: StudyPlan | null, nowCards: LearningCard[], nowAttempts: Attempt[]): boolean => {
+    if (!p || p.paused) return false;
+    const day = planDay(p, nowCards, nowAttempts, Date.now());
+    if (!day.next) return false;
+    handleStartPractice(day.next.range, 'practice');
+    setPlanRun({ note: practiceNote(day), isNew: day.next.kind === 'new' });
+    return true;
   };
 
   const handleDismissInstall = () => {
@@ -373,6 +428,10 @@ export function App() {
 
   const handlePracticeComplete = async (completedRange: AyahRange, ratedAgain: boolean, nextDue: number) => {
     const key = rangeKey(completedRange);
+    if (planRun) {
+      const saved = await reloadDbState();
+      if (startNextOf(saved.plan, saved.cards, saved.attempts)) return;
+    }
     setResumeDraft(null);
     setActiveRange(null);
 
@@ -410,6 +469,7 @@ export function App() {
       handleStartPractice(activeRange, activeMode);
       return;
     }
+    if (startNextOf(plan, cards, attempts)) return;
     const due = dueNowCards(cards, Date.now());
     const retryKeys = new Set(retryQueue.map(rangeKey));
     const nonRetryDue = due.filter((c) => !retryKeys.has(rangeKey(c.range)));
@@ -468,6 +528,7 @@ export function App() {
           setActiveRange({ surah: 112, from: 1, to: surahs.find((s) => s.n === 112)?.ayahs ?? 4 });
           setActiveMode('practice');
           setActiveInputMethod(method);
+          setPlanRun(null);
           setTab('practice');
         }}
       />
@@ -548,6 +609,15 @@ export function App() {
                 cards={cards}
                 attempts={attempts}
                 draft={draft}
+                plan={plan}
+                onContinuePlan={openPracticeTab}
+                onLearnMore={() => {
+                  if (!plan) return;
+                  const at = Date.now();
+                  void handleSavePlan(learnMoreToday(plan, planDay(plan, cards, attempts, at), at));
+                }}
+                onOpenPlan={setPlanSheet}
+                onResumePlan={() => plan && void handleSavePlan({ ...plan, paused: false })}
                 retryQueue={retryQueue}
                 practiceMode={settings.practiceMode}
                 readFirst={settings.readFirst}
@@ -565,6 +635,9 @@ export function App() {
             {tab === 'practice' && activeRange && (
               <PracticeView
                 key={practiceSession}
+                surahs={surahs}
+                planNote={planRun?.note}
+                planNew={planRun?.isNew}
                 range={activeRange}
                 mode={activeMode}
                 initialInputMethod={activeInputMethod}
@@ -581,6 +654,8 @@ export function App() {
               <MushafView
                 surahs={surahs}
                 onPracticeRange={(range) => handleStartPractice(range, 'practice')}
+                audio={settings}
+                onAudioChange={(patch) => void handleUpdateSettings(patch)}
               />
             )}
 
@@ -596,8 +671,13 @@ export function App() {
             {tab === 'settings' && (
               <SettingsView
                 settings={settings}
+                surahs={surahs}
+                cards={cards}
+                attempts={attempts}
+                plan={plan}
+                onOpenPlan={setPlanSheet}
                 onUpdateSettings={handleUpdateSettings}
-                onDataRestored={reloadDbState}
+                onDataRestored={async () => void (await reloadDbState())}
                 installInfo={installInfo}
                 offlineData={offlineData}
               />
@@ -605,6 +685,16 @@ export function App() {
           </>
         )}
       </main>
+
+      <PlanSheet
+        mode={planSheet}
+        plan={plan}
+        surahs={surahs}
+        cards={cards}
+        attempts={attempts}
+        onMode={setPlanSheet}
+        onSave={(next) => void handleSavePlan(next)}
+      />
 
       {savedNote && tab === 'home' && (
         <p className="offline-ready-line saved-note" role="status" data-testid="saved-note">

@@ -31,7 +31,8 @@ async function ensureChannel(): Promise<void> {
 }
 
 export async function enableDailyReminder(
-  reminderTime: string
+  reminderTime: string,
+  hasPlan = false
 ): Promise<'enabled' | 'denied' | 'error'> {
   if (!isNativeAndroid()) return 'error';
   try {
@@ -42,14 +43,14 @@ export async function enableDailyReminder(
       display = requested.display;
     }
     if (display !== 'granted') return 'denied';
-    await scheduleDailyReminder(reminderTime);
+    await scheduleDailyReminder(reminderTime, hasPlan);
     return 'enabled';
   } catch {
     return 'error';
   }
 }
 
-export async function scheduleDailyReminder(reminderTime: string): Promise<void> {
+export async function scheduleDailyReminder(reminderTime: string, hasPlan = false): Promise<void> {
   if (!isNativeAndroid()) return;
   const { hour, minute } = parseTime(reminderTime);
   await ensureChannel();
@@ -57,7 +58,8 @@ export async function scheduleDailyReminder(reminderTime: string): Promise<void>
   const notification: AndroidNotificationSchema = {
     id: DAILY_REMINDER_ID,
     title: 'Quran Scribe',
-    body: 'Time for your daily Quran revision.',
+    // Repeats every day with the same words, so it cannot name the ayahs.
+    body: hasPlan ? "Today's ayahs and revision are ready." : 'Time for your daily Quran revision.',
     channelId: REMINDER_CHANNEL_ID,
     smallIcon: 'ic_stat_notification',
     // Use an inexact repeating alarm so Android never redirects the user to
@@ -80,7 +82,7 @@ export async function cancelDailyReminder(): Promise<void> {
   await LocalNotifications.cancel({ notifications: [{ id: DAILY_REMINDER_ID }] }).catch(() => {});
 }
 
-export async function syncDailyReminder(enabled: boolean, reminderTime: string): Promise<void> {
+export async function syncDailyReminder(enabled: boolean, reminderTime: string, hasPlan = false): Promise<void> {
   if (!isNativeAndroid()) return;
   if (!enabled) {
     await cancelDailyReminder();
@@ -89,7 +91,7 @@ export async function syncDailyReminder(enabled: boolean, reminderTime: string):
   try {
     const perms = await LocalNotifications.checkPermissions();
     if (perms.display !== 'granted') return;
-    await scheduleDailyReminder(reminderTime);
+    await scheduleDailyReminder(reminderTime, hasPlan);
   } catch {
     // Best-effort sync on startup / time change.
   }

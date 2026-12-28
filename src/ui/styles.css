@@ -4493,3 +4493,309 @@ input[type='range'] {
 .sheet-body {
   touch-action: pan-y;
 }
+
+/* ---------------- Listening ---------------- */
+
+.ayah-player {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.ayah-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+/* Wide enough for every label, so nothing moves when it changes. */
+.listen-btn {
+  min-width: 104px;
+}
+
+.listen-btn.is-loading svg {
+  animation: listen-turn 1s linear infinite;
+}
+
+@keyframes listen-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ayah-player-options {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.player-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 var(--s-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.player-option:hover {
+  background: var(--surface-quiet);
+  color: var(--text);
+}
+
+.player-message {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.read-bar {
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.method-switch.is-four {
+  grid-template-columns: 1fr 1fr 1fr 1.5fr;
+}
+
+.method-switch.is-five {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 1.4fr;
+}
+
+/* Colour only: widths on the page must never change. */
+.mushaf-word.is-marked {
+  background: var(--accent-tint);
+  box-shadow: 0 0 0 2px var(--accent-tint);
+}
+
+.mushaf-listen-page {
+  margin-top: calc(-1 * var(--s-2));
+}
+
+.mushaf-selected-banner {
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+}
+
+.mushaf-banner-now,
+.mushaf-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.mushaf-banner-now strong {
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+.mushaf-banner-actions {
+  gap: var(--s-2);
+}
+
+/* ---------------- Daily plan ---------------- */
+
+.today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-bottom: var(--s-5);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.today-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.today-plan-btn {
+  margin-inline-end: calc(-1 * var(--s-3));
+}
+
+.today-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.today-list > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.today-list dt {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.today-list dd {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  font-weight: 500;
+}
+
+.today-list dd .muted {
+  font-weight: 400;
+  font-size: var(--text-sm);
+}
+
+.today-list .today-unfinished {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: calc(-1 * var(--s-2));
+}
+
+.today-main-btn {
+  width: 100%;
+  min-height: 48px;
+}
+
+.today-text,
+.today-meta {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.today-meta {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.today-done {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+
+.today-done .check-perfect-icon {
+  color: var(--correct-fg);
+}
+
+.today-again {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  font-size: var(--text-sm);
+}
+
+/* Reads as part of the sentence, with room for a finger. */
+.text-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-deep);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 640px) {
+  .today-main-btn {
+    width: auto;
+    min-width: 240px;
+    align-self: flex-start;
+  }
+}
+
+.home-intro-cta {
+  gap: var(--s-2);
+}
+
+.home-intro-btn {
+  flex: 1;
+}
+
+.plan-offer {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--text-secondary);
+}
+
+.plan-offer .stack-xs {
+  flex: 1;
+  min-width: 0;
+  gap: 0;
+}
+
+.plan-point {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  gap: var(--s-3);
+}
+
+.plan-surah-btn {
+  justify-content: space-between;
+  border-color: var(--border-strong);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.plan-surah-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.plan-summary strong {
+  font-size: var(--text-lg);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.practice-plan-note {
+  margin: 0;
+  padding: var(--s-2) var(--s-4) 0;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* Notices stay clear of the mushaf bar, so Listen and Pause can always be tapped. */
+body:has(.mushaf-selected-banner) :is(.update-banner, .offline-ready-line) {
+  transform: translate(-50%, -84px);
+}
+
+body:has(.mushaf-selected-banner .player-message) :is(.update-banner, .offline-ready-line) {
+  transform: translate(-50%, -140px);
+}

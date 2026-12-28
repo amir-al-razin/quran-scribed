@@ -9,6 +9,15 @@ export function formatRef(ref: AyahRef): string {
   return `${ref.surah}:${ref.ayah}`;
 }
 
+/** Only the digits typed. A Bangla or Arabic number pad types its own digits: ৫ and ٥ both mean 5. */
+export function onlyDigits(raw: string): string {
+  return raw
+    .replace(/[\u09E6-\u09EF\u0660-\u0669\u06F0-\u06F9]/g, (d) =>
+      String((d.codePointAt(0)! - (d >= '\u09E6' ? 0x09e6 : d >= '\u06F0' ? 0x06f0 : 0x0660)) % 10)
+    )
+    .replace(/[^\d]/g, '');
+}
+
 export function formatBytes(bytes: number | null): string {
   if (bytes === null || !Number.isFinite(bytes)) return 'Unavailable';
   if (bytes < 1024) return `${bytes} B`;

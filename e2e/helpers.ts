@@ -1,4 +1,6 @@
-import { expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { expect, type Page, type Request } from '@playwright/test';
 import { partsFor, solution } from '../src/compose/index';
 import type { ComposeLevel, WordUnit } from '../src/types';
 
@@ -156,4 +158,89 @@ export async function toWriting(page: Page): Promise<void> {
   const reading = page.getByTestId('read-stage');
   await expect(reading.or(page.getByTestId('method-switch'))).toBeVisible();
   if (await reading.isVisible()) await hideAndWrite(page);
+}
+
+export function ayahWords(surah: number, ayah: number): WordUnit[] {
+  const file = resolve(process.cwd(), `public/data/ayahs/${String(surah).padStart(3, '0')}.json`);
+  return (JSON.parse(readFileSync(file, 'utf8')) as WordUnit[][])[ayah - 1]!;
+}
+
+/** Write one ayah right and go on from its results. */
+export async function answerAyah(page: Page, surah: number, ayah: number): Promise<void> {
+  await toWriting(page);
+  await completeLettersAyah(page, ayahWords(surah, ayah));
+  await checkLetters(page);
+  await page.getByTestId('continue-to-rate-btn').click();
+}
+
+/** A quiet tone as a WAV file, so no test needs the internet. */
+export function tone(seconds: number): Buffer {
+  const rate = 8000;
+  const n = Math.round(rate * seconds);
+  const b = Buffer.alloc(44 + n);
+  b.write('RIFF', 0);
+  b.writeUInt32LE(36 + n, 4);
+  b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate, 28);
+  b.writeUInt16LE(1, 32);
+  b.writeUInt16LE(8, 34);
+  b.write('data', 36);
+  b.writeUInt32LE(n, 40);
+  for (let i = 0; i < n; i += 1) b[44 + i] = 128 + Math.round(20 * Math.sin((i / rate) * 440 * 2 * Math.PI));
+  return b;
+}
+
+export interface FakeAudio {
+  /** File names asked for, such as "114001". */
+  asked: string[];
+  requests: Request[];
+  seconds: number;
+  fail: boolean;
+  delayMs: number;
+}
+
+/** Answer the audio servers inside the test. */
+export async function fakeAudio(page: Page, seconds = 30): Promise<FakeAudio> {
+  const state: FakeAudio = { asked: [], requests: [], seconds, fail: false, delayMs: 0 };
+  await page.context().route(/quranicaudio\.com|verses\.quran\.com/, async (route) => {
+    const request = route.request();
+    state.requests.push(request);
+    state.asked.push(request.url().match(/(\d{6})\.mp3$/)?.[1] ?? request.url());
+    if (state.delayMs) await new Promise((r) => setTimeout(r, state.delayMs));
+    await route
+      .fulfill(
+        state.fail
+          ? { status: 500, headers: { 'access-control-allow-origin': '*' }, body: '' }
+          : {
+              status: 200,
+              headers: { 'access-control-allow-origin': '*', 'content-type': 'audio/wav' },
+              body: tone(state.seconds),
+            }
+      )
+      .catch(() => {});
+  });
+  // The sound element is not part of the page, so remember it when it starts.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __sound?: HTMLMediaElement; __sounds: Set<HTMLMediaElement> };
+    w.__sounds = new Set();
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      w.__sound = this;
+      w.__sounds.add(this);
+      return play.call(this);
+    };
+  });
+  return state;
+}
+
+export async function sound(page: Page): Promise<{ playing: boolean; rate: number; elements: number }> {
+  return page.evaluate(() => {
+    const w = window as unknown as { __sound?: HTMLMediaElement; __sounds: Set<HTMLMediaElement> };
+    const el = w.__sound;
+    return { playing: !!el && !el.paused && !!el.src, rate: el?.playbackRate ?? 0, elements: w.__sounds.size };
+  });
 }

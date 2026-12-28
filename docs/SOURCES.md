@@ -73,6 +73,22 @@ In version 2, verbatim Tanzil Uthmani (`u`) and Simple-Clean (`s`) remain untouc
 - `public/data/` total: **21M** on disk (includes `ayahs/` with `u`/`s`/`h`, `trans/{en,bn}/`, `pages-v1/`, legacy `pages/`, `font-manifest.json`, `surahs.json`, `page-index.json`, `manifest.json`, and existing `mutashabihat.json`).
 - `public/fonts/` total: **48M** on disk (604 V1 woff2 page fonts = 47,952,076 B / 45.73 MiB, plus `UthmanicHafs1Ver18.woff2`, `sura_names.woff2`, `figtree-latin-wght-normal.woff2`, `amiri-quran-arabic-400.woff2`, and `noto-sans-bengali-{400,600}.woff2`).
 
+## Recitations (streamed, never bundled)
+
+Recordings come from Quran Foundation's audio servers, straight to the user's device, only after Play is pressed. None is in this repository, the app package, the website or the service worker's files.
+
+| Reciter | Address (`SSS` surah, `AAA` ayah) |
+| --- | --- |
+| Mahmoud Khalil Al-Husary (default) | `https://mirrors.quranicaudio.com/everyayah/Husary_64kbps/SSSAAA.mp3` |
+| Al-Husary Muallim (slow, for learning) | `https://mirrors.quranicaudio.com/everyayah/Husary_Muallim_128kbps/SSSAAA.mp3` |
+| Mishari Rashid Al-Afasy | `https://verses.quran.com/Alafasy/mp3/SSSAAA.mp3` |
+| Mohamed Siddiq Al-Minshawi (Murattal) | `https://verses.quran.com/Minshawi/Murattal/mp3/SSSAAA.mp3` |
+
+- **Terms**: [Quran Foundation Developer Terms](https://api-docs.quran.foundation/legal/developer-terms/) (updated 2026-11-20), sections 2.2 and 3.1. Section 3.1 names the hosts and asks for credit to Quran Foundation and the reciter, no rehosting, and no copy kept longer than one week.
+- **How the app follows them** (`src/audio/store.ts`): a played file may stay in the browser's Cache Storage (`quran-scribe-recitation`) for replay, at most 40 MB. It is deleted after six days, checked at every app start, before every play and hourly while open. Requests use `cache: 'no-store'`, because the servers allow browsers to keep files for about ten months. There is no offline download feature.
+- **Credit** is shown in the Listening sheet and in Settings.
+- **Check**: `node scripts/check-audio.mjs` asks (headers only) for the first and last ayah of every surah for each reciter.
+
 ## Look-alike ayahs (mutashabihat)
 
 - **Source**: `Waqar144/Quran_Mutashabihat_Data`

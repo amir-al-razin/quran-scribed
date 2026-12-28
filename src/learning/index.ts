@@ -12,3 +12,20 @@ export { buildIcs } from './ics';
 export { exportBackup, parseBackup } from './backup';
 export { similarAyahs } from './mutashabihat';
 export { diffWords } from './diff';
+export {
+  MAX_PER_DAY,
+  countAyahs,
+  describeDays,
+  firstPractised,
+  isRangeKnown,
+  juzAmmaRanges,
+  learnMoreToday,
+  newPlan,
+  normalizePerDay,
+  parsePlan,
+  planDay,
+  planSize,
+  rangesBetween,
+  revisionLimit,
+} from './plan';
+export type { PlanDay, PlanKind, StudyPlan } from './plan';

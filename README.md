@@ -1,6 +1,6 @@
 # Quran Scribe
 
-Write Quran ayahs from memory on a calm digital *lawh* (writing tablet), check your writing honestly word by word, and return to each portion on a spaced schedule. Everything runs on your device and works offline after the first load.
+Write Quran ayahs from memory on a calm digital *lawh* (writing tablet), check your writing honestly word by word, and return to each portion on a spaced schedule. Everything runs on your device and works offline after the first load, except listening to a recitation, which needs internet.
 
 ## How to run it
 
@@ -29,19 +29,26 @@ npm run check
 ## How to use it
 
 1. **Choose a portion** on Home: search for a surah, tap it, and its ayah range opens in a sheet with **Practise** and **Joining drill** (which shows the end of the previous ayah as a cue). Surahs with due revision appear first.
-2. **Read first**: an ayah you have not practised before is shown so you can read it, then **Hide and write**. Choose **I know them already** when picking a portion to skip this. **Read** in the top bar shows the ayah again and counts as a hint.
-3. **Practice top bar**: one slim bar holds Back, the ayah reference with range progress, Hint, and Options. Below it, **Letters**, **Handwriting** and **Paper photo** are always visible while writing, and switching keeps your work. Options holds the marks level (**Letters only** or **Letters and marks**) and feedback style (**From memory** or **Guided**), and remembers the choice.
-4. **Letters** (default): build each word from the letters that ayah needs, then press Space. Long ayahs are split into parts at word boundaries; a thin progress line near the ayah moves to the next part by itself when a part's words are finished, and Back or the arrow goes back. Check shows the whole ayah as running Arabic coloured by word, then only the words that were not correct with **You wrote**, **Correct** and a plain reason. Tap any word to change its mark.
-5. **Handwriting**: write right to left on the ruled lines with a stylus or finger. Use **Pen**, **Erase**, **Undo**, **Line**, or **Clear** (with Undo). Unfinished work saves automatically. The first time you press **Check** in Handwriting it offers on-device automatic checking: one download of about 23 MB, then it works offline and strokes never leave the device. It marks a word **Correct** only when it is confident; every other word stays neutral and says **Please check** for you to tap. Paper photos always stay self-check. The download can be cancelled, retried, turned off, or removed in Settings.
-6. **Paper photo**: choose or take a photo; the app detects and straightens the page locally, lets you adjust the four corners or keep the original, and cleans the image. Check compares your photo beside the expected words for self-check (tap a word to cycle Correct, Close, Wrong, Please check; **Rest are correct** fills the rest). Automatic checking is not used on paper photos.
-7. **Rate step**: the first Check of each ayah is what counts, because the answer is shown after it. Pick **Again**, **Hard**, **Good** or **Easy**; each shows when the portion comes back. If one or two ayahs were clearly harder than the rest, you can add them to revision on their own.
-8. **Mushaf**: browse all 604 pages (15-line Madani layout), with surah, juz and page in a quiet line, the app's own searchable surah picker, a cover-for-recall toggle, and weak words softly marked. Tap any word to practise its ayah.
-9. **Progress**: view your last 14 days of revision and per-surah coverage (each ayah counted once even when ranges overlap), and remove a portion from revision.
-10. **Settings**: switch colour theme (**Ink** default, **Lapis**, or **Plum**), light/dark/system theme, translation language (English by default, or Bangla), stylus-only vs finger + stylus, line height, longest revision gap, reminder time and `.ics` calendar file, device storage protection, JSON backup export/import (merge or replace), automatic handwriting check download/removal, and source credits.
+2. **Daily plan** (optional): choose what to memorise (Juz 'Amma, a surah or a range) and how many new ayahs a day. Home then shows **Today**: revision first, then the next new ayahs, with one button that goes through them. An ayah counts when its practice is finished, missed days never pile up, and when a lot of revision is due the app suggests revision only. Change, pause or end the plan from Home or Settings; your progress stays.
+3. **Read first**: an ayah you have not practised before is shown so you can read it, then **Hide and write**. Choose **I know them already** when picking a portion to skip this. **Read** in the top bar shows the ayah again and counts as a hint.
+4. **Practice top bar**: one slim bar holds Back, the ayah reference with range progress, Hint, and Options. Below it, **Letters**, **Handwriting** and **Paper photo** are always visible while writing, and switching keeps your work. Options holds the marks level (**Letters only** or **Letters and marks**) and feedback style (**From memory** or **Guided**), and remembers the choice.
+5. **Letters** (default): build each word from the letters that ayah needs, then press Space. Long ayahs are split into parts at word boundaries; a thin progress line near the ayah moves to the next part by itself when a part's words are finished, and Back or the arrow goes back. Check shows the whole ayah as running Arabic coloured by word, then only the words that were not correct with **You wrote**, **Correct** and a plain reason. Tap any word to change its mark.
+6. **Handwriting**: write right to left on the ruled lines with a stylus or finger. Use **Pen**, **Erase**, **Undo**, **Line**, or **Clear** (with Undo). Unfinished work saves automatically. The first time you press **Check** in Handwriting it offers on-device automatic checking: one download of about 23 MB, then it works offline and strokes never leave the device. It marks a word **Correct** only when it is confident; every other word stays neutral and says **Please check** for you to tap. Paper photos always stay self-check. The download can be cancelled, retried, turned off, or removed in Settings.
+7. **Paper photo**: choose or take a photo; the app detects and straightens the page locally, lets you adjust the four corners or keep the original, and cleans the image. Check compares your photo beside the expected words for self-check (tap a word to cycle Correct, Close, Wrong, Please check; **Rest are correct** fills the rest). Automatic checking is not used on paper photos.
+8. **Rate step**: the first Check of each ayah is what counts, because the answer is shown after it. Pick **Again**, **Hard**, **Good** or **Easy**; each shows when the portion comes back. If one or two ayahs were clearly harder than the rest, you can add them to revision on their own.
+9. **Mushaf**: browse all 604 pages (15-line Madani layout), with surah, juz and page in a quiet line, the app's own searchable surah picker, a cover-for-recall toggle, and weak words softly marked. Tap any word to listen from its ayah or practise it.
+10. **Progress**: view your last 14 days of revision and per-surah coverage (each ayah counted once even when ranges overlap), and remove a portion from revision.
+11. **Settings**: switch colour theme (**Ink** default, **Lapis**, or **Plum**), light/dark/system theme, translation language (English by default, or Bangla), stylus-only vs finger + stylus, line height, longest revision gap, reciter and listening options, the daily plan, reminder time and `.ics` calendar file, device storage protection, JSON backup export/import (merge or replace), automatic handwriting check download/removal, and source credits.
+
+## Listening
+
+**Listen** plays the ayah while you read it and after a check, with repeat (1, 3, 5 or until stopped), normal or slower speed, and four reciters. In the mushaf, tap a word and choose **Listen** to play from that ayah to the end of the page. While you write from memory there is no play button; **Read** shows and plays the ayah again and counts as a hint.
+
+The recordings are not part of the app. Pressing Play fetches them from Quran.com's audio servers (Quran Foundation), which see your internet address as any website does. Nothing about you is sent, and nothing is fetched before you press Play. A played recording is kept for up to six days for replay and then deleted.
 
 ## Offline use and reminders
 
-After the first load, the service worker caches the app shell, fonts, Arabic text, English and Bangla translations, and all 604 mushaf pages so the app works offline with no network calls.
+After the first load, the service worker caches the app shell, fonts, Arabic text, English and Bangla translations, and all 604 mushaf pages so the app works offline with no network calls. Only listening needs internet.
 
 A closed web app cannot send notifications by itself. Download the `.ics` calendar file from **Settings** to get reliable daily offline reminders through your phone or computer calendar, or turn on open-tab alerts while the app stays open.
 
@@ -57,7 +64,7 @@ Stylus pressure and palm rejection, photographing real handwritten pages in poor
 
 The King Fahd Complex fonts are taken unmodified from `quran/quran.com-frontend-next`, whose `package.json` states MIT but which has no root licence file.
 
-The mushaf fonts, page layout data and parts of the design come from [Quran.com](https://quran.com) and its open repositories. The Quran text is from [Tanzil](https://tanzil.net) and the translations are from [QuranEnc](https://quranenc.com).
+The mushaf fonts, page layout data and parts of the design come from [Quran.com](https://quran.com) and its open repositories. Recitations are streamed from [Quran Foundation](https://quran.foundation) (Mahmoud Khalil Al-Husary, Mishari Rashid Al-Afasy, Mohamed Siddiq Al-Minshawi). The Quran text is from [Tanzil](https://tanzil.net) and the translations are from [QuranEnc](https://quranenc.com).
 
 Full data, translation, layout, font, and look-alike ayah (`Waqar144/Quran_Mutashabihat_Data`, CC0-1.0) attributions are documented in [docs/SOURCES.md](docs/SOURCES.md) and shown inside **Settings -> Sources and credits**.
 

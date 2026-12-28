@@ -1,6 +1,8 @@
 import Dexie, { type Table } from 'dexie';
 import type { Attempt, AyahRange, ComposeLevel, Ink, TypedWord, WordResult } from '../types';
-import { newCard, type LearningCard } from '../ui/services';
+import { newCard, parsePlan, type LearningCard, type StudyPlan } from '../ui/services';
+import type { PlaySpeed, RepeatCount } from '../audio/player';
+import { DEFAULT_RECITER, normalizeReciter, type ReciterId } from '../audio/reciters';
 
 export type CueLanguage = 'en' | 'bn';
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -35,6 +37,10 @@ export interface AppSettings {
   /** Show an ayah never practised before, to read it, before it has to be written. */
   readFirst: boolean;
   hasSeenPersistencePrompt: boolean;
+  reciter: ReciterId;
+  /** 0 means until stopped. */
+  audioRepeat: RepeatCount;
+  audioSpeed: PlaySpeed;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -61,6 +67,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   includeInkInBackup: false,
   readFirst: true,
   hasSeenPersistencePrompt: false,
+  reciter: DEFAULT_RECITER,
+  audioRepeat: 1,
+  audioSpeed: 1,
 };
 
 export interface WordStat {
@@ -174,6 +183,7 @@ class QuranScribedDB extends Dexie {
   wordStats!: Table<WordStat, string>;
   drafts!: Table<PracticeDraft, 'active'>;
   inkSnapshots!: Table<InkSnapshot, string>;
+  plans!: Table<StudyPlan, 'active'>;
 
   constructor() {
     // Keep database name "quran-scribed" so existing users never lose practice history or drafts.
@@ -229,6 +239,9 @@ class QuranScribedDB extends Dexie {
           await table.put({ ...row, cueLang: 'en' });
         }
       });
+
+    // Version 4: the optional daily plan. Only a new table; everything saved before stays as it is.
+    this.version(4).stores({ plans: 'id' });
   }
 }
 
@@ -243,12 +256,32 @@ export function normalizePalette(value: unknown): PaletteId {
   return 'ink';
 }
 
+/** Put values from an older version or a backup right. */
+function normalizeAudio(s: AppSettings): Pick<AppSettings, 'reciter' | 'audioRepeat' | 'audioSpeed'> {
+  return {
+    reciter: normalizeReciter(s.reciter),
+    audioRepeat: [1, 3, 5, 0].includes(s.audioRepeat) ? s.audioRepeat : 1,
+    audioSpeed: s.audioSpeed === 0.75 ? 0.75 : 1,
+  };
+}
+
+export async function getPlan(): Promise<StudyPlan | null> {
+  return parsePlan(await db.plans.get('active'));
+}
+
+/** Save the plan, or end it with null. Progress is kept apart from it and never touched. */
+export async function savePlan(plan: StudyPlan | null): Promise<void> {
+  if (plan) await db.plans.put(plan);
+  else await db.plans.delete('active');
+}
+
 export async function getSettings(): Promise<AppSettings> {
   const row = await db.settings.get('app');
   if (!row) return { ...DEFAULT_SETTINGS };
+  const merged = { ...DEFAULT_SETTINGS, ...row };
   return {
-    ...DEFAULT_SETTINGS,
-    ...row,
+    ...merged,
+    ...normalizeAudio(merged),
     cueLang: normalizeCueLanguage((row as { cueLang?: unknown }).cueLang),
     palette: normalizePalette((row as { palette?: unknown }).palette),
     id: 'app',
@@ -271,6 +304,7 @@ export function updateSettings(patch: Partial<Omit<AppSettings, 'id'>>): Promise
         };
         next.cueLang = normalizeCueLanguage((next as { cueLang?: unknown }).cueLang);
         next.palette = normalizePalette((next as { palette?: unknown }).palette);
+        Object.assign(next, normalizeAudio(next));
         await db.settings.put(next);
         return next;
       })
