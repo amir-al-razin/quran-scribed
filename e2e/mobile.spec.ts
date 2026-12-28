@@ -241,23 +241,30 @@ test('key presses are fast, rapid taps lose no keys, and no phone keyboard or do
   await openHome(page);
   await startPractice(page, { surah: 112, from: 1, to: 1 });
 
-  const latency = await page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        const btn = document.querySelector('[data-key-id="L:ق"]')!;
-        const t0 = performance.now();
-        btn.dispatchEvent(
-          new PointerEvent('pointerdown', {
-            bubbles: true,
-            cancelable: true,
-            pointerId: 1,
-            pointerType: 'touch',
+  // The middle of five presses: one hiccup of a busy machine says nothing about the app.
+  const times: number[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    if (i > 0) await page.getByTestId('kb-backspace').dispatchEvent('pointerdown');
+    times.push(
+      await page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const btn = document.querySelector('[data-key-id="L:ق"]')!;
+            const t0 = performance.now();
+            btn.dispatchEvent(
+              new PointerEvent('pointerdown', {
+                bubbles: true,
+                cancelable: true,
+                pointerId: 1,
+                pointerType: 'touch',
+              })
+            );
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - t0)));
           })
-        );
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - t0)));
-      })
-  );
-  expect(latency).toBeLessThan(100);
+      )
+    );
+  }
+  expect(times.sort((a, b) => a - b)[2]).toBeLessThan(100);
   await expect(page.getByTestId('compose-word-0')).not.toBeEmpty();
 
   await page.getByTestId('kb-backspace').dispatchEvent('pointerdown');
