@@ -140,12 +140,12 @@ test.describe('hiding little by little', () => {
     expect(hidden.length).toBeGreaterThan(0);
     await page.goBack();
     await resume(page);
-    expect(await blanks(page)).toEqual(hidden);
+    await expect.poll(() => blanks(page)).toEqual(hidden); // the ayah may still be loading
     await page.waitForTimeout(300); // the draft is saved a moment after a change
     await openHome(page);
     await resume(page);
     await expect(by(page, 'read-part')).toHaveText('2 / 3');
-    expect(await blanks(page)).toEqual(hidden);
+    await expect.poll(() => blanks(page)).toEqual(hidden); // the ayah may still be loading
   });
 
   test('listening goes on while words are hidden and stops when writing starts', async ({ page }) => {

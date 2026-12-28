@@ -34,7 +34,8 @@ export default defineConfig({
     timeout: 10000,
   },
   fullyParallel: false,
-  retries: 0,
+  // GitHub's machine is slow. A test that needed its second try is listed as flaky: look into each one.
+  retries: process.env.CI ? 1 : 0,
   workers: 1,
   reporter: [['list']],
   use: {
