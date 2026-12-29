@@ -41,7 +41,8 @@ function MarkSign({ id }: { id: string }) {
   );
 }
 
-/** The font draws a lone ya without dots. These are its own dots from a joined ya, centred under the bowl. */
+/** The font draws a lone ya without dots. These are its own dots from a joined ya, a touch larger,
+ * centred under the bowl with the same gap that the font leaves under a ba. */
 function YaDots() {
   return (
     <svg viewBox="0 0 2048 1024" className="kb-ya" aria-hidden="true">
@@ -50,7 +51,7 @@ function YaDots() {
         data-testid="kb-ya-dots"
         fill="currentColor"
         d={YA_DOTS}
-        transform="translate(360 1212) scale(1 -1)"
+        transform="translate(335 1322) scale(1.12 -1.12)"
       />
     </svg>
   );
