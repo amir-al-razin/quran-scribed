@@ -58,6 +58,7 @@ export const {
   evaluateLettersAnswer,
   splitDisplayWordClusters,
   wordProgress,
+  wroteSmallAlifInFull,
   typedToText,
   fromKeyboard,
   hasAutoAttachedSigns,

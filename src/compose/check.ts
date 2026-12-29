@@ -91,6 +91,8 @@ export function displayWord(
  * - `full` level: letters and mark sets on every letter must match an accepted
  *   mixture (mark order on a letter does not matter). If letters match but any
  *   mark differs or is missing/leading, returns `{ mark: 'close', reason: 'marks' }`.
+ * - A full ا for a standing alif is right at `letters` level (هاذا), and close at `full` level when
+ *   everything else is right, unless the modern spelling writes it in full anyway (مَالِكِ).
  * - Otherwise returns `{ mark: 'wrong', reason: 'letters' }`.
  */
 export function checkWord(
@@ -104,20 +106,34 @@ export function checkWord(
   }
   const withMarks = level === 'full';
   const slots = wordSlots(expected, level);
-  const res = matchWordSlots(typedClusters, slots, withMarks);
-  if (res === 'exact') {
-    if (withMarks && leadingMarks.length > 0) {
-      return { mark: 'close', reason: 'marks' };
-    }
-    return { mark: 'correct' };
-  }
-  if (res === 'lettersOnly') {
-    return { mark: 'close', reason: 'marks' };
-  }
-  if (matchesUpToAlifOrHamza(typedClusters, slots)) {
-    return { mark: 'close', reason: 'marks' };
-  }
-  return { mark: 'wrong', reason: 'letters' };
+  const mark = judge(typedClusters, slots, withMarks, leadingMarks.length > 0);
+  if (mark === 'correct') return { mark };
+  return { mark, reason: mark === 'close' ? 'marks' : 'letters' };
+}
+
+/** The one rule for a typed word against the spellings of an expected one. */
+function judge(typed: readonly Cluster[], slots: readonly WordSlot[], withMarks: boolean, hasLeadingMark: boolean): Mark {
+  const res = matchWordSlots(typed, slots, withMarks);
+  if (res === 'exact') return withMarks && hasLeadingMark ? 'close' : 'correct';
+  if (res === 'lettersOnly' || matchesUpToAlifOrHamza(typed, slots, !withMarks)) return 'close';
+  return withMarks && !hasLeadingMark && isFullForSmallAlif(typed, slots, true) ? 'close' : 'wrong';
+}
+
+/** Right in everything, but with a full alif where neither spelling of the word has one (ذالك). */
+function isFullForSmallAlif(typed: readonly Cluster[], slots: readonly WordSlot[], withMarks: boolean): boolean {
+  return (
+    slots.some((s) => s.fullAlif) &&
+    matchWordSlots(typed, slots, withMarks, true) === 'exact' &&
+    matchWordSlots(typed, slots, withMarks, false) === 'none'
+  );
+}
+
+/**
+ * Letters level: whether a right word was typed with a full alif for a small one that the modern
+ * spelling does not write in full either. It is as good as leaving it out; the app only explains it.
+ */
+export function wroteSmallAlifInFull(typed: readonly string[], expected: WordUnit): boolean {
+  return isFullForSmallAlif(parseClusters(typed).clusters, wordSlots(expected, 'letters'), false);
 }
 
 /**
@@ -131,11 +147,14 @@ export function checkWord(
  * - `'complete'`: matches an accepted solution completely
  * - `'onTrack'`: valid prefix of an accepted solution (e.g. "يا" for "يا أيها")
  * - `'offTrack'`: diverges from every accepted solution
+ *
+ * `finished`: the word was ended with Space.
  */
 export function wordProgress(
   typed: readonly string[],
   expected: WordUnit,
   level: ComposeLevel,
+  finished = false,
 ): WordProgressState {
   if (typed.length === 0) return 'empty';
   const { clusters: tc, leadingMarks } = parseClusters(typed);
@@ -146,7 +165,7 @@ export function wordProgress(
   if (matchWordSlots(tc, slots, withMarks) === 'exact') {
     return 'complete';
   }
-  if (isPrefixOfWordSlots(tc, slots, withMarks)) {
+  if (isPrefixOfWordSlots(tc, slots, withMarks, finished)) {
     return 'onTrack';
   }
   return 'offTrack';
@@ -198,6 +217,7 @@ export function checkAyah(
   const expMinLen: number[] = new Array(n);
   const expMaxLen: number[] = new Array(n);
   const expMaxSplits: number[] = new Array(n);
+  const expHasFullAlif: boolean[] = new Array(n);
 
   for (let i = 0; i < n; i++) {
     const w = expected[i]!;
@@ -225,11 +245,13 @@ export function checkAyah(
       } else {
         for (let c = 0; c < slot.modern.length; c++) altClusters.push(slot.modern[c]!);
       }
+      for (const opt of slot.fullAlif ?? []) hi = Math.max(hi, opt.length);
       mn += lo;
       mx += hi;
     }
     expMinLen[i] = mn;
     expMaxLen[i] = mx;
+    expHasFullAlif[i] = slots.some((s) => s.fullAlif);
 
     const lSet = new Set<string>();
     const fSet = new Set<string>();
@@ -277,11 +299,8 @@ export function checkAyah(
     } else if (!isFull && expLetterSets[expIdx]!.has(typedLetters[typIdx]!)) {
       res = 0;
     } else {
-      const mRes = matchWordSlots(typedClustersArr[typIdx]!, expSlots[expIdx]!, isFull);
-      if (mRes === 'exact') res = isFull && typedHasLeading[typIdx] ? 1 : 0;
-      else if (mRes === 'lettersOnly') res = 1;
-      else if (matchesUpToAlifOrHamza(typedClustersArr[typIdx]!, expSlots[expIdx]!)) res = 1;
-      else res = 2;
+      const mark = judge(typedClustersArr[typIdx]!, expSlots[expIdx]!, isFull, typedHasLeading[typIdx]!);
+      res = mark === 'correct' ? 0 : mark === 'close' ? 1 : 2;
     }
     checkCache[key] = res;
     return res;
@@ -294,6 +313,8 @@ export function checkAyah(
       pairSlots[i] = [...expSlots[i - 1]!, ...expSlots[i]!];
     }
   }
+
+  const bothSlots: (WordSlot[] | undefined)[] = new Array(n);
 
   const COST_MATCH = 0;
   const COST_CLOSE = 0.25;
@@ -392,10 +413,9 @@ export function checkAyah(
             if (typedHasLeading[t]) hasLead = true;
           }
           if (merged.length > 0) {
-            const mr = matchWordSlots(merged, expSlots[ei]!, isFull);
-            if (mr !== 'none' || matchesUpToAlifOrHamza(merged, expSlots[ei]!)) {
-              const isCorrect = mr === 'exact' && (!isFull || !hasLead);
-              const mCost = dpPrev[j - k]! + (isCorrect ? COST_MATCH : COST_CLOSE);
+            const mark = judge(merged, expSlots[ei]!, isFull, hasLead);
+            if (mark !== 'wrong') {
+              const mCost = dpPrev[j - k]! + (mark === 'correct' ? COST_MATCH : COST_CLOSE);
               if (mCost < best) {
                 best = mCost;
                 bestOp = 6;
@@ -447,6 +467,11 @@ export function checkAyah(
               }
             }
             if (joinedMatch) break;
+          }
+          // هاذاالبلد: joined, and with a full alif for a small one.
+          if (!joinedMatch && (expHasFullAlif[i - 2] || expHasFullAlif[ei])) {
+            const both = (bothSlots[ei] ??= [...expSlots[i - 2]!, ...expSlots[ei]!]);
+            joinedMatch = isFullForSmallAlif(typedClustersArr[tj]!, both, false);
           }
           if (joinedMatch) {
             const joinCost = dp[i - 2]![j - 1]! + COST_JOIN_WRONG;
@@ -600,7 +625,7 @@ export interface WordDiffHint {
   /** Target base letter at that spot. */
   letter: string;
   /** Category of the first detected mistake. */
-  kind: 'alif-hamza' | 'missing-mark' | 'wrong-mark' | 'extra-mark';
+  kind: 'alif-hamza' | 'small-alif' | 'missing-mark' | 'wrong-mark' | 'extra-mark';
 }
 
 const VOWEL_MARKS = new Set<MarkId>([
@@ -727,7 +752,12 @@ function markProblem(typed: Cluster, target: Cluster): MarkProblem | null {
  * The accepted spelling (any mix of slots) closest to what was typed, letter by letter.
  * Null when the letters differ by more than a tolerated alif / hamza / ya slip.
  */
-function closestAccepted(typed: readonly Cluster[], slots: readonly WordSlot[], isFull: boolean): Cluster[] | null {
+function closestAccepted(
+  typed: readonly Cluster[],
+  slots: readonly WordSlot[],
+  isFull: boolean,
+  fullAlif = !isFull,
+): Cluster[] | null {
   const m = typed.length;
   let row: ({ cost: number; path: Cluster[] } | undefined)[] = new Array(m + 1).fill(undefined);
   row[0] = { cost: 0, path: [] };
@@ -736,13 +766,13 @@ function closestAccepted(typed: readonly Cluster[], slots: readonly WordSlot[], 
     for (let j = 0; j <= m; j++) {
       const from = row[j];
       if (!from) continue;
-      for (const opt of [slot.modern, ...slot.alts]) {
+      for (const opt of [slot.modern, ...slot.alts, ...((fullAlif && slot.fullAlif) || [])]) {
         if (j + opt.length > m) continue;
         let cost = from.cost;
         for (let k = 0; k < opt.length && cost < Infinity; k++) {
           const tc = typed[j + k]!;
           const oc = opt[k]!;
-          if (tc.letter !== oc.letter) cost += isCloseLetterSlip(tc.letter, oc.letter) ? 10 : Infinity;
+          if (tc.letter !== oc.letter) cost += !oc.exact && isCloseLetterSlip(tc.letter, oc.letter) ? 10 : Infinity;
           if (isFull) cost += markProblem(tc, oc)?.count ?? 0;
         }
         const at = j + opt.length;
@@ -765,6 +795,11 @@ const LETTER_SLIP_MESSAGES: Readonly<Record<string, { en: string; bn: string }>>
   'ء': { en: 'Needs hamza by itself', bn: 'আলাদা হামজা দরকার' },
 };
 
+const SMALL_ALIF_MESSAGE = {
+  en: 'This alif is written small, above the letter',
+  bn: 'এই আলিফ ছোট করে, অক্ষরের উপরে লেখা হয়',
+};
+
 /**
  * Explain the first specific alif, hamza, ya or mark difference of a 'close' word,
  * measured against the nearest accepted spelling. Null when the word is right, or when
@@ -780,7 +815,12 @@ export function describeWordDifference(
   if (typed.length === 0) return null;
 
   const isFull = level === 'full';
-  const target = closestAccepted(typed, wordSlots(expected, level), isFull);
+  const slots = wordSlots(expected, level);
+  const target =
+    closestAccepted(typed, slots, isFull) ??
+    (isFull && leadingMarks.length === 0 && isFullForSmallAlif(typed, slots, true)
+      ? closestAccepted(typed, slots, true, true)
+      : null);
   if (!target) return null;
 
   const hint = (i: number, kind: WordDiffHint['kind'], en: string, bn: string): WordDiffHint => ({
@@ -796,6 +836,12 @@ export function describeWordDifference(
     return hint(i, 'alif-hamza', msg.en, msg.bn);
   }
   if (!isFull) return null;
+
+  const small = target.findIndex((c) => c.forSmallAlif);
+  if (small >= 0) {
+    // Show the letter that carries it.
+    return hint(small - 1, 'small-alif', SMALL_ALIF_MESSAGE.en, SMALL_ALIF_MESSAGE.bn);
+  }
 
   if (leadingMarks.length > 0) {
     return hint(0, 'extra-mark', 'A mark was typed before the first letter', 'প্রথম অক্ষরের আগে একটি চিহ্ন দেওয়া হয়েছে');

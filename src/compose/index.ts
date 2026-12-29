@@ -62,6 +62,7 @@ export {
   splitDisplayWordClusters,
   typedToText,
   wordProgress,
+  wroteSmallAlifInFull,
   type ExtraWordInfo,
   type LettersEvaluation,
   type WordDiffHint,

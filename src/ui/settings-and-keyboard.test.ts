@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, normalizeCueLanguage } from '../db';
 import { validateSettingsObject } from '../learning/validation';
+import { exportBackup, parseBackup } from '../learning/backup';
+import type { JsonObject } from '../learning/types';
 import { chooseCols } from './components/LetterKeyboard';
 
 describe('cue language defaults and migration', () => {
@@ -48,5 +50,16 @@ describe('LetterKeyboard row balance', () => {
   it('uses 5 columns for 13 and 14 keys on 320px narrow screens', () => {
     expect(chooseCols(13, 320)).toBe(5); // 5 + 5 + 3
     expect(chooseCols(14, 320)).toBe(5); // 5 + 5 + 4
+  });
+});
+
+describe('the note about the small alif', () => {
+  it('is new for old saved data, and stays seen through a backup', () => {
+    expect(DEFAULT_SETTINGS.hasSeenSmallAlifTip).toBe(false);
+    const { hasSeenSmallAlifTip: _, ...old } = DEFAULT_SETTINGS;
+    const restore = (settings: object) =>
+      parseBackup(exportBackup({ cards: [], attempts: [], settings: settings as JsonObject })).settings;
+    expect({ ...DEFAULT_SETTINGS, ...restore(old) }.hasSeenSmallAlifTip).toBe(false);
+    expect(restore({ ...DEFAULT_SETTINGS, hasSeenSmallAlifTip: true }).hasSeenSmallAlifTip).toBe(true);
   });
 });

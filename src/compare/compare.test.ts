@@ -143,3 +143,28 @@ test('empty written text marks every expected word wrong', () => {
   assert.deepEqual(marksOf(res), ['wrong', 'wrong', 'wrong', 'wrong']);
   assert.deepEqual(res.extra, []);
 });
+
+test('a full alif for a small one is correct in written text, with the limits of the letter keyboard', () => {
+  const loadAyah = (s: number, a: number): WordUnit[] =>
+    JSON.parse(fs.readFileSync(new URL(`../../public/data/ayahs/${String(s).padStart(3, '0')}.json`, import.meta.url), 'utf8'))[a - 1];
+  const word = (s: number, a: number, i: number) => loadAyah(s, a)[i - 1];
+  const mark = (text: string, w: WordUnit) => compareText(text, [w]).results[0].mark;
+  for (const [w, text] of [
+    [word(2, 25, 20), 'هاذا'], [word(1, 1, 3), 'الرحمان'], [word(2, 5, 1), 'أولائك'], [word(2, 163, 2), 'إلاه'],
+    [word(2, 2, 1), 'ذَالِكَ'], [word(2, 33, 15), 'السماوات'], [word(2, 33, 15), 'السموات'],
+  ] as Array<[WordUnit, string]>) {
+    assert.equal(mark(text, w), 'correct', text);
+  }
+  for (const [w, text] of [
+    [word(2, 5, 2), 'علا'], [word(2, 5, 2), 'علاى'], [word(2, 5, 2), 'علىا'], [word(2, 5, 2), 'عليا'],
+    [word(2, 3, 5), 'الصلواة'], [word(2, 3, 5), 'الصلاوة'], [word(7, 30, 2), 'هداى'], [word(1, 1, 2), 'اللاه'], [word(2, 2, 1), 'ذلاك'],
+    [word(2, 2, 1), 'ذألك'], [word(2, 2, 1), 'ذاالك'],
+  ] as Array<[WordUnit, string]>) {
+    assert.notEqual(mark(text, w), 'correct', text);
+  }
+  const rest = loadAyah(2, 2).slice(1).map((w) => w.s);
+  assert.ok(compareText(['ذالك', ...rest].join(' '), loadAyah(2, 2)).results.every((r) => r.mark === 'correct'));
+  // Joined and split, as without that alif.
+  assert.ok(compareText([`ذالك${rest[0]}`, ...rest.slice(1)].join(' '), loadAyah(2, 2)).results.every((r) => r.mark === 'correct'));
+  assert.ok(compareText(['ذا', 'لك', ...rest].join(' '), loadAyah(2, 2)).results.every((r) => r.mark === 'correct'));
+});

@@ -29,6 +29,7 @@ export interface AppSettings {
   hasSeenPaperTip: boolean;
   hasSeenAutoSignsTip: boolean;
   hasSeenFullAutoMarksTip: boolean;
+  hasSeenSmallAlifTip: boolean;
   lineHeight: number;
   maxIntervalDays: number;
   reminderTime: string;
@@ -60,6 +61,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hasSeenPaperTip: false,
   hasSeenAutoSignsTip: false,
   hasSeenFullAutoMarksTip: false,
+  hasSeenSmallAlifTip: false,
   lineHeight: 84,
   maxIntervalDays: 30,
   reminderTime: '07:00',

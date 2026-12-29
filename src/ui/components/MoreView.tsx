@@ -325,6 +325,8 @@ export function MoreView({
             ...(file.settings as Partial<AppSettings>),
             cueLang: normalizeCueLanguage((file.settings as { cueLang?: unknown }).cueLang),
             palette: normalizePalette((file.settings as { palette?: unknown }).palette),
+            // A backup from before this note existed does not bring it back.
+            hasSeenSmallAlifTip: settings.hasSeenSmallAlifTip || file.settings.hasSeenSmallAlifTip === true,
             id: 'app' as const,
           }
         : null;

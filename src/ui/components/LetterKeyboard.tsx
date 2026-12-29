@@ -3,7 +3,7 @@ import { Check, Delete, Keyboard } from 'lucide-react';
 import type { ComposeKey } from '../../types';
 import type { CueLanguage } from '../../db';
 import { hapticTick } from '../utils/haptics';
-import { MARK_SHAPES } from './markShapes';
+import { MARK_SHAPES, YA_DOTS } from './markShapes';
 
 interface LetterKeyboardProps {
   keys: ComposeKey[];
@@ -37,6 +37,21 @@ function MarkSign({ id }: { id: string }) {
     <svg viewBox="0 -4 48 52" className="kb-mark-svg" aria-hidden="true">
       <circle className="kb-mark-circle" cx="24" cy={CIRCLE_Y} r="7.5" />
       <path fill="currentColor" d={shape.d} transform={`translate(${x} ${y}) scale(${MARK_SCALE} ${-MARK_SCALE})`} />
+    </svg>
+  );
+}
+
+/** The font draws a lone ya without dots. These are its own dots from a joined ya, centred under the bowl. */
+function YaDots() {
+  return (
+    <svg viewBox="0 0 2048 1024" className="kb-ya" aria-hidden="true">
+      <path
+        className="kb-ya-dots"
+        data-testid="kb-ya-dots"
+        fill="currentColor"
+        d={YA_DOTS}
+        transform="translate(360 1212) scale(1 -1)"
+      />
     </svg>
   );
 }
@@ -185,13 +200,8 @@ export function LetterKeyboard({
                   }}
                 >
                   <span className="kb-letter-glyph-wrap" aria-hidden="true">
+                    {isYa && <YaDots />}
                     <span className="kb-letter-glyph">{k.label}</span>
-                    {isYa && (
-                      <span className="kb-ya-dots" data-testid="kb-ya-dots" aria-hidden="true">
-                        <span className="kb-ya-dot" />
-                        <span className="kb-ya-dot" />
-                      </span>
-                    )}
                   </span>
                 </button>
               );

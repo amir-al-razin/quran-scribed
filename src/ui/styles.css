@@ -1745,6 +1745,15 @@ a:hover {
   color: var(--text);
 }
 
+/* A mushaf word inside the sentence of a note. */
+.small-alif-word {
+  font-family: var(--font-ar-hafs);
+  font-size: 1.25rem;
+  line-height: 1.4;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
 /* While writing, the note lies over the cue so the words and keys never move. */
 .compose-hero {
   position: relative;
@@ -1972,27 +1981,20 @@ a:hover {
   transition: transform 60ms ease-out; /* colours switch at once, or a letter vanishes mid-fade */
 }
 
-/* The font draws a lone ya without its dots, so they are added to tell it from alif maqsura. */
+/* One em wide, standing on the line of the letter and starting where the letter starts. */
 .kb-letter-glyph-wrap {
-  position: relative;
   display: inline-block;
+  direction: ltr;
+  white-space: nowrap;
 }
 
-.kb-ya-dots {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
-  gap: 3px;
+.kb-ya {
+  width: 1em;
+  height: 0.5em;
+  margin-right: -1em;
+  vertical-align: baseline;
+  overflow: visible;
   pointer-events: none;
-}
-
-.kb-ya-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: currentColor;
 }
 
 @media (min-width: 768px) {

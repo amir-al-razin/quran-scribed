@@ -24,7 +24,7 @@ import {
   removeShadowsAndEnhance,
   warpPerspective,
 } from './photo.ts';
-import type { Ink } from '../types.ts';
+import type { Ink, WordUnit } from '../types.ts';
 
 test('getRecognizer returns the on-device web Recognizer; unavailable in Node', async () => {
   const rec = await getRecognizer();
@@ -439,4 +439,14 @@ test('evaluateMlKitCandidates confirms exact normalised matches (3+ letters) and
   );
   // Empty candidates stay undecided.
   assert.deepEqual(evaluateMlKitCandidates([], 'الله'), { mark: null });
+});
+
+test('evaluateMlKitCandidates confirms a full alif written for a small one, and nothing looser', () => {
+  const hadha: WordUnit = { u: 'هَٰذَا', s: 'هذا', v: 'هَٰذَا' };
+  const read = (text: string, word?: WordUnit) => evaluateMlKitCandidates([{ text }], 'هذا', word).mark;
+  assert.equal(read('هذا', hadha), 'correct');
+  assert.equal(read('هاذا', hadha), 'correct');
+  assert.equal(read('هاذا'), null);
+  assert.equal(read('هذاا', hadha), null);
+  assert.equal(read('هأذا', hadha), null);
 });

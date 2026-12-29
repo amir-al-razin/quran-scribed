@@ -13,6 +13,10 @@ export interface Cluster {
   needsStandingAlif?: boolean;
   /** Target clusters only: a silent ى / و seat of a long "a". A sukun on it would read "ay" / "aw". */
   silentSeat?: boolean;
+  /** Only in `WordSlot.fullAlif`: a full alif typed for a small one. */
+  forSmallAlif?: boolean;
+  /** Only in `WordSlot.fullAlif`: no tolerated slip here (ذألك stays wrong). */
+  exact?: boolean;
 }
 
 /**
@@ -25,6 +29,12 @@ export interface WordSlot {
   modern: Cluster[];
   /** Alternative Uthmani (or dot/tanween-placement) options (0..N clusters). */
   alts: Cluster[][];
+  /**
+   * The same options with a full ا typed for one or more of the standing alifs (ذالك for ذَٰلِكَ).
+   * In neither text, so never shown or offered as a solution: right at `letters` level, and
+   * 'close' at `full` level, where the standing alif has its own key.
+   */
+  fullAlif?: Cluster[][];
 }
 
 /**
@@ -752,6 +762,8 @@ function finalizeSlots(slots: WordSlot[], word?: WordUnit, level: ComposeLevel =
     paired.push(cur);
   }
 
+  addFullAlifOptions(paired);
+
   if (level === 'letters') {
     for (const slot of paired) {
       const bare = (c: Cluster) => {
@@ -760,6 +772,7 @@ function finalizeSlots(slots: WordSlot[], word?: WordUnit, level: ComposeLevel =
       };
       slot.modern.forEach(bare);
       for (const alt of slot.alts) alt.forEach(bare);
+      slot.fullAlif?.forEach((opt) => opt.forEach(bare));
     }
   }
 
@@ -784,7 +797,49 @@ function finalizeSlots(slots: WordSlot[], word?: WordUnit, level: ComposeLevel =
     slot.alts = unique;
   }
 
+  // Where the modern spelling writes the alif in full, that is an ordinary option already.
+  if (level === 'letters') {
+    for (const slot of paired) {
+      if (!slot.fullAlif) continue;
+      const seen = new Set([slot.modern, ...slot.alts].map(lettersOf));
+      const added = slot.fullAlif.filter((opt) => !seen.has(lettersOf(opt)) && !!seen.add(lettersOf(opt)));
+      if (added.length > 0) slot.fullAlif = added;
+      else delete slot.fullAlif;
+    }
+  }
+
   return paired;
+}
+
+/**
+ * Every way to type a full ا for the standing alifs of one option, each alif by itself, right after
+ * the letter that carries it. Not for one over a silent ى / و: that letter already stands for the
+ * long "a", so an alif beside it is a spelling mistake (علاى), also when the standing alif is
+ * written on the letter before the seat (عَلٰى).
+ */
+function withFullAlifs(opt: readonly Cluster[]): Cluster[][] {
+  let out: Cluster[][] = [[]];
+  let any = false;
+  opt.forEach((c, i) => {
+    const ways: Cluster[][] = [[c]];
+    if (c.marks.includes('dagger-alef') && !c.silentSeat && !opt[i + 1]?.silentSeat) {
+      any = true;
+      const { needsStandingAlif: _, ...rest } = c;
+      const carrier: Cluster = { ...rest, marks: c.marks.filter((m) => m !== 'dagger-alef' && m !== 'madda') };
+      // آ already has its alif, so a hamza before the alif is typed as it is.
+      if (HAMZA_FAMILY.has(c.letter)) carrier.exact = true;
+      ways.push([carrier, { letter: 'ا', marks: c.marks.filter((m) => m === 'madda'), exact: true, forSmallAlif: true }]);
+    }
+    out = out.flatMap((head) => ways.map((w) => [...head, ...w]));
+  });
+  return any ? out.slice(1).map((o) => o.map(cloneCluster)) : [];
+}
+
+function addFullAlifOptions(slots: WordSlot[]): void {
+  for (const slot of slots) {
+    const added = [slot.modern, ...slot.alts].flatMap(withFullAlifs);
+    if (added.length > 0) slot.fullAlif = added;
+  }
 }
 
 /**
@@ -860,8 +915,33 @@ export function allSolutions(word: WordUnit, level: ComposeLevel): string[][] {
   return results;
 }
 
+/** How many options a slot has: with `fullAlif`, those that write a standing alif in full too. */
+function optionCount(slot: WordSlot, fullAlif: boolean): number {
+  return 1 + slot.alts.length + (fullAlif && slot.fullAlif ? slot.fullAlif.length : 0);
+}
+
+/** One option by number: the modern one, then the others. No list is built, as this runs very often. */
+function optionAt(slot: WordSlot, i: number): Cluster[] {
+  if (i === 0) return slot.modern;
+  return i <= slot.alts.length ? slot.alts[i - 1]! : slot.fullAlif![i - 1 - slot.alts.length]!;
+}
+
+/** Quick no for most pairs of words: no spelling of the first slot begins with the first typed letter. */
+function cannotBegin(typed: readonly Cluster[], slots: readonly WordSlot[], fullAlif: boolean, slips: boolean): boolean {
+  const slot = slots[0];
+  const first = typed[0];
+  if (!slot || !first) return false;
+  const options = optionCount(slot, fullAlif);
+  for (let i = 0; i < options; i++) {
+    const c = optionAt(slot, i)[0];
+    if (!c || c.letter === first.letter || (slips && isCloseLetterSlip(first.letter, c.letter))) return false;
+  }
+  return true;
+}
+
 /**
  * Check whether `typedClusters` matches ANY positional mixture of slots.
+ * `fullAlif` also accepts a full ا for a standing alif (right with letters only).
  * Returns:
  * - `'exact'`: matches letters AND (when `withMarks`) satisfies mark rules
  * - `'lettersOnly'`: matches letters with a contradicting or missing required mark
@@ -871,7 +951,9 @@ export function matchWordSlots(
   typedClusters: readonly Cluster[],
   slots: readonly WordSlot[],
   withMarks: boolean,
+  fullAlif = !withMarks,
 ): 'exact' | 'lettersOnly' | 'none' {
+  if (cannotBegin(typedClusters, slots, fullAlif, false)) return 'none';
   const n = slots.length;
   const m = typedClusters.length;
 
@@ -881,12 +963,13 @@ export function matchWordSlots(
 
   for (let i = 0; i < n; i++) {
     const slot = slots[i]!;
+    const options = optionCount(slot, fullAlif);
     let alive = false;
     for (let j = 0; j <= m; j++) {
       const state = reach[at(i, j)]!;
       if (state === 0) continue;
-      for (let oi = 0; oi <= slot.alts.length; oi++) {
-        const opt = oi === 0 ? slot.modern : slot.alts[oi - 1]!;
+      for (let oi = 0; oi < options; oi++) {
+        const opt = optionAt(slot, oi);
         const len = opt.length;
         if (j + len > m) continue;
         let lettersOk = true;
@@ -927,7 +1010,9 @@ export function matchWordSlots(
 export function matchesUpToAlifOrHamza(
   typedClusters: readonly Cluster[],
   slots: readonly WordSlot[],
+  fullAlif = false,
 ): boolean {
+  if (cannotBegin(typedClusters, slots, fullAlif, true)) return false;
   const n = slots.length;
   const m = typedClusters.length;
   const reach = new Uint8Array((n + 1) * (m + 1));
@@ -936,18 +1021,19 @@ export function matchesUpToAlifOrHamza(
 
   for (let i = 0; i < n; i++) {
     const slot = slots[i]!;
+    const options = optionCount(slot, fullAlif);
     let alive = false;
     for (let j = 0; j <= m; j++) {
       if (reach[at(i, j)]! === 0) continue;
-      for (let oi = 0; oi <= slot.alts.length; oi++) {
-        const opt = oi === 0 ? slot.modern : slot.alts[oi - 1]!;
+      for (let oi = 0; oi < options; oi++) {
+        const opt = optionAt(slot, oi);
         const len = opt.length;
         if (j + len > m) continue;
         let ok = true;
         for (let k = 0; k < len; k++) {
           const tl = typedClusters[j + k]!.letter;
           const ol = opt[k]!.letter;
-          if (tl !== ol && !isCloseLetterSlip(tl, ol)) {
+          if (tl !== ol && (opt[k]!.exact || !isCloseLetterSlip(tl, ol))) {
             ok = false;
             break;
           }
@@ -966,13 +1052,16 @@ export function matchesUpToAlifOrHamza(
 
 /**
  * Check whether `typedClusters` is a valid prefix of ANY positional mixture of slots
- * (for Guided-style `wordProgress`).
+ * (for Guided-style `wordProgress`). With `finished`, nothing more is coming, and a word
+ * that stops at a full alif for a small one is a mistake, not a beginning (إلا for إله).
  */
 export function isPrefixOfWordSlots(
   typedClusters: readonly Cluster[],
   slots: readonly WordSlot[],
   withMarks: boolean,
+  finished = false,
 ): boolean {
+  const fullAlif = !withMarks;
   const n = slots.length;
   const m = typedClusters.length;
   const reach = new Uint8Array((n + 1) * (m + 1));
@@ -981,10 +1070,11 @@ export function isPrefixOfWordSlots(
 
   for (let i = 0; i < n; i++) {
     const slot = slots[i]!;
+    const options = optionCount(slot, fullAlif);
     for (let j = 0; j <= m; j++) {
       if (reach[at(i, j)]! === 0) continue;
-      for (let oi = 0; oi <= slot.alts.length; oi++) {
-        const opt = oi === 0 ? slot.modern : slot.alts[oi - 1]!;
+      for (let oi = 0; oi < options; oi++) {
+        const opt = optionAt(slot, oi);
         const len = opt.length;
 
         if (j + len <= m) {
@@ -1009,13 +1099,13 @@ export function isPrefixOfWordSlots(
             }
           }
           if (ok) {
-            if (j + len === m) return true;
-            reach[at(i + 1, j + len)] = 1;
+            if (j + len < m) reach[at(i + 1, j + len)] = 1;
+            else if (!(finished && opt[len - 1]?.forSmallAlif)) return true;
           }
         } else {
           const rem = m - j;
-          let ok = true;
-          for (let k = 0; k < rem; k++) {
+          let ok = !(finished && opt[rem - 1]?.forSmallAlif);
+          for (let k = 0; ok && k < rem; k++) {
             const tc = typedClusters[j + k]!;
             const oc = opt[k]!;
             if (tc.letter !== oc.letter) {
@@ -1040,7 +1130,7 @@ export function isPrefixOfWordSlots(
     }
   }
 
-  return reach[at(n, m)]! === 1;
+  return false;
 }
 
 /**

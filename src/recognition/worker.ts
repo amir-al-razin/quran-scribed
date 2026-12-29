@@ -4,6 +4,7 @@
  * expected word with exact CTC forward log-likelihood.
  */
 import type { Ink, Stroke, WordResult, WordUnit } from '../types.ts';
+import { writesSmallAlifInFull } from '../compare/index.ts';
 import {
   rasterizeWordStrokes,
   scoreExpectedWord,
@@ -210,7 +211,9 @@ async function runWord(
   const expectedText = expected.s || expected.u;
   if (normalizeWordForMatch(expectedText).length < PPOCR_MIN_AUTO_LENGTH) return null;
   const scored = scoreExpectedWord(out.data, T, C, expectedText, PPOCR_GAP_THRESHOLD);
-  if (!scored || !scored.correct) return null;
+  if (!scored) return null;
+  // A full alif for a small one (هاذا) is only taken when the model read exactly that.
+  if (!scored.correct && !writesSmallAlifInFull(scored.greedyLogical, expected)) return null;
   return {
     index: 0, // caller fills index
     mark: 'correct',

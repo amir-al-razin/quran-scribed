@@ -54,6 +54,7 @@ import {
   describeWordDifference,
   diffWords,
   evaluateLettersAnswer,
+  wroteSmallAlifInFull,
   getAyah,
   getRecognizer,
   getSurahs,
@@ -104,6 +105,7 @@ import { LawhCanvas } from './LawhCanvas';
 import { LettersPractice } from './LettersPractice';
 import { PaperCropEditor } from './PaperCropEditor';
 import { ReadingAyah } from './ReadingAyah';
+import { SmallAlifTip } from './SmallAlifTip';
 import { WordOrder } from './WordOrder';
 
 function wordHafs(w: WordUnit): string {
@@ -362,6 +364,8 @@ export function PracticeView({
   const [hintOpenTick, setHintOpenTick] = useState(0);
   // One note at a time: turning on vowel marks from the results does not open the next note there.
   const [marksJustEnabled, setMarksJustEnabled] = useState(false);
+  /** The ayah where the note about the small alif was closed. Another note waits for the next ayah. */
+  const [smallAlifTipClosedAt, setSmallAlifTipClosedAt] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
   const [autoSheetOpen, setAutoSheetOpen] = useState(false);
   const [autoPhase, setAutoPhase] = useState<'offer' | 'downloading' | 'ready' | 'cancelled' | 'error'>('offer');
@@ -1273,6 +1277,31 @@ export function PracticeView({
     settings.cueLang,
   ]);
 
+  /** The first word that was typed with a full alif for a small one, while the note about it is still new. */
+  const smallAlifWord = useMemo(() => {
+    if (settings.composeLevel !== 'letters' || settings.hasSeenSmallAlifTip) return undefined;
+    if (stage !== 'check' || activeInput !== 'letters' || !currentBundle) return undefined;
+    const nonEmpty = (currentItem.typedWords ?? []).filter((w) => w.keys.length > 0);
+    return currentBundle.words.find((word, index) => {
+      const res = (currentItem.results as ComposeCheck[]).find((r) => r.index === index);
+      if (!res?.typed || res.mark !== 'correct') return false;
+      return wroteSmallAlifInFull(res.typed.flatMap((t) => nonEmpty[t]?.keys ?? []), word);
+    });
+  }, [
+    stage,
+    activeInput,
+    currentBundle,
+    currentItem.typedWords,
+    currentItem.results,
+    settings.composeLevel,
+    settings.hasSeenSmallAlifTip,
+  ]);
+
+  const closeSmallAlifTip = () => {
+    setSmallAlifTipClosedAt(currentIndex);
+    void onUpdateSettings({ hasSeenSmallAlifTip: true });
+  };
+
   const handleSplitWeakAyah = async (ayahNum: number) => {
     try {
       const existing = await db.cards
@@ -1859,8 +1888,10 @@ export function PracticeView({
           activeWord={currentItem.activeWord ?? 0}
           activePart={currentItem.activePart ?? 0}
           guidedWrongWords={currentItem.guidedWrongWords ?? []}
-          hasSeenAutoSignsTip={settings.hasSeenAutoSignsTip}
+          hasSeenAutoSignsTip={settings.hasSeenAutoSignsTip || smallAlifTipClosedAt === currentIndex}
           hasSeenFullAutoMarksTip={settings.hasSeenFullAutoMarksTip}
+          hasSeenSmallAlifTip={settings.hasSeenSmallAlifTip}
+          onDismissSmallAlifTip={closeSmallAlifTip}
           onDismissAutoSignsTip={() => void onUpdateSettings({ hasSeenAutoSignsTip: true })}
           onEnableFullLevel={() =>
             void onUpdateSettings({ composeLevel: 'full', hasSeenAutoSignsTip: true })
@@ -2122,7 +2153,15 @@ export function PracticeView({
 
             {player('result')}
 
-            {settings.composeLevel === 'letters' && !settings.hasSeenAutoSignsTip && correctCount > 0 && (
+            {smallAlifWord && (
+              <SmallAlifTip word={smallAlifWord} lang={settings.cueLang} onDismiss={closeSmallAlifTip} />
+            )}
+
+            {settings.composeLevel === 'letters' &&
+              !settings.hasSeenAutoSignsTip &&
+              !smallAlifWord &&
+              smallAlifTipClosedAt !== currentIndex &&
+              correctCount > 0 && (
               <div className="context-tip compose-auto-tip" role="status" data-testid="auto-signs-tip">
                 <span>
                   The small signs are added for you. To write them yourself, turn on vowel marks.

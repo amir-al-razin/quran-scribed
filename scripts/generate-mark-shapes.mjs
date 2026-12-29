@@ -18,6 +18,10 @@ const rows = Object.entries(marks).map(([id, cp]) => {
   const box = [b.minX, b.minY, b.maxX, b.maxY].map(Math.round).join(', ');
   return `  'M:${id}': { box: [${box}], d: '${g.path.toSVG()}' },`;
 });
+// A lone ya has no dots in this font, a joined one does: the pair below the line is copied from there.
+const { d: yaDots } = font.layout('\u064a\u0628').glyphs
+  .flatMap((g) => g.path.toSVG().split(/(?<=Z)/).map((d) => ({ d, isYa: g.codePoints.includes(0x64a) })))
+  .filter(({ d, isYa }) => isYa && [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)(?=[A-Z]|$)/g)].every((m) => Number(m[2]) < 0))[0];
 writeFileSync(
   'src/ui/components/markShapes.ts',
   `// Made by scripts/generate-mark-shapes.mjs from the UthmanicHafs font. Do not edit by hand.
@@ -25,5 +29,7 @@ writeFileSync(
 export const MARK_SHAPES: Readonly<Record<string, { box: readonly [number, number, number, number]; d: string }>> = {
 ${rows.join('\n')}
 };
+/** The two dots of a joined ya, in font units (y up). */
+export const YA_DOTS = '${yaDots}';
 `
 );

@@ -73,6 +73,75 @@ function unitForms(unit: WordUnit): string[] {
   return unique.length ? unique : [''];
 }
 
+const ALIF = '\u0627';
+const SMALL_ALIF = '\u0670';
+const LETTER = '\u0621-\u063A\u0641-\u064A\u0671\u0654';
+const LETTER_WITH_SIGNS = new RegExp(`[${LETTER}][^${LETTER}]*`, 'g');
+/** A silent ى / و: no short vowel, shadda or sukun of its own, only the small alif it carries. */
+const SILENT_SEAT = /^[\u0649\u0648][^\u064B-\u0652]*$/;
+
+/** A normalised word next to the letters it came from, one for one. */
+interface Letters {
+  norm: string;
+  /** In a form: only the letters that must be written exactly so; the others are a space. */
+  exact: string;
+}
+
+function lettersWritten(word: string): Letters {
+  const out: Letters = { norm: '', exact: '' };
+  for (const ch of word) {
+    const n = compact(normalizeStrict(ch));
+    out.norm += n;
+    if (n) out.exact += ch === '\u0671' ? ALIF : ch;
+  }
+  return out;
+}
+
+/**
+ * The spellings of a text with a full alif written for one or more of its small ones (هاذا), as
+ * the letter keyboard accepts them: a plain alif (ذألك is a mistake) right after the letter that
+ * carries it, and never beside a silent ى / و, which already stands for the long "a" (علاى).
+ */
+function withFullAlifs(text: string): Letters[] {
+  let out: Letters[] = [{ norm: '', exact: '' }];
+  for (const letter of text.match(LETTER_WITH_SIGNS) ?? []) {
+    const norm = compact(normalizeStrict(letter[0]!));
+    const free = { norm, exact: ' '.repeat(norm.length) };
+    const alif = { norm: ALIF, exact: ALIF };
+    const ways: Letters[][] = [[free]];
+    if (letter.includes(SMALL_ALIF) && !SILENT_SEAT.test(letter)) ways.push([free, alif]);
+    out = out.flatMap((head) =>
+      ways.map((w) => ({
+        norm: head.norm + w.map((x) => x.norm).join(''),
+        exact: head.exact + w.map((x) => x.exact).join(''),
+      }))
+    );
+  }
+  return out.slice(1);
+}
+
+function fullAlifForms(unit: WordUnit): Letters[] {
+  const forms = [...withFullAlifs(unit.u), ...withFullAlifs(unit.v ?? '')];
+  return [...new Map(forms.map((f) => [f.norm + f.exact, f])).values()];
+}
+
+/** Whether `form` is written at this place. */
+function isAt(written: Letters, form: Letters, from: number): boolean {
+  if (!written.norm.startsWith(form.norm, from)) return false;
+  for (let i = 0; i < form.exact.length; i++) {
+    if (form.exact[i] !== ' ' && form.exact[i] !== written.exact[from + i]) return false;
+  }
+  return true;
+}
+
+const isWhole = (written: Letters, forms: readonly Letters[]) =>
+  forms.some((f) => f.norm.length === written.norm.length && isAt(written, f, 0));
+
+/** Whether this is the word, written with a full alif for a small one (ذالك for ذَٰلِكَ). */
+export function writesSmallAlifInFull(written: string, unit: WordUnit): boolean {
+  return isWhole(lettersWritten(written), fullAlifForms(unit));
+}
+
 function classifyPair(writtenNorm: string, expectedForms: string[]): Mark {
   if (!writtenNorm) return 'wrong';
   for (const exp of expectedForms) {
@@ -109,6 +178,18 @@ function joinExpectedForms(units: WordUnit[], start: number, count: number): str
   return uJoined === sJoined ? [uJoined] : [uJoined, sJoined];
 }
 
+/** Words written as one, where at least one has a full alif for a small one. */
+function joinsWithFullAlif(written: Letters, plain: string[][], full: Letters[][], start: number, count: number): boolean {
+  const rest = (from: number, k: number, any: boolean): boolean => {
+    if (k === count) return any && from === written.norm.length;
+    return (
+      plain[start + k].some((f) => written.norm.startsWith(f, from) && rest(from + f.length, k + 1, any)) ||
+      full[start + k].some((f) => isAt(written, f, from) && rest(from + f.norm.length, k + 1, true))
+    );
+  };
+  return rest(0, 0, false);
+}
+
 type Op =
   | { kind: 'match11'; mark: Mark; read: string }
   | { kind: 'mergeW'; wi: number; k: number; mark: Mark; read: string } // k written tokens -> 1 expected word
@@ -128,15 +209,16 @@ export function compareText(
     .split(/\s+/)
     .filter(Boolean);
 
-  const wTokens: Array<{ raw: string; norm: string }> = [];
+  const wTokens: Array<{ raw: string; norm: string; letters: Letters }> = [];
   for (const tok of rawTokens) {
     const norm = compact(normalizeStrict(tok));
-    if (norm) wTokens.push({ raw: tok, norm });
+    if (norm) wTokens.push({ raw: tok, norm, letters: lettersWritten(tok) });
   }
 
   const m = wTokens.length;
   const n = expected.length;
   const expForms = expected.map(unitForms);
+  const expFull = expected.map(fullAlifForms);
 
   if (n === 0) {
     return { results: [], extra: wTokens.map((t) => t.raw) };
@@ -176,7 +258,7 @@ export function compareText(
       }
       // 1 written -> 1 expected
       if (i < m && j < n) {
-        const mark = classifyPair(wTokens[i].norm, expForms[j]);
+        const mark = isWhole(wTokens[i].letters, expFull[j]) ? 'correct' : classifyPair(wTokens[i].norm, expForms[j]);
         const delta = mark === 'correct' ? 10 : mark === 'close' ? 5 : -2;
         setBest(i + 1, j + 1, base + delta, {
           kind: 'match11',
@@ -192,7 +274,11 @@ export function compareText(
             .slice(i, i + k)
             .map((t) => t.norm)
             .join('');
-          const mark = classifyPair(joined, expForms[j]);
+          const joinedRaw = wTokens
+            .slice(i, i + k)
+            .map((t) => t.raw)
+            .join('');
+          const mark = isWhole(lettersWritten(joinedRaw), expFull[j]) ? 'correct' : classifyPair(joined, expForms[j]);
           if (mark === 'correct') {
             const read = wTokens
               .slice(i, i + k)
@@ -207,7 +293,9 @@ export function compareText(
       if (i < m) {
         for (let k = 2; k <= MAX_GROUP && j + k <= n; k++) {
           const joinedExp = joinExpectedForms(expected, j, k);
-          const mark = classifyPair(wTokens[i].norm, joinedExp);
+          const mark = joinsWithFullAlif(wTokens[i].letters, expForms, expFull, j, k)
+            ? 'correct'
+            : classifyPair(wTokens[i].norm, joinedExp);
           if (mark === 'correct') {
             const delta = 9 * k - 0.5;
             setBest(i + 1, j + k, base + delta, {

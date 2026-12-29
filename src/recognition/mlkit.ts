@@ -1,6 +1,7 @@
 import { DigitalInkRecognition } from '@capacitor-mlkit/digital-ink-recognition';
 import { Capacitor } from '@capacitor/core';
 import type { Ink, Recognizer, Stroke, WordResult, WordUnit } from '../types.ts';
+import { writesSmallAlifInFull } from '../compare/index.ts';
 import { normalizeWordForMatch } from './ppocr.ts';
 import { segmentInkWords } from './segmentation.ts';
 
@@ -105,11 +106,13 @@ export function buildMlKitWordPayload(
  * Conservative verification rule matching the web recogniser:
  * mark `'correct'` ONLY when the expected word has >= 3 normalised letters and
  * the top ML Kit candidate matches it exactly after strict normalisation.
+ * With `word`, a full alif for a small one counts the same (هاذا), as on the letter keyboard.
  * Every other word stays `null` (undecided) for the learner to mark. Never marks wrong.
  */
 export function evaluateMlKitCandidates(
   candidates: ReadonlyArray<{ text: string; score?: number }>,
-  expectedText: string
+  expectedText: string,
+  word?: WordUnit
 ): { mark: 'correct' | null; read?: string } {
   const expectedNorm = normalizeWordForMatch(expectedText);
   if (expectedNorm.length < MLKIT_MIN_AUTO_LENGTH) return { mark: null };
@@ -118,7 +121,7 @@ export function evaluateMlKitCandidates(
   const readTrimmed = top.text.trim();
   const topNorm = normalizeWordForMatch(readTrimmed);
   if (!topNorm) return { mark: null };
-  if (topNorm === expectedNorm) {
+  if (topNorm === expectedNorm || (word && writesSmallAlifInFull(readTrimmed, word))) {
     return { mark: 'correct', read: readTrimmed };
   }
   return { mark: null, read: readTrimmed };
@@ -208,7 +211,7 @@ export class MlKitRecognizer implements Recognizer {
         );
         if (payload.strokes.length === 0) continue;
         const { candidates } = await DigitalInkRecognition.recognize(payload);
-        const evaluated = evaluateMlKitCandidates(candidates ?? [], expectedText);
+        const evaluated = evaluateMlKitCandidates(candidates ?? [], expectedText, expected[i]);
         results[i] = {
           index: i,
           mark: evaluated.mark,

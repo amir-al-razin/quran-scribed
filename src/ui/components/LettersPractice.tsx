@@ -9,10 +9,12 @@ import {
   hasAutoAttachedSigns,
   partsFor,
   wordProgress,
+  wroteSmallAlifInFull,
 } from '../services';
 import { endsMidSentence } from '../utils/format';
 import { hapticTick } from '../utils/haptics';
 import { LetterKeyboard } from './LetterKeyboard';
+import { SmallAlifTip } from './SmallAlifTip';
 
 function wordHafs(w: WordUnit): string {
   return (w as { h?: string }).h ?? w.u;
@@ -21,7 +23,7 @@ function wordHafs(w: WordUnit): string {
 /** Guided style: this finished word can no longer count as right the first time. */
 function isWrongWord(keys: readonly string[], expected: WordUnit, level: ComposeLevel): boolean {
   if (keys.length === 0) return false;
-  const progress = wordProgress(keys, expected, level);
+  const progress = wordProgress(keys, expected, level, true);
   if (progress === 'onTrack' || progress === 'complete') return false;
   return checkWord(keys, expected, level).mark !== 'correct';
 }
@@ -42,9 +44,11 @@ interface LettersPracticeProps {
   guidedWrongWords: number[];
   hasSeenAutoSignsTip?: boolean;
   hasSeenFullAutoMarksTip?: boolean;
+  hasSeenSmallAlifTip?: boolean;
   onDismissAutoSignsTip?: () => void;
   onEnableFullLevel?: () => void;
   onDismissFullAutoMarksTip?: () => void;
+  onDismissSmallAlifTip?: () => void;
   onChange: (
     patch:
       | {
@@ -89,9 +93,11 @@ export function LettersPractice({
   guidedWrongWords,
   hasSeenAutoSignsTip = true,
   hasSeenFullAutoMarksTip = true,
+  hasSeenSmallAlifTip = true,
   onDismissAutoSignsTip,
   onEnableFullLevel,
   onDismissFullAutoMarksTip,
+  onDismissSmallAlifTip,
   onChange,
   onCheck,
   onOrder,
@@ -334,8 +340,15 @@ export function LettersPractice({
     return false;
   }, [feedbackStyle, level, guidedMarks, words]);
 
+  // One note at a time: the one about what was just typed comes first.
+  const smallAlifWord = useMemo(() => {
+    if (level !== 'letters' || hasSeenSmallAlifTip) return undefined;
+    return words.find(
+      (word, idx) => guidedMarks.get(idx) === 'correct' && wroteSmallAlifInFull(safeTyped[idx]!.keys, word)
+    );
+  }, [level, hasSeenSmallAlifTip, guidedMarks, words, safeTyped]);
   const showAutoSignsTip =
-    level === 'letters' && !hasSeenAutoSignsTip && hasSettledWord;
+    level === 'letters' && !hasSeenAutoSignsTip && hasSettledWord && !smallAlifWord;
   const showFullAutoMarksTip =
     level === 'full' && !hasSeenFullAutoMarksTip && hasSettledAutoSignWord;
 
@@ -543,6 +556,10 @@ export function LettersPractice({
                 </button>
               )}
             </div>
+          )}
+
+          {smallAlifWord && (
+            <SmallAlifTip word={smallAlifWord} lang={cueLang} onDismiss={onDismissSmallAlifTip} />
           )}
 
           {showAutoSignsTip && (
