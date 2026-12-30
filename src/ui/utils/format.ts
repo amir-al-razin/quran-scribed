@@ -18,6 +18,11 @@ export function onlyDigits(raw: string): string {
     .replace(/[^\d]/g, '');
 }
 
+/** The number of an ayah in Arabic digits. The Hafs font draws them inside the mark of the mushaf by itself. */
+export function ayahMark(ayah: number): string {
+  return String(ayah).replace(/\d/g, (d) => String.fromCodePoint(0x0660 + Number(d)));
+}
+
 export function formatBytes(bytes: number | null): string {
   if (bytes === null || !Number.isFinite(bytes)) return 'Unavailable';
   if (bytes < 1024) return `${bytes} B`;

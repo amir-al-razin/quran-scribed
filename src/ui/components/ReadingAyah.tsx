@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { WordUnit } from '../../types';
 import { withoutMeaning, type AyahMeanings } from '../../meanings/store';
+import { AyahEnd } from './AyahMark';
 import { FittedAyah } from './FittedAyah';
 import { WordBubble } from './WordBubble';
 import { hiddenAt, hideSteps, wordText, type WordSpan } from '../services';
@@ -11,6 +12,7 @@ const PEEK_MS = 2000;
 const HOVER_MS = 150;
 
 interface ReadingAyahProps {
+  ayah: number;
   words: WordUnit[];
   parts: WordSpan[];
   /** Zero shows everything. */
@@ -29,6 +31,7 @@ interface ReadingAyahProps {
  * word shows its meaning; on a hidden one the meaning comes first and the word with the next tap.
  */
 export function ReadingAyah({
+  ayah,
   words,
   parts,
   step,
@@ -186,7 +189,14 @@ export function ReadingAyah({
 
   /** One plain space between words, so lines break where they always did. */
   const line: ReactNode[] = [];
-  for (let i = span.from; i < span.to; i += 1) line.push(<Fragment key={i}>{i > span.from ? ' ' : ''}{wordButton(i)}</Fragment>);
+  for (let i = span.from; i < span.to; i += 1) {
+    line.push(
+      <Fragment key={i}>
+        {i > span.from ? ' ' : ''}
+        {i === words.length - 1 ? <AyahEnd ayah={ayah}>{wordButton(i)}</AyahEnd> : wordButton(i)}
+      </Fragment>
+    );
+  }
 
   return (
     <>

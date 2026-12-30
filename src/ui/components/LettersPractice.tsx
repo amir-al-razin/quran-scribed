@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
 import type { ComposeKey, ComposeLevel, Mark, TypedWord, WordUnit } from '../../types';
 import type { CueLanguage, FeedbackStyle } from '../../db';
@@ -13,6 +13,7 @@ import {
 import { endsMidSentence } from '../utils/format';
 import { hapticTick } from '../utils/haptics';
 import { useLetterKeys } from '../utils/letterKeys';
+import { AyahMark } from './AyahMark';
 import { LetterKeyboard } from './LetterKeyboard';
 import { SmallAlifTip } from './SmallAlifTip';
 
@@ -88,7 +89,7 @@ interface LettersPracticeProps {
     onOneByOne: () => void;
   };
   prevLabel?: string;
-  prevTailText?: string;
+  prevTail?: ReactNode;
   joiningNote?: string;
 }
 
@@ -122,7 +123,7 @@ export function LettersPractice({
   expectedAt = (_, index) => index,
   together,
   prevLabel,
-  prevTailText,
+  prevTail,
   joiningNote,
 }: LettersPracticeProps) {
   const [cueExpanded, setCueExpanded] = useState(false);
@@ -424,13 +425,13 @@ export function LettersPractice({
             )}
           </button>}
 
-          {prevTailText && (
+          {prevTail && (
             <div className="stack-xs" style={{ alignItems: 'center' }}>
               <span className="muted" style={{ fontSize: '0.75rem' }}>
                 {prevLabel ?? 'Previous ayah'}
               </span>
               <div className="ar-text" style={{ fontSize: '1.75rem', opacity: 0.72 }}>
-                {prevTailText}
+                {prevTail}
               </div>
             </div>
           )}
@@ -532,6 +533,7 @@ export function LettersPractice({
                   }${together?.ends.has(idx) ? `. End of ayah ${together.ends.get(idx)}` : ''}`}
                 >
                   {text || '\u00a0'}
+                  {together?.ends.has(idx) && <AyahMark ayah={together.ends.get(idx)!} silent />}
                 </button>
               );
             })}

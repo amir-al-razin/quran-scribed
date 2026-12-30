@@ -5,6 +5,7 @@ import type { CueLanguage, MissedDraft } from '../../db';
 import { checkWord, displayWordUnchecked, getAyah, hideParts, partsFor, wordText } from '../services';
 import { hapticTick } from '../utils/haptics';
 import { useLetterKeys } from '../utils/letterKeys';
+import { AyahEnd, AyahEndText } from './AyahMark';
 import { LetterKeyboard } from './LetterKeyboard';
 
 /** So that it stays short. */
@@ -68,13 +69,13 @@ export function MissedWords({ surah, draft, lastAyah, several, wordsOf, level, c
   const at = draft.queue[0];
   const ayah = at?.ayah ?? lastAyah;
   const words = wordsOf(ayah) as WordUnit[];
-  const [before, setBefore] = useState<{ ayah: number; text: string } | null>(null);
+  const [before, setBefore] = useState<{ ayah: number; words: string[] } | null>(null);
 
   useEffect(() => {
     if (ayah < 2) return;
     let active = true;
     void getAyah({ surah, ayah: ayah - 1 }).then(
-      (prev) => active && setBefore({ ayah, text: prev.slice(-LEAD_IN).map(wordText).join(' ') }),
+      (prev) => active && setBefore({ ayah, words: prev.slice(-LEAD_IN).map(wordText) }),
       () => {}
     );
     return () => {
@@ -128,15 +129,16 @@ export function MissedWords({ surah, draft, lastAyah, several, wordsOf, level, c
         <div className="missed-text">
           {at?.word === 0 && before?.ayah === ayah && (
             <div className="missed-before" dir="rtl" lang="ar" data-testid="missed-before">
-              {before.text}
+              <AyahEndText ayah={ayah - 1} words={before.words} />
             </div>
           )}
           <div className={`missed-ayah ${span.to - span.from > 18 ? 'is-long' : ''}`} dir="rtl" lang="ar" data-testid="missed-ayah">
             {words.slice(span.from, span.to).map((word, i) => {
               const index = span.from + i;
               const here = at?.word === index;
-              if (!blanks.has(index)) return <span key={index}>{wordText(word)}</span>;
-              return (
+              const shown = !blanks.has(index) ? (
+                <span key={index}>{wordText(word)}</span>
+              ) : (
                 <span
                   key={index}
                   className={`missed-blank ${here ? 'is-here' : ''} ${here && draft.shown ? 'is-shown' : ''}`}
@@ -146,6 +148,7 @@ export function MissedWords({ surah, draft, lastAyah, several, wordsOf, level, c
                   {here ? (draft.shown ? wordText(word) : wrote || '\u00a0') : '\u00a0'}
                 </span>
               );
+              return index === words.length - 1 ? <AyahEnd key={index} ayah={ayah}>{shown}</AyahEnd> : shown;
             })}
           </div>
         </div>

@@ -7,6 +7,7 @@ import { wordText, type AyahState, type LearningCard } from '../services';
 import { whenInWords } from '../utils/format';
 import { ayahsText, countOf, portionName } from '../utils/planText';
 import { ayahTitle, PlayButton, PlayerMessage, type AudioSettings } from './AyahPlayer';
+import { AyahEndText } from './AyahMark';
 import { BottomSheet } from './BottomSheet';
 
 const OWNER = 'ayah-sheet';
@@ -90,8 +91,11 @@ export function AyahSheet({
     <BottomSheet open title={portionName(surahs, range)} onClose={onClose} testId="ayah-sheet">
       <div className="ayah-sheet-text">
         <p dir="rtl" lang="ar" className="ayah-sheet-words" data-testid="ayah-sheet-words">
-          {short?.map(wordText).join(' ')}
-          {words && short !== words ? ' …' : ''}
+          {words && short === words ? (
+            <AyahEndText ayah={info.ayah.ayah} words={words.map(wordText)} />
+          ) : (
+            short && `${short.map(wordText).join(' ')} …`
+          )}
         </p>
         {words && short !== words && (
           <p className="ayah-sheet-part tabular">

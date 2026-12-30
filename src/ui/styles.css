@@ -5857,30 +5857,40 @@ button.read-word.is-blank.is-open::before {
   font-size: var(--text-sm);
 }
 
-/* The number of an ayah that was finished. */
-.compose-word[data-ayah-end]::after,
-.ayah-no {
-  content: attr(data-ayah-end);
+/* The mark at the end of an ayah. The Hafs font draws it around the number. */
+.ayah-mark {
   flex-shrink: 0;
-  align-self: center;
-  min-width: 24px;
-  height: 24px;
-  margin-right: 8px;
-  padding: 0 5px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-ui);
-  font-size: 0.75rem;
+  margin-inline-start: 0.2em;
+  font-family: var(--font-ar-hafs);
+  font-weight: 400;
+  /* In small text a little larger, so that three digits can be read. Lines keep their height. */
+  font-size: max(1em, 2.125rem);
   line-height: 1;
-  direction: ltr;
+  white-space: nowrap;
   color: var(--text-secondary);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.ayah-no {
-  margin-right: 0;
+.ayah-mark::before {
+  content: attr(data-mark);
+}
+
+/* Keeps the mark on the line of the last word. */
+.ayah-end {
+  white-space: nowrap;
+}
+
+/* A blank keeps its one width beside the mark. */
+.missed-ayah .ayah-end {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+/* Here the group and the word already leave room. */
+.check-run-group .ayah-mark {
+  margin-inline-start: 0;
 }
 
 .together-notes {

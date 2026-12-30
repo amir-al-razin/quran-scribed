@@ -1,20 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Undo2 } from 'lucide-react';
 import type { WordUnit } from '../../types';
 import { isNextTile, mixedTiles, tileGroups, validTiles, wordText } from '../services';
 import { hapticTick } from '../utils/haptics';
+import { AyahEnd } from './AyahMark';
 
 /** Words of the group before, kept in sight so the place in a long ayah is clear. */
 const LEAD_IN = 3;
 
 interface WordOrderProps {
+  ayah: number;
   words: WordUnit[];
   /** Any fixed number of this ayah, so its words are mixed the same way each time. */
   seed: number;
   cue: string;
   cueLang: 'en' | 'bn';
   prevLabel?: string;
-  prevTailText?: string;
+  prevTail?: ReactNode;
   haptics: boolean;
   /** Words were never put in order before, so say how it goes. */
   firstTime: boolean;
@@ -26,12 +28,13 @@ interface WordOrderProps {
 
 /** Build the ayah by tapping its mixed words in order, a few at a time. A step towards writing it. */
 export function WordOrder({
+  ayah,
   words,
   seed,
   cue,
   cueLang,
   prevLabel,
-  prevTailText,
+  prevTail,
   haptics,
   firstTime,
   tiles,
@@ -90,17 +93,21 @@ export function WordOrder({
             {cue}
           </p>
         )}
-        {prevTailText && (
+        {prevTail && (
           <div className="stack-xs read-prev">
             <span className="muted" style={{ fontSize: '0.75rem' }}>{prevLabel}</span>
-            <div className="ar-text" dir="rtl" lang="ar">{prevTailText}</div>
+            <div className="ar-text" dir="rtl" lang="ar">{prevTail}</div>
           </div>
         )}
         <div className={`order-answer ${size}`} dir="rtl" lang="ar" data-testid="order-answer">
           {placed.slice(from).map((tile, i) => (
             <span key={from + i}>
               {i > 0 ? ' ' : ''}
-              <span className={!done && from + i < group.from ? 'is-before' : ''}>{wordText(words[tile]!)}</span>
+              {from + i === words.length - 1 ? (
+                <AyahEnd ayah={ayah}>{wordText(words[tile]!)}</AyahEnd>
+              ) : (
+                <span className={!done && from + i < group.from ? 'is-before' : ''}>{wordText(words[tile]!)}</span>
+              )}
             </span>
           ))}
           {!done && <span className="order-next" aria-hidden="true" />}

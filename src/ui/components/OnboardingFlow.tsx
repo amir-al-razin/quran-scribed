@@ -4,6 +4,7 @@ import type { ComposeKey, WordUnit } from '../../types';
 import type { CueLanguage, PracticeInputMode } from '../../db';
 import { checkWord, displayWordUnchecked, getAyah, getTranslation, partsFor } from '../services';
 import { cleanCueDisplayText, endsMidSentence } from '../utils/format';
+import { AyahMark } from './AyahMark';
 import { LetterKeyboard } from './LetterKeyboard';
 
 interface OnboardingFlowProps {
@@ -181,6 +182,7 @@ export function OnboardingFlow({
                     className={`onb-ayah-word ${ayahHidden ? 'is-hidden' : ''}`}
                   >
                     {ayahHidden ? '\u00a0' : (w.h ?? w.u)}
+                    {!ayahHidden && idx === words.length - 1 && <AyahMark ayah={1} />}
                   </span>
                 ))}
               </div>
@@ -251,6 +253,7 @@ export function OnboardingFlow({
                   {lastWordCorrect && lastWord
                     ? (lastWord.h ?? lastWord.u)
                     : displayWordUnchecked(typedLast) || '\u00a0'}
+                  {lastWordCorrect && lastWord && <AyahMark ayah={1} />}
                 </span>
               </div>
 

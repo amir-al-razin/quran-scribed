@@ -124,6 +124,7 @@ import { MissedWords, MOST_WORDS, startMissed } from './MissedWords';
 import { PaperCropEditor } from './PaperCropEditor';
 import { ReadingAyah } from './ReadingAyah';
 import { SmallAlifTip } from './SmallAlifTip';
+import { AyahEnd, AyahEndText, AyahMark } from './AyahMark';
 import { WordOrder } from './WordOrder';
 
 function wordHafs(w: WordUnit): string {
@@ -1572,7 +1573,12 @@ export function PracticeView({
       : leadIn
         ? wordsOf(items[currentIndex]!.ayah - 1)
         : NO_WORDS;
-  const prevTailText = prevTailWords.length > 0 ? prevTailWords.slice(-LEAD_IN).map(wordHafs).join(' ') : undefined;
+  /** Before the first ayah of a surah comes the last one of the surah before. */
+  const prevAyah = items[currentIndex]!.ayah - 1 || (surahs.find((s) => s.n === range.surah - 1)?.ayahs ?? 0);
+  const prevTail =
+    prevTailWords.length > 0 ? (
+      <AyahEndText ayah={prevAyah} words={prevTailWords.slice(-LEAD_IN).map(wordHafs)} />
+    ) : undefined;
   const prevLabel = leadIn ? `End of ayah ${items[currentIndex]!.ayah - 1}` : currentBundle.prevLabel;
   const joiningNote =
     mode === 'joining' && range.surah === 1 && currentItem.ayah === 1
@@ -1598,6 +1604,18 @@ export function PracticeView({
   const enDisplay = cueBundle?.en ? cleanCueDisplayText(cueBundle.en.text) : '';
   const bnDisplay = cueBundle?.bn ? cleanCueDisplayText(cueBundle.bn.text) : '';
 
+  const similarWords = (words: Array<{ u: string; changed: boolean }>, ayah: number) =>
+    words.map((tok, wi) => {
+      const last = wi === words.length - 1;
+      const word = (
+        <span key={wi} className={tok.changed ? 'diff-word' : ''}>
+          {tok.u}
+          {last ? '' : ' '}
+        </span>
+      );
+      return last ? <AyahEnd key={wi} ayah={ayah}>{word}</AyahEnd> : word;
+    });
+
   const renderSimilarPair = (entry: { of: number; pair: SimilarAyah; otherWords: WordUnit[] }, idx: number) => {
     const diff = diffWordUnits([...wordsOf(entry.of)], entry.otherWords);
     return (
@@ -1607,11 +1625,7 @@ export function PracticeView({
             {ayahName(range.surah, entry.of)} (this one)
           </div>
           <div className="ar-text mutashabihat-text">
-            {diff.a.map((tok, wi) => (
-              <span key={wi} className={tok.changed ? 'diff-word' : ''}>
-                {tok.u}{' '}
-              </span>
-            ))}
+            {similarWords(diff.a, entry.of)}
           </div>
         </div>
         <div className="stack-xs">
@@ -1619,11 +1633,7 @@ export function PracticeView({
             {ayahName(entry.pair.surah, entry.pair.ayah)}
           </div>
           <div className="ar-text mutashabihat-text">
-            {diff.b.map((tok, wi) => (
-              <span key={wi} className={tok.changed ? 'diff-word' : ''}>
-                {tok.u}{' '}
-              </span>
-            ))}
+            {similarWords(diff.b, entry.pair.ayah)}
           </div>
         </div>
       </div>
@@ -1677,7 +1687,7 @@ export function PracticeView({
     return `Ayah ${runFrom + place.item}, word ${place.word + 1}`;
   };
   const ayahEndAt = (index: number): number | undefined => {
-    if (!asOne) return undefined;
+    if (!asOne) return index === currentBundle.words.length - 1 ? currentItem.ayah : undefined;
     const place = placeInRun(runSizes, index);
     return place.word === runSizes[place.item]! - 1 ? runFrom + place.item : undefined;
   };
@@ -2141,13 +2151,14 @@ export function PracticeView({
                 </button>
               )}
             </p>
-            {prevTailText && (
+            {prevTail && (
               <div className="stack-xs read-prev">
                 <span className="muted" style={{ fontSize: '0.75rem' }}>{prevLabel}</span>
-                <div className="ar-text" dir="rtl" lang="ar">{prevTailText}</div>
+                <div className="ar-text" dir="rtl" lang="ar">{prevTail}</div>
               </div>
             )}
             <ReadingAyah
+              ayah={currentItem.ayah}
               words={currentBundle.words}
               parts={parts}
               step={hideStep}
@@ -2193,12 +2204,13 @@ export function PracticeView({
       {(stage === 'write' || stage === 'cue') && ordering && (
         <WordOrder
           key={currentItem.ayah}
+          ayah={currentItem.ayah}
           words={currentBundle.words}
           seed={range.surah * 1000 + currentItem.ayah}
           cue={settings.cueLang === 'bn' ? bnDisplay : enDisplay}
           cueLang={settings.cueLang}
           prevLabel={prevLabel}
-          prevTailText={prevTailText}
+          prevTail={prevTail}
           haptics={settings.haptics}
           firstTime={!!before && !before.attempts.some((a) => a.input === 'words')}
           tiles={currentItem.tiles}
@@ -2277,7 +2289,7 @@ export function PracticeView({
               : undefined
           }
           prevLabel={prevLabel}
-          prevTailText={prevTailText}
+          prevTail={prevTail}
           joiningNote={joiningNote}
         />
       )}
@@ -2330,10 +2342,10 @@ export function PracticeView({
               </div>
             )}
 
-            {prevTailText && (
+            {prevTail && (
               <div className="stack-xs" style={{ alignItems: 'center' }}>
                 <span className="muted" style={{ fontSize: '0.75rem' }}>{prevLabel}</span>
-                <div className="ar-text" style={{ fontSize: '1.5rem', opacity: 0.72 }}>{prevTailText}</div>
+                <div className="ar-text" style={{ fontSize: '1.5rem', opacity: 0.72 }}>{prevTail}</div>
               </div>
             )}
 
@@ -2501,9 +2513,7 @@ export function PracticeView({
                       {wordHafs(word)}
                     </button>
                     {ayahEndAt(index) !== undefined && (
-                      <span className="ayah-no tabular" aria-label={`End of ayah ${ayahEndAt(index)}`}>
-                        {ayahEndAt(index)}
-                      </span>
+                      <AyahMark ayah={ayahEndAt(index)!} />
                     )}
                     {trailingExtras.map((ew) => (
                       <span
