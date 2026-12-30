@@ -32,7 +32,7 @@ const CARD_KEYS = [
 ] as const;
 
 const ATTEMPT_KEYS = ['id', 'at', 'range', 'input', 'marks', 'hintsUsed', 'rating'] as const;
-const ATTEMPT_KEYS_ALLOWED = [...ATTEMPT_KEYS, 'how'] as const;
+const ATTEMPT_KEYS_ALLOWED = [...ATTEMPT_KEYS, 'how', 'ms'] as const;
 const RANGE_KEYS = ['surah', 'from', 'to'] as const;
 const METHODS: readonly AnswerMethod[] = ['letters', 'canvas', 'paper', 'words'];
 const INPUTS: readonly Attempt['input'][] = [...METHODS, 'recite-order-drill'];
@@ -188,6 +188,7 @@ export function validateAttemptValue(value: unknown, path = 'attempt'): Attempt 
     }
     how = [...(obj.how as AnswerMethod[])];
   }
+  const ms = obj.ms === undefined ? undefined : assertFiniteNumber(obj.ms, `${path}.ms`, { min: 0 });
   return {
     id,
     at,
@@ -197,6 +198,7 @@ export function validateAttemptValue(value: unknown, path = 'attempt'): Attempt 
     marks,
     hintsUsed,
     rating: obj.rating as Rating,
+    ...(ms === undefined ? {} : { ms }),
   };
 }
 

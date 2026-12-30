@@ -49,6 +49,8 @@ export function quranMap(
   now: TimeInput,
   longestWait: number,
   begun: ReadonlySet<number> = new Set(),
+  /** Ids of portions that wait for a day with more room. They are not called due. */
+  waiting: ReadonlySet<string> = new Set(),
 ): SurahMap[] {
   // A little less than whole days, because clocks change by an hour twice a year.
   const enough = Math.min(STRONG_DAYS, longestWait) - 0.1;
@@ -72,6 +74,7 @@ export function quranMap(
   }
   const due = new Set<number>();
   for (const c of dueNowCards([...cards], toMs(now, 'now'))) {
+    if (waiting.has(c.id)) continue;
     const r = clampRange(c.range);
     for (let ayah = r?.from ?? 1; ayah <= (r?.to ?? 0); ayah += 1) due.add(ayahKey(r!.surah, ayah));
   }
@@ -118,10 +121,11 @@ export function nextInSurah(
   s: SurahMap,
   cards: readonly LearningCard[],
   now: TimeInput,
+  waiting: ReadonlySet<string> = new Set(),
 ): { kind: 'due' | 'new' | 'again'; range: AyahRange } {
   const here = cards.filter((c) => c.range.surah === s.surah);
   const soonest = (list: LearningCard[]) => list.reduce((a, b) => (b.due < a.due ? b : a)).range;
-  const due = dueNowCards(here, now);
+  const due = dueNowCards(here, now).filter((c) => !waiting.has(c.id));
   if (due.length > 0) return { kind: 'due', range: { ...soonest(due) } };
   const from = s.written.indexOf(false);
   if (from >= 0) {

@@ -19,6 +19,8 @@ export interface AyahInfo {
   ayah: AyahRef;
   state: AyahState;
   due: boolean;
+  /** Due, but it waits for a day with more room. */
+  waits: boolean;
   /** Times it was written and checked. */
   written: number;
   /** The words were put in order, and writing it is what is left. */
@@ -35,10 +37,10 @@ function stateText({ state, written, toWrite }: AyahInfo): string {
   return toWrite ? 'Started, left to write' : 'Started';
 }
 
-function comesBack({ portions, due }: AyahInfo, now: number): string | null {
+function comesBack({ portions, due, waits }: AyahInfo, now: number): string | null {
   const first = portions[0];
   if (!first) return null;
-  const when = due ? 'now' : whenInWords(first.due, now);
+  const when = due ? 'now' : waits ? 'soon' : whenInWords(first.due, now);
   const { from, to } = first.range;
   return from === to ? when : `${when}, with ${ayahsText({ from, to })}`;
 }

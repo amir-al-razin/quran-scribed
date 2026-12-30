@@ -19,6 +19,7 @@ import { onlyDigits } from '../utils/format';
 import { countOf, planName } from '../utils/planText';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmSheet } from './ConfirmSheet';
+import { MonthAhead, RevisionMinutes } from './RevisionMinutes';
 import { SurahPickerSheet } from './SurahPickerSheet';
 
 const COMMON = [1, 3, 5, 10];
@@ -140,17 +141,21 @@ interface PlanSheetProps {
   surahs: SurahMeta[];
   cards: LearningCard[];
   attempts: Attempt[];
+  /** The longest wait allowed between two revisions, in days. */
+  longestWait: number;
   onMode: (mode: 'choose' | 'change' | null) => void;
   onSave: (plan: StudyPlan | null) => void;
 }
 
-export function PlanSheet({ mode, plan, surahs, cards, attempts, onMode, onSave }: PlanSheetProps) {
+export function PlanSheet({ mode, plan, surahs, cards, attempts, longestWait, onMode, onSave }: PlanSheetProps) {
   const [kind, setKind] = useState<PlanKind>('juz-amma');
   const [shortFirst, setShortFirst] = useState(true);
   const [from, setFrom] = useState<AyahPoint>({ surah: 67, text: '1' });
   const [to, setTo] = useState<AyahPoint>({ surah: 67, text: '30' });
   const [chosenPerDay, setPerDay] = useState<number | null>(null);
   const perDay = chosenPerDay ?? plan?.perDay ?? 3;
+  const [chosenMinutes, setMinutes] = useState<number | null | undefined>(undefined);
+  const minutes = chosenMinutes === undefined ? plan?.minutes : chosenMinutes;
   const [picking, setPicking] = useState<'from' | 'to' | null>(null);
   const [ending, setEnding] = useState(false);
 
@@ -170,6 +175,10 @@ export function PlanSheet({ mode, plan, surahs, cards, attempts, onMode, onSave 
   const learned = useMemo(
     () => (mode === 'change' && plan ? learnedOf(plan.ranges, cards, attempts) : 0),
     [mode, plan, cards, attempts]
+  );
+
+  const ahead = (of: AyahRange[], n: number, time: number | null | undefined) => (
+    <MonthAhead ranges={of} perDay={n} minutes={time} cards={cards} attempts={attempts} longestWait={longestWait} />
   );
 
   return (
@@ -244,6 +253,7 @@ export function PlanSheet({ mode, plan, surahs, cards, attempts, onMode, onSave 
         )}
 
         <PerDay value={perDay} onChange={setPerDay} />
+        <RevisionMinutes value={minutes} onChange={setMinutes} />
 
         <div className="plan-summary tabular" aria-live="polite" data-testid="plan-summary">
           {size.fresh === 0 ? (
@@ -255,6 +265,7 @@ export function PlanSheet({ mode, plan, surahs, cards, attempts, onMode, onSave 
                 {countOf(size.fresh, 'new ayah')}, {perDay} a day
                 {skipped > 0 ? `. ${countOf(skipped, 'ayah')} you know will be skipped` : ''}
               </span>
+              {ahead(ranges, perDay, minutes)}
             </>
           )}
         </div>
@@ -264,7 +275,11 @@ export function PlanSheet({ mode, plan, surahs, cards, attempts, onMode, onSave 
           className="btn btn-primary sheet-primary-btn"
           disabled={size.fresh === 0}
           onClick={() => {
-            onSave(newPlan(kind, ranges, perDay, Date.now()));
+            const next = newPlan(kind, ranges, perDay, Date.now(), minutes);
+            // The choice was here to make, so Home does not ask for it again.
+            onSave(minutes === undefined ? { ...next, minutesLater: true } : next);
+            setPerDay(null);
+            setMinutes(undefined);
             onMode(null);
           }}
           data-testid="save-plan"
@@ -303,6 +318,10 @@ export function PlanSheet({ mode, plan, surahs, cards, attempts, onMode, onSave 
               </span>
             </div>
             <PerDay value={plan.perDay} onChange={(n) => onSave({ ...plan, perDay: n })} />
+            <div className="stack-sm">
+              <RevisionMinutes value={plan.minutes} onChange={(minutes) => onSave({ ...plan, minutes })} />
+              {size.fresh > 0 && ahead(plan.ranges, plan.perDay, plan.minutes)}
+            </div>
             <div className="stack-sm">
               <button type="button" className="btn sheet-secondary-btn" onClick={() => onMode('choose')} data-testid="plan-choose-other">
                 Choose other ayahs

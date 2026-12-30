@@ -140,3 +140,40 @@ it('picking another time does not turn a good writing bad, nor a bad one good', 
   expect(keptRating('again', 'easy')).toBe('again');
   expect(keptRating('good', null)).toBe('good');
 });
+
+describe('neighbouring portions practised as one', () => {
+  const T = new Date(2027, 0, 20, 9).getTime();
+  const known = (from: number, to: number): LearningCard => {
+    const card = applyRating(newCard({ surah: 112, from, to }, T - 40 * 86_400_000, { id: `p${from}` }), 'easy', T - 40 * 86_400_000);
+    return applyRating(card, 'good', T - 12 * 86_400_000);
+  };
+  const ayah = (n: number, good = true, earlier = false): WrittenAyah => ({
+    ayah: n, at: T + n, marks: good ? ['correct', 'correct'] : ['wrong', 'wrong'], hints: 0, looks: 0, proven: true, earlier,
+  });
+  const cards = [known(1, 2), known(3, 4)];
+  const whole = { surah: 112, from: 1, to: 4 };
+
+  it('each keeps its card and gets what its own ayahs earned', () => {
+    const back = returnOfWritten({ range: whole, written: [ayah(1), ayah(2), ayah(3, false), ayah(4, false)], cards, partId: null, attempts: [] })!;
+    const saved = back.times[back.own]!.cards;
+    expect(saved.map((c) => c.id)).toEqual(['p1', 'p3']);
+    const alone = [
+      returnOfWritten({ range: cards[0]!.range, written: [ayah(1), ayah(2)], cards, partId: null, attempts: [] })!,
+      returnOfWritten({ range: cards[1]!.range, written: [ayah(3, false), ayah(4, false)], cards, partId: null, attempts: [] })!,
+    ];
+    expect(saved).toEqual(alone.flatMap((r) => r.times[r.own]!.cards));
+    expect(saved[0]!.due).toBeGreaterThan(T + 7 * 86_400_000);
+    expect(saved[1]!.due).toBeLessThan(T + 86_400_000);
+    expect(back.times.map((t) => t.due)).toEqual(back.times.map((t) => t.due).sort((a, b) => a - b));
+  });
+
+  it('left after the first of them, the other one is untouched, and nothing counts twice later', () => {
+    const half = returnOfWritten({ range: whole, written: [ayah(1), ayah(2)], cards, partId: null, attempts: [] })!;
+    const saved = half.times[half.own]!.cards;
+    expect(saved.map((c) => c.id)).toEqual(['p1']);
+    const rest = returnOfWritten({
+      range: whole, written: [ayah(1, true, true), ayah(2, true, true), ayah(3), ayah(4)], cards: [saved[0]!, cards[1]!], partId: 'p1', attempts: [],
+    })!;
+    expect(rest.times[rest.own]!.cards.map((c) => c.id)).toEqual(['p3']);
+  });
+});

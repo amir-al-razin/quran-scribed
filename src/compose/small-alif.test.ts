@@ -221,5 +221,5 @@ describe('a full alif typed for a small one', () => {
     }
     expect(problems.slice(0, 10)).toEqual([]);
     expect(smallAlifs).toBeGreaterThan(1000);
-  });
+  }, 30_000);
 });

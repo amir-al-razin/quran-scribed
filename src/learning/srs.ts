@@ -234,6 +234,16 @@ export function applyRating(
   );
 }
 
+/** How likely the portion is still remembered, from 0 to 1. One that was never practised counts as forgotten. */
+export function recallChance(card: LearningCard, now: TimeInput): number {
+  if (card.lastReviewAt === null || card.stability <= 0) return 0;
+  const days = Math.max(0, toMs(now, 'now') - card.lastReviewAt) / 86_400_000;
+  return getScheduler().model.forgettingCurve(
+    { stability: card.stability, stabilityFast: card.stabilityFast, difficulty: card.difficulty },
+    days,
+  );
+}
+
 /** Due cards in mushaf order: surah, then ayah range, then due, then id. */
 export function dueCards(cards: LearningCard[], now: TimeInput): LearningCard[] {
   if (!Array.isArray(cards)) throw new TypeError('cards must be an array');

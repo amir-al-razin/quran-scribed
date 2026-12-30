@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { Attempt, AyahRange, ComposeLevel, Ink, TypedWord, WordResult } from '../types';
-import { newCard, parsePlan, withoutUnwritten, wroteAyah, type LearningCard, type StudyPlan } from '../ui/services';
+import { newCard, parsePlan, portionsWithin, withoutUnwritten, wroteAyah, type LearningCard, type StudyPlan } from '../ui/services';
 import type { PlaySpeed, RepeatCount } from '../audio/player';
 import { DEFAULT_RECITER, normalizeReciter, type ReciterId } from '../audio/reciters';
 
@@ -170,6 +170,8 @@ export interface DraftAyahItem {
   again?: number;
   /** At the first check, its beginning was missed right after the end of the ayah before. */
   weakJoin?: boolean;
+  /** Time spent writing it so far, without idle gaps. */
+  activeMs?: number;
 }
 
 /**
@@ -472,9 +474,9 @@ export function settleDraft(
   attempts: readonly Attempt[],
 ): PracticeDraft | null {
   const { range } = draft;
-  const revision = cards.some(
-    (c) => c.range.surah === range.surah && c.range.from === range.from && c.range.to === range.to,
-  );
+  const revision =
+    portionsWithin(cards, range) !== null ||
+    cards.some((c) => c.range.surah === range.surah && c.range.from === range.from && c.range.to === range.to);
   const elsewhere = (ayah: number) =>
     !revision && attempts.some((a) => a.range.surah === range.surah && a.at > draft.updatedAt && wroteAyah(a, ayah));
   const current = draft.items[draft.currentIndex]?.ayah;

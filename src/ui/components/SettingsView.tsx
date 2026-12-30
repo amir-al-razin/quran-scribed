@@ -5,6 +5,7 @@ import type { AppSettings, CueLanguage, PaletteId, ThemeMode } from '../../db';
 import { buildIcs, type StudyPlan } from '../services';
 import { downloadTextFile } from '../utils/format';
 import { getReciter } from '../../audio/reciters';
+import { loadText } from '../utils/loadText';
 import { countOf, planName } from '../utils/planText';
 import { isNativeAndroid } from '../utils/platform';
 import { cancelDailyReminder, enableDailyReminder, syncDailyReminder } from '../utils/reminders';
@@ -86,7 +87,7 @@ export function SettingsView({
             <span className="setting-name">Daily plan</span>
             <span className="setting-desc tabular">
               {plan
-                ? `${plan.paused ? 'Paused · ' : ''}${planName(plan, surahs)} · ${countOf(plan.perDay, 'new ayah')} a day`
+                ? `${plan.paused ? 'Paused · ' : ''}${planName(plan, surahs)} · ${countOf(plan.perDay, 'new ayah')} a day${plan.minutes === undefined ? '' : ` · ${loadText.perDay(plan.minutes)}`}`
                 : 'No plan. Learn a few new ayahs each day.'}
             </span>
           </div>

@@ -108,6 +108,7 @@ export const {
   firstPractised,
   isRangeKnown,
   juzAmmaRanges,
+  learnAnyway,
   learnMoreToday,
   learnedOf,
   newPlan,
@@ -116,6 +117,15 @@ export const {
   planDay,
   planSize,
   rangesBetween,
+  portionsWithin,
+  reviseMoreToday,
+  withTodayOpen,
+  withTodaySettled,
+  daysOfNew,
+  lookAheadSteps,
+  MAX_MINUTES,
+  normalizeMinutes,
+  WritingClock,
 } = realLearning;
 
 export type { PlanDay, PlanKind, StudyPlan } from '../learning/plan';

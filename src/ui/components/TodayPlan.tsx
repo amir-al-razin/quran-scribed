@@ -3,6 +3,7 @@ import type { AyahRange, SurahMeta } from '../../types';
 import { holdsWork, isPartWritten, isWritten, leftToWrite, type PracticeDraft } from '../../db';
 import { ayahKey, ayahRuns, describeDays, type PlanDay, type StudyPlan } from '../services';
 import { formatRange } from '../utils/format';
+import { loadText } from '../utils/loadText';
 import { ayahLabel } from './AyahGrid';
 import { ayahList, countOf, doneText, leftText, planName, portionName, surahName, tomorrowText } from '../utils/planText';
 
@@ -16,6 +17,11 @@ interface TodayPlanProps {
   onContinue: () => void;
   onDiscardDraft: () => void;
   onLearnMore: () => void;
+  /** All the usual new ayahs today, although revision fills the time. */
+  onLearnAnyway: () => void;
+  onReviseMore: () => void;
+  /** The question about the revision time was put aside. */
+  onMinutesLater: () => void;
   onRevise: (range: AyahRange) => void;
   onOpenPlan: () => void;
   onChooseNext: () => void;
@@ -73,12 +79,16 @@ export function TodayPlan({
   onContinue,
   onDiscardDraft,
   onLearnMore,
+  onLearnAnyway,
+  onReviseMore,
+  onMinutesLater,
   onRevise,
   onOpenPlan,
   onChooseNext,
 }: TodayPlanProps) {
-  const notDraft = (r: AyahRange) => !draft || formatRange(r) !== formatRange(draft.range);
-  const revision = day.revision.map((c) => c.range).filter(notDraft);
+  const notDraft = (r: AyahRange) =>
+    !draft || r.surah !== draft.range.surah || r.from < draft.range.from || r.to > draft.range.to;
+  const revision = day.portions.filter(notDraft);
   const left = draft ? leftToWrite(draft) : [];
   const inDraft = (surah: number, ayah: number) => surah === draft?.range.surah && left.includes(ayah);
   // What the unfinished work covers is not named a second time.
@@ -93,12 +103,17 @@ export function TodayPlan({
   const name = planName(plan, surahs);
   const again = day.again[0]?.range;
 
-  const names = (ranges: AyahRange[]) => (
+  const names = (ranges: AyahRange[], time: string | null = null) => (
     <dd>
       {ranges.slice(0, SHOWN).map((r) => (
         <span key={formatRange(r)}>{portionName(surahs, r)}</span>
       ))}
       {ranges.length > SHOWN && <span className="muted">and {ranges.length - SHOWN} more</span>}
+      {time && (
+        <span className="muted" data-testid="today-minutes">
+          {time}
+        </span>
+      )}
     </dd>
   );
 
@@ -131,7 +146,7 @@ export function TodayPlan({
             {revision.length > 0 && (
               <div data-testid="today-revision">
                 <dt>Revise</dt>
-                {names(revision)}
+                {names(revision, day.minutesLeft === null ? null : loadText.about(day.minutesLeft))}
               </div>
             )}
             {fresh.length > 0 && (
@@ -158,7 +173,15 @@ export function TodayPlan({
             <ArrowRight size={16} strokeWidth={1.6} aria-hidden="true" />
           </button>
 
-          {day.revisionOnly && (
+          {plan.minutes !== undefined && (day.revisionOnly || day.fewerNew) && (
+            <p className="today-text" data-testid={day.revisionOnly ? 'today-revision-only' : 'today-fewer'}>
+              {day.revisionOnly ? loadText.wait : loadText.fewer}{' '}
+              <button type="button" className="text-btn" onClick={onLearnAnyway} data-testid="learn-anyway">
+                {day.revisionOnly ? loadText.waitBtn : loadText.fewerBtn(plan.perDay)}
+              </button>
+            </p>
+          )}
+          {plan.minutes === undefined && day.revisionOnly && (
             <p className="today-text" data-testid="today-revision-only">
               {countOf(day.revisionAyahs, 'ayah')} to revise. With more than {day.revisionLimit}, new ayahs wait, so
               nothing slips away.{' '}
@@ -193,6 +216,12 @@ export function TodayPlan({
             </div>
           )}
 
+          {day.waiting.length > 0 && (
+            <button type="button" className="btn today-main-btn" onClick={onReviseMore} data-testid="revise-more">
+              {loadText.more}
+            </button>
+          )}
+
           {day.status === 'finished' ? (
             <button type="button" className="btn btn-primary today-main-btn" onClick={onChooseNext} data-testid="choose-next">
               Choose what to learn next
@@ -205,9 +234,23 @@ export function TodayPlan({
         </>
       )}
 
+      {plan.minutes === undefined && !plan.minutesLater && (
+        <div className="today-ask" data-testid="ask-minutes">
+          <span>{loadText.ask}</span>
+          <div className="row">
+            <button type="button" className="btn btn-sm" onClick={onOpenPlan} data-testid="ask-minutes-choose">
+              {loadText.choose}
+            </button>
+            <button type="button" className="btn btn-quiet btn-sm" onClick={onMinutesLater} data-testid="ask-minutes-later">
+              {loadText.later}
+            </button>
+          </div>
+        </div>
+      )}
+
       <p className="today-meta tabular">
         {name} · {day.learned} of {countOf(day.total, 'ayah')} learned
-        {day.daysLeft > 0 ? ` · ${describeDays(day.daysLeft).toLowerCase()} left` : ''}
+        {day.daysLeft > 0 && (plan.minutes === undefined || !(day.revisionOnly || day.fewerNew)) ? ` · ${describeDays(day.daysLeft).toLowerCase()} left` : ''}
       </p>
     </section>
   );

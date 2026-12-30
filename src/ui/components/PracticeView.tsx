@@ -80,6 +80,7 @@ import {
   type SimilarAyah,
   type WordDiffHint,
   type WrittenAyah,
+  WritingClock,
 } from '../services';
 import {
   finalizePaperPhoto,
@@ -459,11 +460,17 @@ export function PracticeView({
   const ownsDraftRef = useRef(isUnfinished(initialDraft));
   /** Practices that are safely in the database. */
   const savedIdsRef = useRef(new Set<string>());
+  /** How long each ayah was written. It stays on this device and only tells how much fits a day. */
+  const [clock] = useState(() => new WritingClock(initialDraft?.items));
+  const withTime = (list: readonly DraftAyahItem[]): DraftAyahItem[] =>
+    list.map((i) => (clock.of(i.ayah) > 0 ? { ...i, activeMs: clock.of(i.ayah) } : i));
   /** The work as it stands. An ayah that could not be saved is kept as work, not as written. */
   const snapshotRef = useRef(() => ({
     ...draftRef.current,
-    items: draftRef.current.items.map((i) =>
-      i.attemptId && !savedIdsRef.current.has(i.attemptId) ? { ...i, attemptId: undefined, writtenAt: undefined } : i
+    items: withTime(
+      draftRef.current.items.map((i) =>
+        i.attemptId && !savedIdsRef.current.has(i.attemptId) ? { ...i, attemptId: undefined, writtenAt: undefined } : i
+      )
     ),
   }));
   const persistRef = useRef(async () => {
@@ -559,6 +566,34 @@ export function PracticeView({
           return meaningsNow({ surah: range.surah, ayah: runFrom + place.item }, settings.cueLang).of(place.word);
         },
       };
+
+  const atHandRef = useRef(0);
+  atHandRef.current = items[atHand]?.ayah ?? 0;
+  // Until the first check. On paper the app cannot see the writing.
+  const isWriting =
+    !loading &&
+    stage === 'write' &&
+    activeInput !== 'paper' &&
+    !(currentItem.ordering && activeInput === 'letters') &&
+    !currentItem.firstResults;
+  useEffect(() => {
+    if (!isWriting) return;
+    const touch = () => clock.touch(atHandRef.current, performance.now());
+    const move = (e: PointerEvent) => e.buttons > 0 && touch();
+    const onHide = () => (document.hidden ? clock.stop() : clock.start(performance.now()));
+    clock.start(performance.now());
+    window.addEventListener('pointerdown', touch, true);
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('keydown', touch, true);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      clock.stop();
+      window.removeEventListener('pointerdown', touch, true);
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('keydown', touch, true);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [isWriting, clock]);
 
   useEffect(() => {
     let active = true;
@@ -1352,6 +1387,7 @@ export function PracticeView({
           marks,
           hintsUsed: item.hintsUsed + lookCount(item),
           rating: items.length === 1 ? keptRating(own, comeBack.picked) : own,
+          ...(item.inputType !== 'paper' && clock.of(ayah) > 0 ? { ms: Math.round(clock.of(ayah)) } : {}),
         },
         results: scoredResults(item),
         ink: item.ink && item.ink.strokes.length > 0 ? item.ink : null,
@@ -1373,7 +1409,7 @@ export function PracticeView({
       cards: comeBack.use.cards,
       originals: new Map(originalsRef.current),
       slot,
-      draft: allWritten ? null : { ...draftRef.current, partId: comeBack.partId },
+      draft: allWritten ? null : { ...draftRef.current, items: withTime(draftRef.current.items), partId: comeBack.partId },
     };
     const result = allWritten ? { rating: comeBack.use.rating, due: comeBack.use.due } : null;
     saveQueueRef.current = saveQueueRef.current.then(async () => {

@@ -28,8 +28,12 @@ import {
   firstPractised,
   getSurahs,
   isRangeKnown,
+  learnAnyway,
   learnMoreToday,
   planDay,
+  reviseMoreToday,
+  withTodayOpen,
+  withTodaySettled,
   type LearningCard,
   type PlanDay,
   type StudyPlan,
@@ -84,7 +88,7 @@ function rangeKey(r: AyahRange): string {
 /** Whether today has another part besides this one. */
 function hasMore(day: PlanDay, range: AyahRange): boolean {
   const covered = (r: AyahRange) => r.surah === range.surah && r.from >= range.from && r.to <= range.to;
-  return day.revision.some((c) => rangeKey(c.range) !== rangeKey(range)) || day.fresh.some((r) => !covered(r));
+  return day.portions.some((r) => !covered(r)) || day.fresh.some((r) => !covered(r));
 }
 
 /** Ayahs with work that is not finished yet. They show as started. */
@@ -419,7 +423,7 @@ export function App() {
       let body: string | null;
       if (plan && !plan.paused) {
         const day = planDay(plan, cards, attempts, now.getTime());
-        body = day.status === 'todo' ? reminderText(surahs, day.revision.map((c) => c.range), day.fresh) : null;
+        body = day.status === 'todo' ? reminderText(surahs, day.portions, day.fresh) : null;
       } else {
         body = reminderText(surahs, dueNowCards(cards, now.getTime()).map((c) => c.range), []);
       }
@@ -517,9 +521,24 @@ export function App() {
     setPlan(next);
   };
 
+  // What a day asks for is settled when it begins, so that doing it does not change it.
+  const settling = useRef(false);
+  useEffect(() => {
+    if (!ready || !plan || plan.paused || tab === 'practice' || settling.current) return;
+    const next = withTodaySettled(plan, cards, attempts, Date.now());
+    if (next === plan) return;
+    settling.current = true;
+    void handleSavePlan(next).finally(() => {
+      settling.current = false;
+    });
+  });
+
   /** Open the next part of today. False when nothing is left. */
-  const startNextOf = (p: StudyPlan | null, nowCards: LearningCard[], nowAttempts: Attempt[]): boolean => {
-    if (!p || p.paused) return false;
+  const startNextOf = (saved: StudyPlan | null, nowCards: LearningCard[], nowAttempts: Attempt[]): boolean => {
+    if (!saved || saved.paused) return false;
+    // Practice may go on past midnight without a look at Home.
+    const p = withTodaySettled(saved, nowCards, nowAttempts, Date.now());
+    if (p !== saved) void handleSavePlan(p);
     const day = planDay(p, nowCards, nowAttempts, Date.now());
     if (!day.next) return false;
     handleStartPractice(day.next.range, 'practice');
@@ -679,6 +698,15 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
+  const minute = Math.floor(Date.now() / 60_000);
+  /** With a chosen revision time, only what today asks for is called due. */
+  const [dueCount, waiting] = useMemo((): [number, ReadonlySet<string>] => {
+    if (!plan || plan.paused || plan.minutes === undefined) return [dueNowCards(cards, Date.now()).length, new Set()];
+    const day = planDay(plan, cards, attempts, Date.now());
+    return [day.portions.length, new Set(day.waiting.map((c) => c.id))];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, cards, attempts, minute]);
+
   const showOnboarding =
     ready &&
     !settings.hasCompletedOnboardingV2 &&
@@ -727,7 +755,6 @@ export function App() {
   ];
 
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
-  const dueCount = dueNowCards(cards, Date.now()).length;
   const hasHistory = cards.length > 0 || attempts.length > 0;
   const offlineReady = showOfflineReady;
   const showInstallOffer =
@@ -802,6 +829,9 @@ export function App() {
                   const at = Date.now();
                   void handleSavePlan(learnMoreToday(plan, planDay(plan, cards, attempts, at), at));
                 }}
+                onLearnAnyway={() => plan && void handleSavePlan(learnAnyway(plan, Date.now()))}
+                onReviseMore={() => plan && void handleSavePlan(reviseMoreToday(plan, cards, attempts, Date.now()))}
+                onMinutesLater={() => plan && void handleSavePlan({ ...plan, minutesLater: true })}
                 onOpenPlan={setPlanSheet}
                 onResumePlan={() => plan && void handleSavePlan({ ...plan, paused: false })}
                 retryQueue={retryQueue}
@@ -868,6 +898,7 @@ export function App() {
                 attempts={attempts}
                 cards={cards}
                 begun={begun}
+                waiting={waiting}
                 longestWait={settings.maxIntervalDays}
                 startLabel={draft ? 'Go on where you left off' : hasPlan ? 'Start today' : 'Start with Al-Ikhlas'}
                 onStart={openPracticeTab}
@@ -886,6 +917,7 @@ export function App() {
                 attempts={attempts}
                 cards={cards}
                 begun={begun}
+                waiting={waiting}
                 justLearned={justLearned}
                 longestWait={settings.maxIntervalDays}
                 audio={settings}
@@ -916,7 +948,10 @@ export function App() {
               <MoreView
                 settings={settings}
                 onUpdateSettings={handleUpdateSettings}
-                onDataRestored={async () => void (await reloadDbState())}
+                onDataRestored={async () => {
+                  const saved = await reloadDbState();
+                  if (saved.plan) await handleSavePlan(withTodayOpen(saved.plan));
+                }}
                 installInfo={installInfo}
                 offlineData={offlineData}
                 onBack={() => leaveSub(() => setTab('settings'))}
@@ -932,6 +967,7 @@ export function App() {
         surahs={surahs}
         cards={cards}
         attempts={attempts}
+        longestWait={settings.maxIntervalDays}
         onMode={setPlanSheet}
         onSave={(next) => void handleSavePlan(next)}
       />

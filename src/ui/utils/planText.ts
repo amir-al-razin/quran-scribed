@@ -100,7 +100,7 @@ export function tomorrowText(day: PlanDay, surahs: SurahMeta[]): string {
 
 /** How much revision is left today, shown small in practice. Null when this is the last or a new portion. */
 export function practiceNote(day: PlanDay): string | null {
-  return day.next?.kind === 'revision' && day.revision.length > 1 ? `Revision · ${day.revision.length} left` : null;
+  return day.next?.kind === 'revision' && day.portions.length > 1 ? `Revision · ${day.portions.length} left` : null;
 }
 
 /** The first portion by name, and how many more there are. */

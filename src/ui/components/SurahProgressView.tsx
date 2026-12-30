@@ -17,6 +17,8 @@ interface SurahProgressViewProps {
   attempts: Attempt[];
   cards: LearningCard[];
   begun: ReadonlySet<number>;
+  /** Portions that wait for a day with more room, by id. */
+  waiting: ReadonlySet<string>;
   /** Ayahs that became learned a moment ago, see ayahKey. */
   justLearned: ReadonlySet<number>;
   longestWait: number;
@@ -43,6 +45,7 @@ export function SurahProgressView({
   attempts,
   cards,
   begun,
+  waiting,
   justLearned,
   longestWait,
   audio,
@@ -65,8 +68,8 @@ export function SurahProgressView({
     [cards, surah]
   );
   const s = useMemo(
-    () => quranMap(portions, attempts.filter((a) => a.range.surah === surah), Date.now(), longestWait, begun)[surah - 1]!,
-    [portions, attempts, surah, minute, longestWait, begun]
+    () => quranMap(portions, attempts.filter((a) => a.range.surah === surah), Date.now(), longestWait, begun, waiting)[surah - 1]!,
+    [portions, attempts, surah, minute, longestWait, begun, waiting]
   );
   const facts = useMemo(() => ayahFacts(portions, attempts), [portions, attempts]);
   const just = useMemo(
@@ -80,13 +83,14 @@ export function SurahProgressView({
       ayah: { surah, ayah: openAyah },
       state: s.ayahs[openAyah - 1]!,
       due: s.due[openAyah - 1]!,
+      waits: portions.some((c) => waiting.has(c.id) && c.range.from <= openAyah && openAyah <= c.range.to),
       written: f?.written ?? 0,
       toWrite: !!f && f.firstWritten === null,
       portions: portions.filter((c) => c.range.from <= openAyah && openAyah <= c.range.to).sort((a, b) => a.due - b.due),
     };
   })();
-  const next = nextInSurah(s, portions, now);
-  const dueIds = new Set(dueNowCards(portions, now).map((c) => c.id));
+  const next = nextInSurah(s, portions, now, waiting);
+  const dueIds = new Set(dueNowCards(portions, now).map((c) => c.id).filter((id) => !waiting.has(id)));
   const dueRuns = ayahRuns(surah, (i) => s.due[i]!, s.total);
   const learnedRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'learned' || s.ayahs[i] === 'strong', s.total);
   const startedRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'started', s.total);
@@ -136,7 +140,7 @@ export function SurahProgressView({
                     {ayahsText(card.range).replace(/^a/, 'A')}
                   </div>
                   <div className="muted tabular" style={{ fontSize: '0.75rem' }}>
-                    {dueIds.has(card.id) ? 'Due now' : `Comes back: ${formatWhen(card.due, now).replace(/^(In|Tomorrow|Right)/, (w) => w.toLowerCase())}`}
+                    {dueIds.has(card.id) ? 'Due now' : waiting.has(card.id) ? 'Comes back: soon' : `Comes back: ${formatWhen(card.due, now).replace(/^(In|Tomorrow|Right)/, (w) => w.toLowerCase())}`}
                   </div>
                 </div>
                 <button

@@ -92,6 +92,9 @@ interface HomeViewProps {
   plan: StudyPlan | null;
   onContinuePlan: () => void;
   onLearnMore: () => void;
+  onLearnAnyway: () => void;
+  onReviseMore: () => void;
+  onMinutesLater: () => void;
   onOpenPlan: (mode: 'choose' | 'change') => void;
   onResumePlan: () => void;
   retryQueue: AyahRange[];
@@ -117,6 +120,9 @@ export function HomeView({
   plan,
   onContinuePlan,
   onLearnMore,
+  onLearnAnyway,
+  onReviseMore,
+  onMinutesLater,
   onOpenPlan,
   onResumePlan,
   retryQueue,
@@ -256,6 +262,9 @@ export function HomeView({
             onContinue={onContinuePlan}
             onDiscardDraft={() => setDiscardOpen(true)}
             onLearnMore={onLearnMore}
+            onLearnAnyway={onLearnAnyway}
+            onReviseMore={onReviseMore}
+            onMinutesLater={onMinutesLater}
             onRevise={(r) => onStartPractice(r, 'practice')}
             onOpenPlan={() => onOpenPlan('change')}
             onChooseNext={() => onOpenPlan('choose')}

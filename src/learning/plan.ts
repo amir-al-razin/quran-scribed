@@ -2,9 +2,11 @@ import type { Attempt, AyahRange, AyahRef } from '../types';
 import { ayahFacts, ayahKey, wroteAyah } from './ayahs';
 import { SURAH_AYAH_COUNTS } from './constants';
 import type { AyahState } from './quran-map';
+import { basisOf, dueUntouched, moreRevision, normalizeMinutes, portionsOf, settleDay, type DaySet } from './day-load';
+import { paceOf, rangeMs } from './pace';
 import { dueCards, dueNowCards } from './srs';
 import type { LearningCard } from './types';
-import { addLocalDays, clampRange, isPlainObject, isValidAyah, isValidRange, localDayKey } from './util';
+import { addLocalDays, clampRange, isPlainObject, isValidAyah, isValidRange, localDayEndMs, localDayKey, localDayStartMs } from './util';
 
 /**
  * The optional daily plan. Everything about a day is worked out from the saved practice itself. A new
@@ -19,6 +21,10 @@ export interface StudyPlan {
   /** What to memorise, in the order it is learned. */
   ranges: AyahRange[];
   perDay: number;
+  /** Minutes of revision a day. Null is no limit. Missing while the user has not chosen. */
+  minutes?: number | null;
+  /** The question about it on Home was put aside. */
+  minutesLater?: boolean;
   startedAt: number;
   paused: boolean;
   /** Choices that belong to one day only. */
@@ -32,12 +38,20 @@ export interface PlanDayChoice {
   extra: number;
   /** Learn new ayahs although a lot of revision is due. */
   newAnyway: boolean;
+  /** What the day asks for, once it is settled. Only with a chosen time. */
+  set?: DaySet;
 }
 
 export interface PlanDay {
   status: 'todo' | 'done' | 'finished';
   /** Portions due that were not practised today yet. */
   revision: LearningCard[];
+  /** The same as they are practised: neighbours that are well known come together. */
+  portions: AyahRange[];
+  /** Due as well, but more than the chosen time holds. They wait for another day, or for "Revise more". */
+  waiting: LearningCard[];
+  /** About how long the revision left today takes. Null while no time was chosen. */
+  minutesLeft: number | null;
   /** Portions practised today that are ready for one more look. Never needed to finish the day. */
   again: LearningCard[];
   /** New portions still to learn today. */
@@ -51,6 +65,8 @@ export interface PlanDay {
   revisedToday: number;
   /** So much revision is due that today is for revision alone. */
   revisionOnly: boolean;
+  /** There are new ayahs today, but fewer than usual, because revision takes most of the chosen time. */
+  fewerNew: boolean;
   revisionAyahs: number;
   revisionLimit: number;
   learned: number;
@@ -92,8 +108,25 @@ export function normalizePerDay(value: number): number {
   return Number.isFinite(value) ? Math.max(1, Math.min(MAX_PER_DAY, Math.round(value))) : 1;
 }
 
-export function newPlan(kind: PlanKind, ranges: AyahRange[], perDay: number, now: number): StudyPlan {
-  return { id: 'active', kind, ranges, perDay: normalizePerDay(perDay), startedAt: now, paused: false, today: null };
+export function newPlan(kind: PlanKind, ranges: AyahRange[], perDay: number, now: number, minutes?: number | null): StudyPlan {
+  return {
+    id: 'active',
+    kind,
+    ranges,
+    perDay: normalizePerDay(perDay),
+    ...(minutes === undefined ? {} : { minutes: minutes === null ? null : normalizeMinutes(minutes) }),
+    startedAt: now,
+    paused: false,
+    today: null,
+  };
+}
+
+function parseSet(value: unknown): DaySet | null {
+  if (!isPlainObject(value)) return null;
+  const { basis, cards, fresh } = value;
+  if (typeof basis !== 'string' || typeof fresh !== 'number' || !Number.isFinite(fresh)) return null;
+  if (!Array.isArray(cards) || !cards.every((c) => typeof c === 'string')) return null;
+  return { basis, cards: [...cards], fresh: Math.max(0, Math.min(MAX_PER_DAY, Math.round(fresh))) };
 }
 
 /** Read a plan from a backup or the database. Anything unusable is no plan, never an error. */
@@ -106,9 +139,15 @@ export function parsePlan(value: unknown): StudyPlan | null {
   if (typeof startedAt !== 'number' || !Number.isFinite(startedAt)) return null;
   const plan = newPlan(kind, ranges.map(({ surah, from, to }) => ({ surah, from, to })), perDay, startedAt);
   plan.paused = paused === true;
+  const { minutes, minutesLater } = value;
+  if (minutes === null) plan.minutes = null;
+  else if (typeof minutes === 'number' && Number.isFinite(minutes)) plan.minutes = normalizeMinutes(minutes);
+  if (minutesLater === true) plan.minutesLater = true;
   if (isPlainObject(today) && typeof today.date === 'string') {
     const extra = typeof today.extra === 'number' && Number.isFinite(today.extra) ? Math.max(0, Math.round(today.extra)) : 0;
     plan.today = { date: today.date, extra, newAnyway: today.newAnyway === true };
+    const set = parseSet(today.set);
+    if (set) plan.today.set = set;
   }
   return plan;
 }
@@ -189,6 +228,12 @@ export function planSize(
   return { total: all.length, fresh: all.filter((a) => !known.has(key(a.surah, a.ayah))).length };
 }
 
+/** The new portions of each day to come, as if every day were done in full. */
+export function daysOfNew(ranges: readonly AyahRange[], known: ReadonlyMap<number, number>, perDay: number): (day: number) => AyahRange[] {
+  const unknown = listAyahs(ranges).filter((a) => !known.has(key(a.surah, a.ayah)));
+  return (day) => toPortions(unknown.slice(day * perDay, (day + 1) * perDay));
+}
+
 /** "About 5 weeks", for this many days of learning. */
 export function describeDays(days: number): string {
   if (days <= 1) return 'One day';
@@ -200,7 +245,7 @@ export function describeDays(days: number): string {
 }
 
 /**
- * Above this many ayahs of revision, new ones wait. It grows with the plan, because learning more
+ * For plans without a chosen time. Above this many ayahs of revision, new ones wait. It grows with the plan, because learning more
  * each day also brings more back each day.
  */
 export function revisionLimit(perDay: number): number {
@@ -220,6 +265,23 @@ function dueAyahs(cards: readonly LearningCard[]): Set<number> {
   return out;
 }
 
+/** The settled day of someone who chose how long to revise. Null when nothing was chosen. */
+function daySet(plan: StudyPlan, choice: PlanDayChoice, cards: LearningCard[], attempts: readonly Attempt[], now: number): DaySet | null {
+  if (plan.minutes === undefined) return null;
+  const chosen = { perDay: plan.perDay, minutes: plan.minutes };
+  return choice.set?.basis === basisOf(chosen) ? choice.set : settleDay(chosen, cards, attempts, now);
+}
+
+/**
+ * The plan with today settled, to be saved. The same plan when there is nothing to settle. Until it is
+ * saved, planDay works out the same day by itself.
+ */
+export function withTodaySettled(plan: StudyPlan, cards: LearningCard[], attempts: readonly Attempt[], now: number): StudyPlan {
+  const choice = choiceFor(plan, now);
+  const set = daySet(plan, choice, cards, attempts, now);
+  return set === null || set === choice.set ? plan : { ...plan, today: { ...choice, set } };
+}
+
 export function planDay(
   plan: StudyPlan,
   cards: LearningCard[],
@@ -228,33 +290,41 @@ export function planDay(
   /** Ayahs with unfinished work, see quranMap. */
   begun: ReadonlySet<number> = new Set(),
 ): PlanDay {
-  const today = localDayKey(now);
   const choice = choiceFor(plan, now);
-  const known = firstPractised(cards, attempts);
   const facts = ayahFacts(cards, attempts);
+  const known = new Map<number, number>();
+  for (const [k, f] of facts) if (f.firstWritten !== null) known.set(k, f.firstWritten);
+  const [dayStart, dayEnd] = [localDayStartMs(now), localDayEndMs(now)];
+  const isToday = (ms: number) => ms >= dayStart && ms <= dayEnd;
   const all = listAyahs(plan.ranges);
   const isLearned = (a: AyahRef) => !!facts.get(key(a.surah, a.ayah))?.learned;
   const unknown = all.filter((a) => !known.has(key(a.surah, a.ayah)));
   const writtenNow = all.filter((a) => {
     const at = known.get(key(a.surah, a.ayah));
-    return at !== undefined && at >= plan.startedAt && localDayKey(at) === today;
+    return at !== undefined && at >= plan.startedAt && isToday(at);
   });
 
   // A portion practised today may be due again within hours. That is a bonus, not today's work.
-  const touchedToday = (c: LearningCard) => localDayKey(c.lastReviewAt ?? c.createdAt) === today;
-  const dueNow = dueNowCards(cards, now);
-  const revision = dueNow.filter((c) => !touchedToday(c));
-  const again = dueNow.filter(touchedToday);
+  const touchedToday = (c: LearningCard) => isToday(c.lastReviewAt ?? c.createdAt);
+  const again = dueNowCards(cards, now).filter(touchedToday);
+  const allDue = dueUntouched(cards, now);
+  const set = daySet(plan, choice, cards, attempts, now);
+  const revision = set
+    ? set.cards.flatMap((id) => cards.find((c) => c.id === id && !touchedToday(c)) ?? [])
+    : allDue;
+  const waiting = set ? allDue.filter((c) => !set.cards.includes(c.id)) : [];
+  const portions = set ? portionsOf(revision).map((p) => p.range) : revision.map((c) => c.range);
+  const pace = set && paceOf(attempts, now);
 
   // Counted over the whole day, so the advice does not change while the revision gets done.
   const load = dueAyahs(revision);
   const revisedAyahs = new Set<number>();
   for (const a of attempts) {
-    if (localDayKey(a.at) !== today) continue;
+    if (!isToday(a.at)) continue;
     for (let ayah = a.range.from; ayah <= a.range.to; ayah += 1) {
       const k = key(a.range.surah, ayah);
       const first = known.get(k);
-      if (!wroteAyah(a, ayah) || first === undefined || localDayKey(first) === today) continue;
+      if (!wroteAyah(a, ayah) || first === undefined || isToday(first)) continue;
       revisedAyahs.add(k);
       load.add(k);
     }
@@ -262,28 +332,36 @@ export function planDay(
   // A portion is revised when each ayah known before today was written again today.
   const revisedToday = cards.filter((c) => {
     if (!touchedToday(c)) return false;
-    const old = [...dueAyahs([c])].filter((k) => known.has(k) && localDayKey(known.get(k)!) !== today);
+    const old = [...dueAyahs([c])].filter((k) => known.has(k) && !isToday(known.get(k)!));
     return old.length > 0 && old.every((k) => revisedAyahs.has(k));
   }).length;
   const limit = revisionLimit(plan.perDay);
-  const revisionOnly = load.size > limit && !choice.newAnyway && unknown.length > 0;
+  const base = choice.newAnyway ? plan.perDay : set ? set.fresh : load.size > limit ? 0 : plan.perDay;
+  const revisionOnly = base === 0 && unknown.length > 0;
 
-  const wanted = revisionOnly ? 0 : Math.max(0, plan.perDay + choice.extra - writtenNow.length);
+  const wanted = revisionOnly ? 0 : Math.max(0, base + choice.extra - writtenNow.length);
   const left = unknown.slice(0, wanted);
   const fresh = toPortions(left);
   const learned = all.filter(isLearned).length;
-  const next = revision[0]
-    ? { kind: 'revision' as const, range: revision[0].range }
+  const next = portions[0]
+    ? { kind: 'revision' as const, range: portions[0] }
     : fresh[0]
       ? { kind: 'new' as const, range: fresh[0] }
       : null;
 
-  const dueTomorrow = dueCards(cards, addLocalDays(now, 1));
-  const tomorrowOnly = dueAyahs(dueTomorrow).size > limit;
+  const nextDay = addLocalDays(now, 1);
+  const setTomorrow = plan.minutes === undefined ? null : settleDay({ perDay: plan.perDay, minutes: plan.minutes }, cards, attempts, nextDay);
+  const dueTomorrow = setTomorrow
+    ? portionsOf(cards.filter((c) => setTomorrow.cards.includes(c.id)))
+    : dueCards(cards, nextDay);
+  const newTomorrow = setTomorrow ? setTomorrow.fresh : dueAyahs(dueCards(cards, nextDay)).size > limit ? 0 : plan.perDay;
 
   return {
     status: next ? 'todo' : learned === all.length ? 'finished' : 'done',
     revision,
+    portions,
+    waiting,
+    minutesLeft: pace && Math.max(1, Math.round(portions.reduce((ms, r) => ms + rangeMs(r, pace), 0) / 60_000)),
     again,
     fresh,
     next,
@@ -300,6 +378,7 @@ export function planDay(
       }),
     revisedToday,
     revisionOnly,
+    fewerNew: base > 0 && base < plan.perDay && unknown.length + writtenNow.length > base,
     revisionAyahs: load.size,
     revisionLimit: limit,
     learned,
@@ -307,8 +386,8 @@ export function planDay(
     daysLeft: Math.ceil(unknown.length / plan.perDay),
     tomorrow: {
       revision: dueTomorrow.length,
-      fresh: tomorrowOnly ? [] : toRanges(unknown.slice(wanted, wanted + plan.perDay)),
-      revisionOnly: tomorrowOnly && unknown.length > 0,
+      fresh: toRanges(unknown.slice(wanted, wanted + newTomorrow)),
+      revisionOnly: newTomorrow === 0 && unknown.length > 0,
     },
   };
 }
@@ -316,4 +395,25 @@ export function planDay(
 /** One more day's worth of new ayahs, today only. */
 export function learnMoreToday(plan: StudyPlan, day: PlanDay, now: number): StudyPlan {
   return { ...plan, today: { ...choiceFor(plan, now), extra: day.today.filter((a) => a.written).length, newAnyway: true } };
+}
+
+/** All the usual new ayahs today, although revision takes most of the time. */
+export function learnAnyway(plan: StudyPlan, now: number): StudyPlan {
+  return { ...plan, today: { ...choiceFor(plan, now), newAnyway: true } };
+}
+
+/** Go on with revision that would have waited, today only. */
+export function reviseMoreToday(plan: StudyPlan, cards: LearningCard[], attempts: readonly Attempt[], now: number): StudyPlan {
+  const settled = withTodaySettled(plan, cards, attempts, now);
+  const set = settled.today?.set;
+  if (!set || plan.minutes === undefined) return plan;
+  const waiting = dueUntouched(cards, now).filter((c) => !set.cards.includes(c.id));
+  return { ...settled, today: { ...settled.today!, set: moreRevision(set, plan.minutes, waiting, attempts, now) } };
+}
+
+/** The day is worked out afresh, after saved work was put back or taken away. */
+export function withTodayOpen(plan: StudyPlan): StudyPlan {
+  if (!plan.today?.set) return plan;
+  const { set: _, ...today } = plan.today;
+  return { ...plan, today };
 }

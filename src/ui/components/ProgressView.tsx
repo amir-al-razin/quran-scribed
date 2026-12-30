@@ -11,6 +11,8 @@ interface ProgressViewProps {
   cards: LearningCard[];
   /** Ayahs with unfinished work, see ayahKey. */
   begun: ReadonlySet<number>;
+  /** Portions that wait for a day with more room, by id. */
+  waiting: ReadonlySet<string>;
   longestWait: number;
   startLabel: string;
   onStart: () => void;
@@ -95,12 +97,12 @@ function describe(s: SurahMap, name: string): string {
   return `${name}: ${parts.join(', ')}`;
 }
 
-export function ProgressView({ surahs, attempts, cards, begun, longestWait, startLabel, onStart, onOpenSurah }: ProgressViewProps) {
+export function ProgressView({ surahs, attempts, cards, begun, waiting, longestWait, startLabel, onStart, onOpenSurah }: ProgressViewProps) {
   // Counting again every minute is enough for what becomes due.
   const minute = Math.floor(Date.now() / 60_000);
   const map = useMemo(
-    () => quranMap(cards, attempts, Date.now(), longestWait, begun),
-    [cards, attempts, minute, longestWait, begun]
+    () => quranMap(cards, attempts, Date.now(), longestWait, begun, waiting),
+    [cards, attempts, minute, longestWait, begun, waiting]
   );
   const shown = useMemo(() => (startsAtFatihah(cards, attempts) ? map : [...map].reverse()), [map, cards, attempts]);
   const started = map.filter((s) => s.learned > 0 || s.started > 0).sort((a, b) => b.lastPractised - a.lastPractised || a.surah - b.surah);

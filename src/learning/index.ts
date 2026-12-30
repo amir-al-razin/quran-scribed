@@ -6,9 +6,9 @@ export { ayahFacts, ayahKey, withoutUnwritten, wroteAyah } from './ayahs';
 export type { AyahFacts } from './ayahs';
 export { ENOUGH_AYAHS, remembered, wroteWell } from './remembered';
 export type { Kept, Remembered } from './remembered';
-export { keptRating, returnOfWritten } from './written';
+export { keptRating, portionsWithin, returnOfWritten } from './written';
 export type { PracticeReturn, PracticeSoFar, ReturnChoice, WrittenAyah } from './written';
-export { newCard, previewRatings, applyRating, dueCards, dueNowCards } from './srs';
+export { newCard, previewRatings, applyRating, dueCards, dueNowCards, recallChance } from './srs';
 export {
   splitWeakAyahs,
   surahProgress,
@@ -23,10 +23,12 @@ export { diffWords } from './diff';
 export {
   MAX_PER_DAY,
   countAyahs,
+  daysOfNew,
   describeDays,
   firstPractised,
   isRangeKnown,
   juzAmmaRanges,
+  learnAnyway,
   learnMoreToday,
   learnedOf,
   newPlan,
@@ -35,6 +37,14 @@ export {
   planDay,
   planSize,
   rangesBetween,
+  reviseMoreToday,
   revisionLimit,
+  withTodayOpen,
+  withTodaySettled,
 } from './plan';
+export { MAX_MINUTES, newBeside, normalizeMinutes, pickRevision, portionsOf, settleDay, weakestFirst } from './day-load';
+export type { DaySet, LoadChoice } from './day-load';
+export { paceOf, rangeMs, START_MS_PER_LETTER, WritingClock } from './pace';
+export type { Pace } from './pace';
+export { lookAhead, lookAheadSteps } from './look-ahead';
 export type { PlanDay, PlanKind, StudyPlan } from './plan';

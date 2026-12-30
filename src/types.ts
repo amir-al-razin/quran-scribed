@@ -42,6 +42,8 @@ export interface Attempt {
   /** One per ayah, only when they were not all answered the same way. */
   how?: AnswerMethod[]
   marks: Mark[]; hintsUsed: number; rating: Rating
+  /** Time spent writing it, without idle gaps. Missing when it was not measured, as for paper. */
+  ms?: number
 }
 
 // ---- Letter keyboard (src/compose) ----
