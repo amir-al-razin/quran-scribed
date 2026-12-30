@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { answerAyah, ayahWords, completeLettersAyah, hideAndWrite, openHome, startPractice, toWriting, openMore } from './helpers';
+import { answerAyah, ayahWords, completeLettersAyah, hideAndWrite, openHome, seed, startPractice, toWriting, openMore } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -24,34 +24,6 @@ async function planIkhlas(page: Page, perDay: 1 | 3): Promise<void> {
   await page.getByTestId('mushaf-surah-row-112').click();
   await page.getByTestId(`per-day-${perDay}`).click();
   await page.getByTestId('save-plan').click();
-}
-
-/** Put finished practice straight into the saved data, as the app stores it. */
-async function seed(page: Page, ranges: Array<{ surah: number; from: number; to: number }>, at: number): Promise<void> {
-  await page.evaluate(
-    ({ ranges, at }) =>
-      new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open('quran-scribed');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const tx = open.result.transaction(['cards', 'attempts'], 'readwrite');
-          for (const range of ranges) {
-            const id = `${range.surah}:${range.from}-${range.to}`;
-            tx.objectStore('attempts').put({ id, at, range, input: 'letters', marks: ['correct'], hintsUsed: 0, rating: 'good' });
-            tx.objectStore('cards').put({
-              id, range, createdAt: at, due: at + 86_400_000, state: 2, stability: 1, stabilityFast: 1, difficulty: 5,
-              reps: 1, lapses: 0, scheduledDays: 1, learningStep: 0, lastReviewAt: at, scheduleStatus: 'review',
-            });
-          }
-          tx.oncomplete = () => {
-            open.result.close();
-            resolve();
-          };
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    { ranges, at }
-  );
 }
 
 const count = (page: Page, store: string) =>
@@ -85,7 +57,7 @@ test("a new user starts Juz 'Amma in three taps", async ({ page }) => {
   await expect(page.getByTestId('today-new')).toContainText('An-Nas, ayahs 1-3');
   await page.getByTestId('today-start').click();
   await expect(page.getByTestId('read-stage')).toBeVisible();
-  await expect(page.getByTestId('plan-note')).toHaveText('Today · new ayahs');
+  await expect(page.getByTestId('plan-note')).toHaveCount(0);
 });
 
 test('a range over two surahs starts where the user chooses', async ({ page }) => {
@@ -144,9 +116,11 @@ test('through a day, its end, the next day with revision first, and the end of t
   await expect(page.getByTestId('today-revision')).toContainText('Al-Ikhlas, ayahs 1-3');
   await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas, ayah 4');
   await page.getByTestId('today-start').click();
-  await expect(page.getByTestId('plan-note')).toHaveText('Today · last revision');
-  for (const ayah of [1, 2, 3]) await answerAyah(page, 112, ayah);
-  await expect(page.getByTestId('plan-note')).toHaveText('Today · new ayahs');
+  await expect(page.getByTestId('together-head')).toContainText('Write ayahs 1-3');
+  await completeLettersAyah(page, [1, 2, 3].flatMap((ayah) => ayahWords(112, ayah)));
+  await page.getByTestId('kb-check').click();
+  await page.getByTestId('check-next-btn').click();
+  await expect(page.getByTestId('practice-ref')).toContainText('ayah 4');
   await expect(page.getByTestId('read-stage')).toBeVisible();
   await page.goBack(); // one step back is Home, also after going on by itself
   await expect(page.getByTestId('today-start')).toHaveText('Continue');
@@ -167,6 +141,17 @@ test('"learn more" adds a set for today, and known ayahs are skipped', async ({ 
   await seed(page, [{ surah: 112, from: 1, to: 1 }], MORNING + 60_000);
   await open(page, MORNING + 120_000);
   await expect(page.getByTestId('today-done')).toBeVisible();
+  // Saving takes a moment here. What the screen shows must be saved already, however fast the reload is.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<typeof put>) {
+      if (this.name === 'plans') {
+        const until = performance.now() + 50;
+        while (performance.now() < until) this.count();
+      }
+      return put.apply(this, args);
+    };
+  });
   await page.getByTestId('learn-more').click();
   await expect(page.getByTestId('today-new')).toContainText('Al-Ikhlas, ayah 3');
   await page.reload();

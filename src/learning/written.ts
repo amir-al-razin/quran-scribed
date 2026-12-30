@@ -15,7 +15,8 @@ import { addLocalDays, localDayKey } from './util';
  * - The rest written on a later day joins the first part when both would come back within
  *   JOIN_DAYS of each other. The joined portion takes the earlier date and the weaker memory, so
  *   nothing moves further away. Otherwise the parts keep their own rhythm.
- * - A known portion gets its rating when all of it is written, as always.
+ * - A known portion gets its rating when all of it is written, as always. It is one rating, also when
+ *   its ayahs were written straight through, while each ayah keeps a result of its own.
  * - One ayah (or a few) of a larger portion never gets a second card. Written well, the portion
  *   keeps its date. Written badly, the portion comes back sooner, never later.
  */
@@ -85,10 +86,15 @@ function rateAll(list: readonly WrittenAyah[], daysSince: number | null, run: nu
   });
 }
 
-/** One ayah that did not go well never waits for days because the others did. */
+/**
+ * One ayah that did not go well never waits for days because the others did, and it does not send the
+ * others back to the start either: the portion keeps its memory and is back by the next day. Only
+ * when most of its ayahs went badly does it begin again.
+ */
 function ratePortion(list: readonly WrittenAyah[], daysSince: number | null, run: number): ComeBack {
   const all = rateAll(list, daysSince, run);
-  if (all.rating === 'again' || !list.some((w) => rateAll([w], null, 0).rating === 'again')) return all;
+  const weak = list.filter((w) => rateAll([w], null, 0).rating === 'again').length;
+  if (weak === 0 || (all.rating === 'again' && weak * 2 > list.length)) return all;
   return { rating: 'hard', maxDays: 1 };
 }
 

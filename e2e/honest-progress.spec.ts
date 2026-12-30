@@ -100,7 +100,7 @@ test.describe('only writing counts', () => {
     await answerAyah(page, 114, 2);
     await orderAyah(page, 114, 3);
     // Writing is the only way on from here.
-    await expect(by(page, 'order-done')).toContainText('Now write it');
+    await expect(by(page, 'order-done')).toHaveText('Every word in its place');
     await expect(by(page, 'order-finish')).toHaveCount(0);
     await page.goBack();
 
@@ -156,7 +156,6 @@ test.describe('only writing counts', () => {
     await by(page, 'today-start').click();
     await answerAyah(page, 114, 3);
     // Then straight to the two that make this day whole, not back to what was written a minute ago.
-    await expect(by(page, 'plan-note')).toHaveText('Today · new ayahs');
     await expect(by(page, 'read-stage')).toBeVisible();
     await expect(page.locator('.practice-topbar')).toContainText('ayahs 4-5');
     expect(await ranges(page)).toEqual(['114:1-3']);

@@ -19,9 +19,8 @@ interface ReadingAyahProps {
   onPart: (part: number) => void;
   meanings: AyahMeanings;
   lang: 'en' | 'bn';
-  /** A small meaning under every word, as long as no word is hidden. */
-  showMeanings: boolean;
   onWordTap: () => void;
+  onBlankTap: () => void;
   onRetryMeanings: () => void;
 }
 
@@ -37,8 +36,8 @@ export function ReadingAyah({
   onPart,
   meanings,
   lang,
-  showMeanings,
   onWordTap,
+  onBlankTap,
   onRetryMeanings,
 }: ReadingAyahProps) {
   const [peeked, setPeeked] = useState<ReadonlySet<number>>(new Set());
@@ -56,7 +55,6 @@ export function ReadingAyah({
   const hidden = hiddenAt(count, step, hideSteps(count, parts.length > 1));
   /** Words by their place in the whole ayah from here on. */
   const isHidden = (word: number) => hidden.has(word - span.from);
-  const underWords = showMeanings && step === 0 && meanings.list !== null;
 
   useEffect(() => {
     setPeeked(new Set());
@@ -111,6 +109,7 @@ export function ReadingAyah({
   const tap = (word: number) => {
     window.clearTimeout(hover.current);
     setTabWord(word);
+    if (isHidden(word)) onBlankTap();
     const here = open?.word === word && !open.byHover;
     if (isHidden(word) && !peeked.has(word) && (here || !meanings.of(word))) {
       // Seen the meaning already, or there is none to show first.
@@ -123,13 +122,13 @@ export function ReadingAyah({
       setOpen(null);
       return;
     }
-    onWordTap();
+    if (!isHidden(word)) onWordTap();
     if (meanings.status === 'offline' || meanings.status === 'failed') onRetryMeanings();
     setOpen({ word, byHover: false });
   };
 
   const onHover = (e: PointerEvent, word: number, on: boolean) => {
-    if (e.pointerType !== 'mouse' || underWords) return;
+    if (e.pointerType !== 'mouse') return;
     window.clearTimeout(hover.current);
     hover.current = window.setTimeout(
       () =>
@@ -187,28 +186,7 @@ export function ReadingAyah({
 
   /** One plain space between words, so lines break where they always did. */
   const line: ReactNode[] = [];
-  for (let i = span.from; i < span.to; ) {
-    const under = underWords ? meanings.list!.find((m) => m.from === i) : undefined;
-    const to = under ? Math.min(under.to, span.to) : i + 1;
-    const inside: ReactNode[] = [];
-    for (let w = i; w < to; w += 1) inside.push(<Fragment key={w}>{w > i ? ' ' : ''}{wordButton(w)}</Fragment>);
-    line.push(
-      <Fragment key={i}>
-        {i > span.from ? ' ' : ''}
-        {under ? (
-          <span className="read-unit">
-            <span>{inside}</span>
-            <span className="read-under" lang={lang} dir="auto" translate="no">
-              {under.text ?? '\u00a0'}
-            </span>
-          </span>
-        ) : (
-          inside
-        )}
-      </Fragment>
-    );
-    i = to;
-  }
+  for (let i = span.from; i < span.to; i += 1) line.push(<Fragment key={i}>{i > span.from ? ' ' : ''}{wordButton(i)}</Fragment>);
 
   return (
     <>
@@ -220,11 +198,7 @@ export function ReadingAyah({
           if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(null);
         }}
       >
-        <FittedAyah
-          fitKey={underWords ? meanings.list : words}
-          className={`read-ayah ${underWords ? 'has-meanings' : ''}`}
-          data-testid="read-ayah"
-        >
+        <FittedAyah fitKey={words} className="read-ayah" data-testid="read-ayah">
           {line}
         </FittedAyah>
         <div role="status">

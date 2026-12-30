@@ -12,6 +12,7 @@ import {
   requestPersistentStorage,
   savePlan,
   scheduleOnlyWritten,
+  withoutOldSettings,
   type AppSettings,
   type FeedbackStyle,
   type InkSnapshot,
@@ -331,12 +332,14 @@ export function MoreView({
       file.settings && Object.keys(file.settings).length > 0
         ? {
             ...DEFAULT_SETTINGS,
-            ...(file.settings as Partial<AppSettings>),
+            ...withoutOldSettings(file.settings as Partial<AppSettings>),
             cueLang: normalizeCueLanguage((file.settings as { cueLang?: unknown }).cueLang),
             palette: normalizePalette((file.settings as { palette?: unknown }).palette),
             // A backup from before these notes existed does not bring them back.
             hasSeenSmallAlifTip: settings.hasSeenSmallAlifTip || file.settings.hasSeenSmallAlifTip === true,
             hasSeenWordMeaningTip: settings.hasSeenWordMeaningTip || file.settings.hasSeenWordMeaningTip === true,
+            hasSeenBlankTip: settings.hasSeenBlankTip || file.settings.hasSeenBlankTip === true,
+            hasSeenMarkTip: settings.hasSeenMarkTip || file.settings.hasSeenMarkTip === true,
             id: 'app' as const,
           }
         : null;

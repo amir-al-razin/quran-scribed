@@ -148,10 +148,16 @@ test('options sheet holds method, marks level and feedback with plain descriptio
   if (await page.getByTestId('handwriting-auto-sheet').isVisible().catch(() => false)) {
     await page.getByTestId('decline-auto-check').click();
   }
+  await expect(page.getByTestId('switch-mode-canvas')).toHaveAttribute('aria-pressed', 'true');
+  // Those two are about the letters, so they are not shown for handwriting.
+  await page.getByTestId('practice-options-btn').click();
+  await expect(page.getByTestId('practice-options-sheet')).toBeVisible();
+  await expect(page.getByTestId('opt-level-full')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('switch-mode-letters').click();
   await page.getByTestId('practice-options-btn').click();
   await expect(page.getByTestId('opt-level-full')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('opt-feedback-guided')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('switch-mode-canvas')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('marks level shows mark keys and reports missing marks as close', async ({ page }) => {

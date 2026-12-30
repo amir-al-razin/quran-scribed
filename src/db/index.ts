@@ -30,14 +30,17 @@ export interface AppSettings {
   hasSeenAutoSignsTip: boolean;
   hasSeenFullAutoMarksTip: boolean;
   hasSeenSmallAlifTip: boolean;
+  /** A word was tapped for its meaning, so the line about it is gone for good. */
   hasSeenWordMeaningTip: boolean;
+  /** A blank was tapped. */
+  hasSeenBlankTip: boolean;
+  /** The results were seen once, with the line about changing a mark. */
+  hasSeenMarkTip: boolean;
   lineHeight: number;
   maxIntervalDays: number;
   reminderTime: string;
   notificationsEnabled: boolean;
   includeInkInBackup: boolean;
-  /** A small meaning under every word while an ayah is read. */
-  wordMeanings: boolean;
   /** Show an ayah never practised before, to read it, before it has to be written. */
   readFirst: boolean;
   hasSeenPersistencePrompt: boolean;
@@ -66,12 +69,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hasSeenFullAutoMarksTip: false,
   hasSeenSmallAlifTip: false,
   hasSeenWordMeaningTip: false,
+  hasSeenBlankTip: false,
+  hasSeenMarkTip: false,
   lineHeight: 84,
   maxIntervalDays: 30,
   reminderTime: '07:00',
   notificationsEnabled: false,
   includeInkInBackup: false,
-  wordMeanings: false,
   readFirst: true,
   hasSeenPersistencePrompt: false,
   reciter: DEFAULT_RECITER,
@@ -88,6 +92,29 @@ export interface WordStat {
   closeCount: number;
   wrongCount: number;
   lastSeen: number;
+}
+
+/** Letters written straight through several ayahs, as one text. It is kept with the first of them. */
+export interface TogetherDraft {
+  /** The last ayah of the group. After a check it is the last one that was tried. */
+  to: number;
+  /** The last ayah when the writing began. */
+  whole: number;
+  typedWords: TypedWord[];
+  activeWord: number;
+  activePart: number;
+  guidedWrongWords: number[];
+}
+
+/** The practice of missed words after a check, as far as it got. */
+export interface MissedDraft {
+  /** Words still to be written, by ayah and place in it. `again` when it was missed here once already. */
+  queue: Array<{ ayah: number; word: number; again: boolean }>;
+  total: number;
+  right: number;
+  keys: string[];
+  /** The first word of the queue was missed a moment ago and is shown. */
+  shown: boolean;
 }
 
 /** 'rate' is only found in drafts of older versions. It opens as 'check'. */
@@ -135,6 +162,14 @@ export interface DraftAyahItem {
   /** Set when the ayah was written and checked. It is then saved and counted, whatever else happens. */
   attemptId?: string;
   writtenAt?: number;
+  /** Set on the first ayah of a group that is written straight through. */
+  together?: TogetherDraft;
+  /** Written with others, and left out between them. That is an answer too. */
+  skipped?: boolean;
+  /** Times it was written once more in the same go. */
+  again?: number;
+  /** At the first check, its beginning was missed right after the end of the ayah before. */
+  weakJoin?: boolean;
 }
 
 /**
@@ -153,6 +188,9 @@ export interface PracticeDraft {
   items: DraftAyahItem[];
   /** The card of the ayahs written so far, so the rest can join it. */
   partId?: string | null;
+  /** The user chose to write the ayahs of this revision one by one. */
+  oneByOne?: boolean;
+  missed?: MissedDraft | null;
 }
 
 export interface InkSnapshot {
@@ -325,8 +363,15 @@ export async function savePlan(plan: StudyPlan | null): Promise<void> {
   else await db.plans.delete('active');
 }
 
+/** Settings that are gone. They are still found on devices and in backups, and simply left out. */
+export function withoutOldSettings<T extends object>(row: T): T {
+  const { wordMeanings: _, ...rest } = row as T & { wordMeanings?: unknown };
+  return rest as T;
+}
+
 export async function getSettings(): Promise<AppSettings> {
-  const row = await db.settings.get('app');
+  const saved = await db.settings.get('app');
+  const row = saved && withoutOldSettings(saved);
   if (!row) return { ...DEFAULT_SETTINGS };
   const merged = { ...DEFAULT_SETTINGS, ...row };
   return {
@@ -348,7 +393,7 @@ export function updateSettings(patch: Partial<Omit<AppSettings, 'id'>>): Promise
         const current = await db.settings.get('app');
         const next: AppSettings = {
           ...DEFAULT_SETTINGS,
-          ...current,
+          ...(current && withoutOldSettings(current)),
           ...patch,
           id: 'app',
         };
@@ -371,6 +416,7 @@ export function holdsWork(item: DraftAyahItem): boolean {
   return (
     !!item.attemptId ||
     !!item.typedWords?.some((w) => w.keys.length > 0) ||
+    !!item.together?.typedWords.some((w) => w.keys.length > 0) ||
     !!item.tiles?.length ||
     !!item.ink?.strokes.length ||
     !!item.paperImageDataUrl ||
@@ -385,7 +431,10 @@ export function holdsWork(item: DraftAyahItem): boolean {
 export function isWritten(item: DraftAyahItem): boolean {
   if (item.attemptId) return true;
   const answered =
-    !!item.typedWords?.some((w) => w.keys.length > 0) || !!item.ink?.strokes.length || !!item.paperImageDataUrl;
+    !!item.typedWords?.some((w) => w.keys.length > 0) ||
+    !!item.ink?.strokes.length ||
+    !!item.paperImageDataUrl ||
+    !!item.skipped;
   return answered && !item.onlyOrdered && item.results.length > 0 && item.results.every((r) => r.mark !== null);
 }
 
@@ -429,8 +478,10 @@ export function settleDraft(
   const elsewhere = (ayah: number) =>
     !revision && attempts.some((a) => a.range.surah === range.surah && a.at > draft.updatedAt && wroteAyah(a, ayah));
   const current = draft.items[draft.currentIndex]?.ayah;
+  // Ayahs written straight through are one text, so none is taken out of the middle.
+  const inGroup = (ayah: number) => draft.items.some((i) => i.together && i.ayah <= ayah && ayah <= i.together.to);
   const items = draft.items
-    .filter((i) => isWritten(i) || !elsewhere(i.ayah))
+    .filter((i) => isWritten(i) || inGroup(i.ayah) || !elsewhere(i.ayah))
     .map((i) => (i.onlyOrdered ? { ...i, onlyOrdered: false, ordering: true, results: [], extraWords: [] } : i));
   const at = items.findIndex((i) => i.ayah === current);
   const settled: PracticeDraft = { ...draft, items, currentIndex: Math.max(0, at) };
@@ -445,7 +496,7 @@ export function atWhatIsLeft(draft: PracticeDraft): PracticeDraft {
   if (!items[currentIndex]?.attemptId) return draft;
   const after = items.findIndex((i, n) => n > currentIndex && !isWritten(i));
   const next = after === -1 ? items.findIndex((i) => !isWritten(i)) : after;
-  return next === -1 ? draft : { ...draft, currentIndex: next, stage: 'read' };
+  return next === -1 ? draft : { ...draft, currentIndex: next, stage: 'read', missed: null };
 }
 
 /** The unfinished practices. Older versions also saved ayahs that were only opened; those are none. */
@@ -559,6 +610,12 @@ export async function removeWritten(save: Pick<WrittenSave, 'written' | 'origina
  */
 export async function noteOrdered(attempt: Attempt): Promise<void> {
   await db.attempts.put(attempt);
+}
+
+/** How often each of these words was missed so far, by "ayah:word". */
+export async function missCounts(surah: number, words: Array<{ ayah: number; word: number }>): Promise<Map<string, number>> {
+  const rows = await db.wordStats.bulkGet(words.map((w) => `${surah}:${w.ayah}:${w.word}`));
+  return new Map(rows.flatMap((r) => (r ? [[`${r.ayah}:${r.wordIndex}`, r.wrongCount] as const] : [])));
 }
 
 export async function getWeakWordsForPage(

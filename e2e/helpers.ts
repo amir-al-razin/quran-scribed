@@ -247,7 +247,7 @@ export async function checkLetters(page: Page): Promise<void> {
 /** Get to writing, whether or not the ayah is shown to read first. */
 export async function toWriting(page: Page): Promise<void> {
   const reading = page.getByTestId('read-stage');
-  await expect(reading.or(page.getByTestId('method-switch'))).toBeVisible();
+  await expect(reading.or(page.getByTestId('method-switch')).or(page.getByTestId('together-head'))).toBeVisible();
   if (await reading.isVisible()) await hideAndWrite(page);
 }
 
@@ -334,4 +334,32 @@ export async function sound(page: Page): Promise<{ playing: boolean; rate: numbe
     const el = w.__sound;
     return { playing: !!el && !el.paused && !!el.src, rate: el?.playbackRate ?? 0, elements: w.__sounds.size };
   });
+}
+
+/** Put finished practice straight into the saved data, as the app stores it. */
+export async function seed(page: Page, ranges: Array<{ surah: number; from: number; to: number }>, at: number): Promise<void> {
+  await page.evaluate(
+    ({ ranges, at }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('quran-scribed');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['cards', 'attempts'], 'readwrite');
+          for (const range of ranges) {
+            const id = `${range.surah}:${range.from}-${range.to}`;
+            tx.objectStore('attempts').put({ id, at, range, input: 'letters', marks: ['correct'], hintsUsed: 0, rating: 'good' });
+            tx.objectStore('cards').put({
+              id, range, createdAt: at, due: at + 86_400_000, state: 2, stability: 1, stabilityFast: 1, difficulty: 5,
+              reps: 1, lapses: 0, scheduledDays: 1, learningStep: 0, lastReviewAt: at, scheduleStatus: 'review',
+            });
+          }
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { ranges, at }
+  );
 }

@@ -283,7 +283,7 @@ test('paper photo upload works locally through crop editor and check preview', a
 
   await expect(page.getByTestId('paper-crop-editor')).toBeVisible();
   await page.getByTestId('paper-apply-crop-btn').click();
-  await expect(page.getByText('Paper photo ready')).toBeVisible();
+  await expect(page.getByAltText('Cleaned photo of your handwritten ayah')).toBeVisible();
   await page.getByTestId('check-writing-btn').click();
   await expect(page.getByTestId('check-words-area')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Zoom in photo' })).toBeVisible();
@@ -592,7 +592,7 @@ test('first handwriting use offers automatic check plainly; declining leaves neu
   for (let i = 0; i < 4; i += 1) {
     const chip = page.getByTestId(`word-chip-${i}`);
     await expect(chip).toHaveAttribute('data-mark', 'undecided');
-    await expect(chip).toContainText('Please check');
+    await expect(chip).toHaveAccessibleName(`Word ${i + 1}: Please check. Tap to change.`);
   }
   await expect(page.getByTestId('handwriting-auto-note')).toHaveCount(0);
   // The user's own marks come first: nothing is finished or saved before them.
@@ -674,7 +674,7 @@ test('cancelled model download can retry; real model checks a drawn page conserv
   const undecidedCount = await undecidedChips.count();
   if (undecidedCount > 0) {
     for (let i = 0; i < undecidedCount; i += 1) {
-      await expect(undecidedChips.nth(i)).toContainText('Please check');
+      await expect(undecidedChips.nth(i)).toHaveAccessibleName(/Please check/);
     }
     await expect(page.getByTestId('handwriting-auto-note')).toBeVisible();
   }

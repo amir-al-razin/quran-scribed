@@ -343,7 +343,7 @@ export function validateSettingsObject(value: unknown, path = 'settings'): JsonO
   ) {
     throw new Error(`${path}.reminderTime: expected HH:MM (24-hour)`);
   }
-  for (const boolKey of ['notificationsEnabled', 'includeInkInBackup', 'hasSeenPersistencePrompt', 'haptics', 'hasCompletedOnboarding', 'hasSeenSmallAlifTip', 'hasSeenWordMeaningTip', 'wordMeanings']) {
+  for (const boolKey of ['notificationsEnabled', 'includeInkInBackup', 'hasSeenPersistencePrompt', 'haptics', 'hasCompletedOnboarding', 'hasSeenSmallAlifTip', 'hasSeenWordMeaningTip', 'hasSeenBlankTip', 'hasSeenMarkTip']) {
     if (hasOwn(obj, boolKey) && typeof obj[boolKey] !== 'boolean') {
       throw new Error(`${path}.${boolKey}: expected a boolean`);
     }

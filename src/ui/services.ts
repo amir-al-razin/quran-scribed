@@ -51,6 +51,7 @@ export const { getRecognizer } = realRecognition;
 export const {
   partsFor,
   checkAyah,
+  checkTogether,
   checkWord,
   describeWordDifference,
   displayWord,
@@ -72,13 +73,18 @@ export const {
   isNextTile,
   orderResults,
   wordText,
+  placer,
+  splitWritten,
+  togetherGroups,
 } = realCompose;
 
-export type { ExtraWordInfo, LettersEvaluation, WordDiffHint, WordSpan } from '../compose/index';
+export type { ExtraWordInfo, LettersEvaluation, Placer, TogetherCheck, WordDiffHint, WordSpan } from '../compose/index';
 
 export const {
   ayahFacts,
   ayahKey,
+  ENOUGH_AYAHS,
+  remembered,
   keptRating,
   returnOfWritten,
   withoutUnwritten,

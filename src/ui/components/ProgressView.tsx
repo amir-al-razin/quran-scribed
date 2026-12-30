@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import type { Attempt, SurahMeta } from '../../types';
-import { quranMap, STRONG_DAYS, type LearningCard, type SurahMap } from '../services';
+import { ENOUGH_AYAHS, quranMap, remembered, STRONG_DAYS, type LearningCard, type SurahMap } from '../services';
 import { countOf, surahName } from '../utils/planText';
 import { recall, remember } from '../utils/viewState';
 
@@ -105,6 +105,14 @@ export function ProgressView({ surahs, attempts, cards, begun, longestWait, star
   const shown = useMemo(() => (startsAtFatihah(cards, attempts) ? map : [...map].reverse()), [map, cards, attempts]);
   const started = map.filter((s) => s.learned > 0 || s.started > 0).sort((a, b) => b.lastPractised - a.lastPractised || a.surah - b.surah);
   const learned = started.reduce((sum, s) => sum + s.learned, 0);
+  /** Only what enough ayahs can tell. */
+  const kept = useMemo(() => {
+    const { week, month } = remembered(attempts);
+    return [
+      { id: 'week', name: 'Still remembered after a week', ...week },
+      { id: 'month', name: 'Still remembered after a month', ...month },
+    ].filter((k) => k.ayahs >= ENOUGH_AYAHS);
+  }, [attempts]);
   const [showAll, setShowAll] = useState(() => recall('progress.all', false));
   const [focusable, setFocusable] = useState(() => recall('progress.surah', started[0]?.surah ?? shown[0]!.surah));
   const gridRef = useRef<HTMLUListElement | null>(null);
@@ -144,6 +152,15 @@ export function ProgressView({ surahs, attempts, cards, begun, longestWait, star
           <p className="progress-line tabular" data-testid="progress-line">
             {countOf(learned, 'ayah')} learned, {countOf(started.length, 'surah')} started
           </p>
+          {kept.length > 0 && (
+            <ul className="kept-lines tabular" data-testid="remembered">
+              {kept.map((k) => (
+                <li key={k.id} data-testid={`remembered-${k.id}`}>
+                  {k.name}: <strong>{k.well} of {k.ayahs}</strong> ayahs
+                </li>
+              ))}
+            </ul>
+          )}
           <MapKey longestWait={longestWait} started={started.some((s) => s.learned === 0)} />
         </div>
       )}

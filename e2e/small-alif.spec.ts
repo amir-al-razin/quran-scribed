@@ -87,7 +87,7 @@ test.describe('A full alif typed for a small one', () => {
     await expect(page.locator('.context-tip')).toHaveCount(0);
     await page.getByTestId('compose-word-0').click();
     await page.getByTestId('hint-btn').click();
-    await expect(page.getByTestId('compose-hint-strip')).toContainText('Word 2');
+    await expect(page.getByTestId('compose-hint-text')).toHaveText(ayahWords(2, 2)[1]!.h!);
   });
 
   test('vowel marks: close, with the reason and the letter shown', async ({ page }) => {

@@ -16,6 +16,8 @@ interface WordOrderProps {
   prevLabel?: string;
   prevTailText?: string;
   haptics: boolean;
+  /** Words were never put in order before, so say how it goes. */
+  firstTime: boolean;
   tiles: number[] | undefined;
   misses: number[] | undefined;
   onChange: (update: (tiles: number[], misses: number[]) => { tiles: number[]; tileMisses: number[] }) => void;
@@ -31,6 +33,7 @@ export function WordOrder({
   prevLabel,
   prevTailText,
   haptics,
+  firstTime,
   tiles,
   misses = [],
   onChange,
@@ -107,7 +110,7 @@ export function WordOrder({
       {done ? (
         <div className="read-bar">
           <p className="order-note" role="status" data-testid="order-done">
-            Every word in its place. Now write it.
+            Every word in its place
           </p>
           <div className="read-actions">
             <button type="button" className="btn btn-primary" onClick={onUseLetters} data-testid="order-write">
@@ -119,7 +122,7 @@ export function WordOrder({
       ) : (
         <div className="order-dock">
           <p className="order-note" role="status" data-testid="order-note">
-            {missed ? 'Not yet, another word comes first' : placed.length === 0 ? 'Tap the words in order' : ''}
+            {missed ? 'Not yet, another word comes first' : firstTime && placed.length === 0 ? 'Tap the words in order' : ''}
           </p>
           <div className="order-tiles" dir="rtl" lang="ar" data-testid="order-tiles">
             {mixed.map((tile) => {

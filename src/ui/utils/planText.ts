@@ -54,7 +54,7 @@ export function ayahList(ayahs: readonly number[]): string {
   return `${ayahs.length === 1 ? 'ayah' : 'ayahs'} ${joinNames(names)}`;
 }
 
-const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** "Ayah 3 is left to write" */
 export function leftText(ayahs: readonly number[]): string {
@@ -98,11 +98,9 @@ export function tomorrowText(day: PlanDay, surahs: SurahMeta[]): string {
   return `Tomorrow: ${[revise, learn].filter(Boolean).join(', then ')}.`;
 }
 
-/** Shown small in practice, so it is clear which part of today this is. */
+/** How much revision is left today, shown small in practice. Null when this is the last or a new portion. */
 export function practiceNote(day: PlanDay): string | null {
-  if (!day.next) return null;
-  if (day.next.kind === 'new') return 'Today · new ayahs';
-  return day.revision.length === 1 ? 'Today · last revision' : `Today · revision, ${day.revision.length} left`;
+  return day.next?.kind === 'revision' && day.revision.length > 1 ? `Revision · ${day.revision.length} left` : null;
 }
 
 /** The first portion by name, and how many more there are. */

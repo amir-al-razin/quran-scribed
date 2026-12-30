@@ -167,16 +167,19 @@ export function ReciterSheet({
   );
 }
 
-/** Listen to one ayah: one plain button, with repeat, speed and reciter kept small beside it. */
+/** Listen to one ayah, or to all that were written together: one plain button, with repeat, speed and reciter kept small beside it. */
 export function AyahPlayer({
   owner,
   ayah,
+  to = ayah.ayah,
   surahs,
   settings,
   onChange,
 }: {
   owner: string;
   ayah: AyahRef;
+  /** The last ayah to play. */
+  to?: number;
   surahs: SurahMeta[];
   settings: AudioSettings;
   onChange: (patch: Partial<AudioSettings>) => void;
@@ -187,7 +190,7 @@ export function AyahPlayer({
   surahsRef.current = surahs;
 
   // Hiding the ayah, moving to another one or leaving the screen ends the sound.
-  useEffect(() => () => stop(owner), [owner, ayah.surah, ayah.ayah]);
+  useEffect(() => () => stop(owner), [owner, ayah.surah, ayah.ayah, to]);
 
   const change = (patch: Partial<AudioSettings>) => {
     adjust({
@@ -209,7 +212,7 @@ export function AyahPlayer({
           onPlay={() =>
             play({
               owner,
-              ayahs: [ayah],
+              ayahs: Array.from({ length: to - ayah.ayah + 1 }, (_, i) => ({ surah: ayah.surah, ayah: ayah.ayah + i })),
               reciter: settings.reciter,
               speed: settings.audioSpeed,
               repeat: settings.audioRepeat,

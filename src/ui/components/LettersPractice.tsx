@@ -5,7 +5,6 @@ import type { CueLanguage, FeedbackStyle } from '../../db';
 import {
   checkWord,
   displayWordUnchecked,
-  fromKeyboard,
   hasAutoAttachedSigns,
   partsFor,
   wordProgress,
@@ -13,6 +12,7 @@ import {
 } from '../services';
 import { endsMidSentence } from '../utils/format';
 import { hapticTick } from '../utils/haptics';
+import { useLetterKeys } from '../utils/letterKeys';
 import { LetterKeyboard } from './LetterKeyboard';
 import { SmallAlifTip } from './SmallAlifTip';
 
@@ -75,6 +75,18 @@ interface LettersPracticeProps {
   onCheck: () => void;
   /** Put the words in order instead. Missing where that makes no sense. */
   onOrder?: () => void;
+  /** Nothing was ever written with letters, so say how it goes. */
+  firstTime?: boolean;
+  /** The word of the text that is due at a place of the writing, when they do not simply go side by side. */
+  expectedAt?: (typed: readonly TypedWord[], index: number) => number;
+  /** Several ayahs in one go. `ends` holds the written words that end an ayah, with its number. */
+  together?: {
+    label: string;
+    ends: ReadonlyMap<number, number>;
+    cueOpen: boolean;
+    onCue: () => void;
+    onOneByOne: () => void;
+  };
   prevLabel?: string;
   prevTailText?: string;
   joiningNote?: string;
@@ -106,6 +118,9 @@ export function LettersPractice({
   onChange,
   onCheck,
   onOrder,
+  firstTime = false,
+  expectedAt = (_, index) => index,
+  together,
   prevLabel,
   prevTailText,
   joiningNote,
@@ -119,6 +134,7 @@ export function LettersPractice({
 
   const safeTyped: TypedWord[] = typedWords.length > 0 ? typedWords : [{ keys: [] }];
   const safeActiveIdx = Math.max(0, Math.min(safeTyped.length - 1, activeWord));
+  const dueIdx = expectedAt(safeTyped, safeActiveIdx);
 
   // Reset per-visit dismissal when moving to another word or when Hint is tapped again.
   const prevActiveRef = useRef(safeActiveIdx);
@@ -178,6 +194,16 @@ export function LettersPractice({
     [onChange]
   );
 
+  const partForWord = useCallback(
+    (wordIdx: number): number => {
+      for (let p = 0; p < parts.length; p += 1) {
+        if (wordIdx >= parts[p]!.fromWord && wordIdx < parts[p]!.toWord) return p;
+      }
+      return Math.max(0, parts.length - 1);
+    },
+    [parts]
+  );
+
   // Space and Delete build on the newest state, like the letter keys, so a tap that
   // lands before the screen has redrawn is never overwritten.
   const handleSpace = useCallback(() => {
@@ -200,7 +226,15 @@ export function LettersPractice({
 
       // Automatically advance to the next part once this part's words are finished
       const part = Math.max(0, Math.min(parts.length - 1, prev.activePart));
-      const partDone = part < parts.length - 1 && nextIdx >= parts[part]!.toWord;
+      const due = expectedAt(next, nextIdx);
+      const nextPart = together
+        ? // Keys chosen by hand stay, until the words themselves go on to other ones.
+          partForWord(due) === partForWord(expectedAt(next, idx))
+          ? part
+          : partForWord(due)
+        : part < parts.length - 1 && nextIdx >= parts[part]!.toWord
+          ? part + 1
+          : part;
 
       const expected = words[idx];
       const newlyWrong =
@@ -211,21 +245,11 @@ export function LettersPractice({
       return {
         typedWords: next,
         activeWord: nextIdx,
-        activePart: partDone ? part + 1 : part,
+        activePart: nextPart,
         guidedWrongWords: newlyWrong ? [...prev.guidedWrongWords, idx] : prev.guidedWrongWords,
       };
     });
-  }, [safeTyped, safeActiveIdx, feedbackStyle, words, level, guidedWrongWords, haptics, parts, onChange]);
-
-  const partForWord = useCallback(
-    (wordIdx: number): number => {
-      for (let p = 0; p < parts.length; p += 1) {
-        if (wordIdx >= parts[p]!.fromWord && wordIdx < parts[p]!.toWord) return p;
-      }
-      return Math.max(0, parts.length - 1);
-    },
-    [parts]
-  );
+  }, [safeTyped, safeActiveIdx, feedbackStyle, words, level, guidedWrongWords, haptics, parts, onChange, together, expectedAt, partForWord]);
 
   const handleBackspace = useCallback(() => {
     onChange((prev) => {
@@ -241,9 +265,9 @@ export function LettersPractice({
       if (idx === 0) return {};
       if (idx === next.length - 1) next.pop();
       const targetWord = idx - 1;
-      return { typedWords: next, activeWord: targetWord, activePart: partForWord(targetWord) };
+      return { typedWords: next, activeWord: targetWord, activePart: partForWord(expectedAt(next, targetWord)) };
     });
-  }, [onChange, partForWord]);
+  }, [onChange, partForWord, expectedAt]);
 
   // Hold-to-repeat stops at the start of the active word so a long press never
   // races backward across earlier words unexpectedly.
@@ -269,66 +293,54 @@ export function LettersPractice({
     return len - 1 > 0;
   }, [onChange]);
 
+  const showPart = (part: number) =>
+    onChange({
+      activePart: part,
+      // Of several ayahs only the keys change: nobody can say where in the writing that part begins.
+      ...(together ? {} : { activeWord: Math.max(0, Math.min(safeTyped.length - 1, parts[part]!.fromWord)) }),
+    });
+
   const handleSelectWord = (idx: number) => {
-    onChange({ activeWord: idx, activePart: partForWord(idx) });
+    onChange({ activeWord: idx, activePart: partForWord(expectedAt(safeTyped, idx)) });
   };
 
+  useLetterKeys({
+    keys: currentPart.keys,
+    haptics,
+    onKey: handleKeyPress,
+    onSpace: handleSpace,
+    onBackspace: handleBackspace,
+    onEnter: canCheck ? onCheck : undefined,
+  });
+
+  // The word being written never slips behind the keys or the top bar.
+  const heroRef = useRef<HTMLDivElement | null>(null);
+  const lengthHere = safeTyped[safeActiveIdx]?.keys.length ?? 0;
   useEffect(() => {
-    const partIds = new Set(currentPart.keys.map((k) => k.id));
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-
-      if (e.key === 'Backspace') {
-        e.preventDefault();
-        handleBackspace();
-        return;
-      }
-      if (e.key === ' ') {
-        if (target?.tagName === 'BUTTON') return;
-        e.preventDefault();
-        handleSpace();
-        return;
-      }
-      if (e.key === 'Enter' && target?.tagName !== 'BUTTON') {
-        if (canCheck) {
-          e.preventDefault();
-          onCheck();
-        }
-        return;
-      }
-      if (e.key.length === 1) {
-        const keyId = fromKeyboard(e.key);
-        if (keyId && partIds.has(keyId)) {
-          const matched = currentPart.keys.find((k) => k.id === keyId);
-          if (matched) {
-            e.preventDefault();
-            hapticTick(haptics, 'tap');
-            handleKeyPress(matched);
-          }
-        }
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentPart.keys, handleBackspace, handleKeyPress, handleSpace, haptics, canCheck, onCheck]);
+    const frame = window.requestAnimationFrame(() => {
+      const word = heroRef.current?.querySelector('.compose-word.is-active')?.getBoundingClientRect();
+      const dock = heroRef.current?.parentElement?.querySelector('.kb-dock')?.getBoundingClientRect();
+      if (!word || !dock || dock.left >= word.right) return;
+      const top = (document.querySelector('.practice-topbar')?.getBoundingClientRect().bottom ?? 0) + 8;
+      // Room for the line with the parts below it.
+      const under = word.bottom + 44 - dock.top;
+      const by = under > 0 ? under : word.top < top ? word.top - top : 0;
+      if (by !== 0) window.scrollBy({ top: by, behavior: 'instant' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [safeActiveIdx, lengthHere, safeTyped.length]);
 
   const displayCount = safeTyped.length;
-  const activeWordExpected = safeActiveIdx < words.length ? words[safeActiveIdx] : undefined;
-  const isActiveInCurrentPart =
-    safeActiveIdx >= currentPart.fromWord && safeActiveIdx < currentPart.toWord;
-  const onlyMeaning = meaningHints.includes(safeActiveIdx);
-  const activeMeaning = onlyMeaning ? meaningOf?.(safeActiveIdx) : undefined;
+  const activeWordExpected = words[dueIdx];
+  const isActiveInCurrentPart = dueIdx >= currentPart.fromWord && dueIdx < currentPart.toWord;
+  const onlyMeaning = meaningHints.includes(dueIdx);
+  const activeMeaning = onlyMeaning ? meaningOf?.(dueIdx) : undefined;
   const isActiveHintVisible =
     !!activeWordExpected &&
     // A meaning that is not on the device any more is not replaced by the word before it is asked for.
     (!onlyMeaning || activeMeaning !== undefined) &&
     isActiveInCurrentPart &&
-    hintedWords.includes(safeActiveIdx) &&
+    hintedWords.includes(dueIdx) &&
     dismissedHintWord !== safeActiveIdx;
 
   const hasSettledWord = useMemo(() => {
@@ -367,9 +379,20 @@ export function LettersPractice({
   return (
     <div className="letters-stage" data-testid="letters-stage">
       {/* Cue near the top, answer line close to the keys */}
-      <div className="compose-hero">
+      <div className="compose-hero" ref={heroRef}>
         <div className="compose-cue-top">
-          <button
+          {together && (
+            <div className="together-head" data-testid="together-head">
+              <span className="together-label tabular">{together.label}</span>
+              <button type="button" className="text-btn" onClick={together.onCue} aria-expanded={together.cueOpen} data-testid="together-cue">
+                {together.cueOpen ? 'Hide translation' : 'Translation'}
+              </button>
+              <button type="button" className="text-btn" onClick={together.onOneByOne} data-testid="one-by-one">
+                One by one
+              </button>
+            </div>
+          )}
+          {(!together || together.cueOpen) && <button
             type="button"
             className={`cue-group ${cueExpanded ? '' : 'is-collapsed'}`}
             onClick={() => cueIsLong && setCueExpanded((v) => !v)}
@@ -399,7 +422,7 @@ export function LettersPractice({
                 {cueExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
               </span>
             )}
-          </button>
+          </button>}
 
           {prevTailText && (
             <div className="stack-xs" style={{ alignItems: 'center' }}>
@@ -424,16 +447,13 @@ export function LettersPractice({
           >
             {isActiveHintVisible && activeWordExpected && (
               <div className="compose-hint-strip" data-testid="compose-hint-strip">
-                <span className="compose-hint-label">
-                  Hint
-                  <span className="compose-hint-word-num tabular">Word {safeActiveIdx + 1}</span>
-                </span>
+                <span className="compose-hint-label">Hint</span>
                 {onlyMeaning ? (
                   <span className="compose-hint-meaning">
                     <span lang={cueLang} dir="auto" translate="no" data-testid="hint-meaning">
                       {activeMeaning}
                     </span>
-                    <span className="compose-hint-more">Press Hint again for the word</span>
+                    <span className="compose-hint-more">Press again for the word</span>
                   </span>
                 ) : (
                   <span className="compose-hint-text" dir="rtl" lang="ar" data-testid="compose-hint-text">
@@ -502,17 +522,16 @@ export function LettersPractice({
                   data-settled={isSettled ? 'true' : undefined}
                   data-extra={isExtraWord ? 'true' : undefined}
                   aria-current={isActive ? 'true' : undefined}
-                  aria-label={
+                  data-ayah-end={together?.ends.get(idx)}
+                  aria-label={`${
                     isExtraWord
                       ? `Extra word ${idx + 1}: ${text}`
                       : text
                         ? `Word ${idx + 1}: ${text}`
                         : `Word ${idx + 1}, empty`
-                  }
+                  }${together?.ends.has(idx) ? `. End of ayah ${together.ends.get(idx)}` : ''}`}
                 >
-                  {text || (isActive && !hasTyped ? (
-                    <span className="compose-empty-label" dir="ltr">Word 1 appears here</span>
-                  ) : '\u00a0')}
+                  {text || '\u00a0'}
                 </button>
               );
             })}
@@ -527,11 +546,7 @@ export function LettersPractice({
                 disabled={safePartIdx <= 0}
                 data-testid="part-prev-btn"
                 onClick={() => {
-                  const idx = Math.max(0, safePartIdx - 1);
-                  onChange({
-                    activePart: idx,
-                    activeWord: Math.max(0, Math.min(safeTyped.length - 1, parts[idx].fromWord)),
-                  });
+                  showPart(Math.max(0, safePartIdx - 1));
                 }}
               >
                 <ChevronLeft size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -553,11 +568,7 @@ export function LettersPractice({
                 disabled={safePartIdx >= parts.length - 1}
                 data-testid="part-next-btn"
                 onClick={() => {
-                  const idx = Math.min(parts.length - 1, safePartIdx + 1);
-                  onChange({
-                    activePart: idx,
-                    activeWord: Math.max(0, Math.min(safeTyped.length - 1, parts[idx].fromWord)),
-                  });
+                  showPart(Math.min(parts.length - 1, safePartIdx + 1));
                 }}
               >
                 <ChevronRight size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -565,12 +576,12 @@ export function LettersPractice({
             </div>
           )}
 
-          {!hasTyped && (
+          {!hasTyped && (firstTime || onOrder) && (
             <div className="compose-prompt-hint">
-              Tap the letters for each word, then Space
+              {firstTime && 'Tap the letters for each word, then Space'}
               {onOrder && (
                 <button type="button" className="text-btn" onClick={onOrder} data-testid="order-words-btn">
-                  Or put the words in order
+                  Put the words in order
                 </button>
               )}
             </div>
@@ -609,7 +620,7 @@ export function LettersPractice({
           {showFullAutoMarksTip && (
             <div className="context-tip compose-auto-tip" role="status" data-testid="full-auto-marks-tip">
               <span>
-                Marks without a key (like alif wasla, madd, and pause signs) attach by themselves. You never need to type them.
+                Signs without a key are added for you.
               </span>
               <div className="compose-auto-tip-actions">
                 <button

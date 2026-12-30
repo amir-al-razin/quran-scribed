@@ -53,6 +53,17 @@ export {
   type WordSpan,
 } from './steps.ts';
 export {
+  checkTogether,
+  placer,
+  splitWritten,
+  togetherGroups,
+  TOGETHER_AYAHS,
+  TOGETHER_WORDS,
+  type AyahOfMany,
+  type Placer,
+  type TogetherCheck,
+} from './together.ts';
+export {
   checkAyah,
   checkWord,
   describeWordDifference,

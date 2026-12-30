@@ -41,8 +41,11 @@ export function WordBubble({ id, area, word, children }: WordBubbleProps) {
       const middle = at.left + at.width / 2;
       const left = Math.max(EDGE, Math.min(screen - EDGE - width, middle - width / 2));
 
-      // The bars at the top and the bottom of the screen lie over the text.
-      const top = document.querySelector('.practice-topbar')?.getBoundingClientRect().bottom ?? 0;
+      // The bars at the top and the bottom of the screen lie over the text, and Show all stays free.
+      const top = Math.max(
+        0,
+        ...[...document.querySelectorAll('.practice-topbar, .read-tip .text-btn')].map((x) => x.getBoundingClientRect().bottom)
+      );
       const bottom = document.querySelector('.read-bar')?.getBoundingClientRect().top ?? window.innerHeight;
       const roomAbove = at.top - top;
       const roomBelow = bottom - at.bottom;

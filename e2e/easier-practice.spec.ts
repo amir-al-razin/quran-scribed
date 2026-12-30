@@ -205,7 +205,7 @@ test.describe('putting the words in order', () => {
     await startPractice(page, { surah: 112, from: 1, to: 1, readFirst: true });
     for (let i = 0; i < 3; i += 1) await hideMore(page);
     await putInOrder(page, 0, 4);
-    await expect(by(page, 'order-done')).toHaveText('Every word in its place. Now write it.');
+    await expect(by(page, 'order-done')).toHaveText('Every word in its place');
     await expect(by(page, 'closing-line')).toHaveCount(0);
     await expect.poll(async () => (await attempts(page)).map((a) => a.input)).toEqual(['words']);
     expect(await cards(page)).toEqual([]);
@@ -227,7 +227,10 @@ test.describe('putting the words in order', () => {
     const before = await cards(page);
     await openHome(page);
     await startPractice(page, { surah: 112, from: 1, to: 1 });
-    await by(page, 'order-words-btn').click();
+    await expect(by(page, 'order-words-btn')).toHaveCount(0);
+    await by(page, 'practice-options-btn').click(); // in revision only there, not on the screen
+    await by(page, 'opt-answer-order').click();
+    await page.keyboard.press('Escape');
     await putInOrder(page, 0, 4);
     await expect(by(page, 'order-done')).toBeVisible();
     await by(page, 'practice-home-btn').click();
@@ -241,7 +244,10 @@ test.describe('putting the words in order', () => {
     await seedKnown(page, 112, 1, Date.now() - DAY);
     await openHome(page);
     await startPractice(page, { surah: 112, from: 1, to: 1 });
-    await by(page, 'order-words-btn').click();
+    await expect(by(page, 'order-words-btn')).toHaveCount(0);
+    await by(page, 'practice-options-btn').click(); // in revision only there, not on the screen
+    await by(page, 'opt-answer-order').click();
+    await page.keyboard.press('Escape');
     await by(page, 'order-use-letters').click();
     await completeLettersAyah(page, ayahWords(112, 1));
     await checkLetters(page);
@@ -488,12 +494,13 @@ test('the daily plan goes on by itself, and words put in order are a step to wri
   await by(page, 'per-day-1').click();
   await by(page, 'save-plan').click();
   await by(page, 'today-start').click();
-  await expect(by(page, 'plan-note')).toHaveText('Today · last revision');
+  await expect(by(page, 'practice-ref')).toContainText('Al-Falaq');
+  await expect(by(page, 'plan-note')).toHaveCount(0);
   await completeLettersAyah(page, ayahWords(113, 1));
   await checkLetters(page);
   await expect(by(page, 'check-next-btn')).toHaveText('Continue');
   await by(page, 'check-next-btn').click();
-  await expect(by(page, 'plan-note')).toHaveText('Today · new ayahs');
+  await expect(by(page, 'practice-ref')).toContainText('Al-Ikhlas');
   for (let i = 0; i < 3; i += 1) await hideMore(page);
   await putInOrder(page, 0, 4);
   await by(page, 'order-write').click();

@@ -32,7 +32,7 @@ test.describe('Per-word Hint, Delete, part changes, legacy drafts, and auto-sign
     const strip = page.getByTestId('compose-hint-strip');
     await expect(strip).toBeVisible();
     await expect(strip).toContainText('Hint');
-    await expect(strip).toContainText('Word 1');
+    await expect(page.getByTestId('hint-btn')).toHaveAccessibleName('Show word 1 (1 used)');
     const hintText = await page.getByTestId('compose-hint-text').textContent();
     expect(hintText?.length).toBeGreaterThan(0);
 
@@ -116,7 +116,7 @@ test.describe('Per-word Hint, Delete, part changes, legacy drafts, and auto-sign
     // Go back to word 1 (finished and right) and tap Hint -> moves to word 2
     await page.getByTestId('compose-word-0').click();
     await page.getByTestId('hint-btn').click();
-    await expect(page.getByTestId('compose-hint-strip')).toContainText('Word 2');
+    await expect(page.getByTestId('compose-hint-text')).toHaveText(words[1]!.h!);
     await expect(page.getByTestId('compose-word-1')).toHaveAttribute('aria-current', 'true');
 
     // Complete remaining words correctly -> Hint button becomes disabled

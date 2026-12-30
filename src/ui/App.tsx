@@ -39,7 +39,7 @@ import { formatWhen } from './utils/format';
 import { portionName, practiceNote, reminderText, surahName } from './utils/planText';
 import { HomeView } from './components/HomeView';
 import { SurahListView } from './components/SurahListView';
-import { PracticeView } from './components/PracticeView';
+import { PracticeView, type AfterPractice } from './components/PracticeView';
 import { MushafView, showInMushaf } from './components/MushafView';
 import { ProgressView } from './components/ProgressView';
 import { SurahProgressView } from './components/SurahProgressView';
@@ -512,8 +512,9 @@ export function App() {
   };
 
   const handleSavePlan = async (next: StudyPlan | null) => {
-    setPlan(next);
+    // Saved first: Learn more leads on at once, and practice reads the plan again from the database.
     await savePlan(next);
+    setPlan(next);
   };
 
   /** Open the next part of today. False when nothing is left. */
@@ -575,11 +576,20 @@ export function App() {
     completedRange: AyahRange,
     ratedAgain: boolean,
     nextDue: number,
-    goOn: boolean
+    then: AfterPractice
   ) => {
     const key = rangeKey(completedRange);
     const saved = await readPractice();
-    if (planRun && goOn) {
+    if (then === 'together') {
+      // The same ayahs once more, now in one go. They are learned, so nothing is read first.
+      setPlanRun((now) => now && { ...now, note: null, isNew: false });
+      setResumeDraft(null);
+      setOpened(null);
+      setActiveMode('practice');
+      setPracticeSession((n) => n + 1);
+      return;
+    }
+    if (planRun && then === 'go-on') {
       if (startNextOf(saved.plan, saved.cards, saved.attempts)) return;
     }
     setResumeDraft(null);

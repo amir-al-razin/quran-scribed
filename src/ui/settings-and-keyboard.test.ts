@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, normalizeCueLanguage } from '../db';
+import { DEFAULT_SETTINGS, normalizeCueLanguage, withoutOldSettings } from '../db';
 import { validateSettingsObject } from '../learning/validation';
 import { exportBackup, parseBackup } from '../learning/backup';
 import type { JsonObject } from '../learning/types';
@@ -64,15 +64,22 @@ describe('the note about the small alif', () => {
   });
 });
 
-describe('the word meaning settings', () => {
-  it('start off for old saved data, and stay as chosen through a backup', () => {
-    const { hasSeenWordMeaningTip: _, wordMeanings: __, ...old } = DEFAULT_SETTINGS;
-    const restore = (settings: object) =>
-      parseBackup(exportBackup({ cards: [], attempts: [], settings: settings as JsonObject })).settings;
-    expect({ ...DEFAULT_SETTINGS, ...restore(old) }).toMatchObject({ wordMeanings: false, hasSeenWordMeaningTip: false });
-    expect(restore({ ...DEFAULT_SETTINGS, wordMeanings: true, hasSeenWordMeaningTip: true })).toMatchObject({
-      wordMeanings: true,
-      hasSeenWordMeaningTip: true,
-    });
+describe('settings of older versions', () => {
+  const restore = (settings: object) =>
+    parseBackup(exportBackup({ cards: [], attempts: [], settings: settings as JsonObject })).settings;
+
+  it('a backup with the switch for meanings under every word still opens, and the switch is left out', () => {
+    for (const wordMeanings of [true, false, 'yes']) {
+      const old = restore({ ...DEFAULT_SETTINGS, wordMeanings, cueLang: 'bn' });
+      expect(withoutOldSettings(old)).toEqual({ ...DEFAULT_SETTINGS, cueLang: 'bn' });
+    }
+    expect('wordMeanings' in DEFAULT_SETTINGS).toBe(false);
+  });
+
+  it('short notes start as new for old data, and stay seen through a backup', () => {
+    const { hasSeenWordMeaningTip: _, hasSeenBlankTip: __, hasSeenMarkTip: ___, ...old } = DEFAULT_SETTINGS;
+    const seen = { hasSeenWordMeaningTip: true, hasSeenBlankTip: true, hasSeenMarkTip: true };
+    expect({ ...DEFAULT_SETTINGS, ...restore(old) }).toMatchObject({ hasSeenWordMeaningTip: false, hasSeenBlankTip: false });
+    expect(restore({ ...DEFAULT_SETTINGS, ...seen })).toMatchObject(seen);
   });
 });

@@ -111,6 +111,21 @@ describe('one ayah of a larger portion', () => {
 });
 
 describe('a known portion', () => {
+  it('one weak ayah does not send the others back to the start', () => {
+    const big = { ...rested(at(1, 3), 0), stability: 20, due: NOW };
+    const some = run(at(1, 3), [wrote(1), wrote(2, NOW, { marks: words(0, 12) }), wrote(3)], [big]);
+    expect(some.all).toHaveLength(1);
+    expect(some.own.due - NOW).toBeLessThanOrEqual(DAY);
+    expect(some.own.due).toBeGreaterThan(NOW);
+    expect(some.all[0]!.stability).toBeGreaterThanOrEqual(20);
+    expect(some.all[0]!.lapses).toBe(big.lapses);
+    expect([...some.back.ratings.values()]).toEqual(['good', 'again', 'good']);
+    // Most of it was gone: then it does begin again.
+    const most = run(at(1, 3), [wrote(1), wrote(2, NOW, badly), wrote(3, NOW, badly)], [big]);
+    expect(most.own.rating).toBe('again');
+    expect(most.all[0]!.stability).toBeLessThan(20);
+  });
+
   it('is rated once, when all of it is written', () => {
     const big = rested(at(1, 3), 0);
     const half = run(at(1, 3), [wrote(1), wrote(2)], [big]);

@@ -68,7 +68,7 @@ test.describe('reading', () => {
   test('a tap shows the meaning beside the word, and nothing moves', async ({ page }) => {
     await fakeMeanings(page);
     await read(page, 112, 1);
-    await expect(by(page, 'word-meaning-tip')).toContainText('only part of what the ayah says');
+    await expect(by(page, 'read-tip')).toHaveText('Tap a word for its meaning.');
     const before = await places(page);
     await by(page, 'read-word-1').tap();
     await expect(by(page, 'word-meaning')).toHaveText('meaning 2');
@@ -94,14 +94,32 @@ test.describe('reading', () => {
     expect(await places(page)).toEqual(before);
   });
 
-  test('the note about it is shown once', async ({ page }) => {
+  test('the line about it is gone for good after the first tap', async ({ page }) => {
     await fakeMeanings(page);
     await read(page, 112, 1);
-    await by(page, 'word-meaning-tip-dismiss').tap();
-    await expect(by(page, 'word-meaning-tip')).toHaveCount(0);
+    await expect(by(page, 'read-tip')).toHaveText('Tap a word for its meaning.');
+    const before = await places(page);
+    await by(page, 'read-word-1').tap();
+    await expect(by(page, 'read-tip')).toHaveText('');
+    expect(await places(page)).toEqual(before);
     await read(page, 112, 2);
     await expect(by(page, 'read-ayah')).toBeVisible();
-    await expect(by(page, 'word-meaning-tip')).toHaveCount(0);
+    await expect(by(page, 'read-tip')).toHaveText('');
+  });
+
+  test('the bubble leaves Show all free', async ({ page }) => {
+    await fakeMeanings(page, { texts: Object.fromEntries(ayahWords(112, 1).map((_, i) => [`112:1:${i + 1}`, LONG])) });
+    await read(page, 112, 1);
+    await by(page, 'hide-more-btn').tap();
+    await by(page, 'hide-more-btn').tap(); // all of them
+    await by(page, 'blank-0').tap();
+    await expect(by(page, 'word-meaning')).toHaveText(LONG);
+    await expect(by(page, 'read-tip')).toHaveText('Show all'); // the clue was found, so no words about it
+    await expectWellPlaced(page, 0);
+    const [box, all] = [(await bubble(page).boundingBox())!, (await by(page, 'show-all-btn').boundingBox())!];
+    expect(box.y).toBeGreaterThanOrEqual(all.y + all.height - 1);
+    await by(page, 'show-all-btn').tap();
+    await expect(page.locator('[data-testid^="blank-"]')).toHaveCount(0);
   });
 
   test('a long meaning wraps and stays on the screen, at every place of a line', async ({ page }) => {
@@ -140,30 +158,6 @@ test.describe('reading', () => {
     await expect(bubble(page).locator('img, b')).toHaveCount(0);
   });
 
-  test('the switch puts a meaning under every word, stays on, and gives nothing away', async ({ page }) => {
-    await fakeMeanings(page);
-    await read(page, 2, 255);
-    const under = page.locator('.read-under');
-    await expect(under).toHaveCount(0);
-    await by(page, 'meaning-switch').tap();
-    await expect(under).toHaveCount(50);
-    await expect(under.nth(7)).toHaveText('meaning 8');
-    // Under its own word, and from right to left.
-    const [first, second] = await under.evaluateAll((all) => all.slice(0, 2).map((e) => e.getBoundingClientRect().x));
-    expect(first!).toBeGreaterThan(second!);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
-
-    await by(page, 'hide-more-btn').tap();
-    await expect(page.locator('[data-testid^="blank-"]').first()).toBeVisible();
-    await expect(under).toHaveCount(0);
-    await by(page, 'show-all-btn').tap();
-    await expect(under).toHaveCount(50);
-
-    await read(page, 112, 1);
-    await expect(under).toHaveCount(4);
-    await expect(by(page, 'meaning-switch')).toBeChecked();
-  });
-
   test('Bangla meanings come with the Bangla translation', async ({ page }) => {
     const source = await fakeMeanings(page);
     await openHome(page);
@@ -191,9 +185,6 @@ test.describe('reading', () => {
     await read(page, 112, 1, 2);
     await by(page, 'read-word-0').tap();
     await expect(by(page, 'word-meaning-missing')).toHaveText('No meaning for this word.');
-    await by(page, 'meaning-switch').tap();
-    await expect(by(page, 'meaning-switch-note')).toHaveText('There are none for this ayah.');
-    await expect(page.locator('.read-under')).toHaveCount(0);
   });
 });
 
@@ -228,7 +219,6 @@ test.describe('hidden words', () => {
   test('the first tap gives the meaning, the second the word, and nothing of it counts', async ({ page }) => {
     await fakeMeanings(page);
     await read(page, 112, 1);
-    await by(page, 'word-meaning-tip-dismiss').click();
     await by(page, 'hide-more-btn').click();
     await by(page, 'hide-more-btn').click(); // all of them
     const blank = by(page, 'blank-2');
@@ -264,9 +254,7 @@ test.describe('hidden words', () => {
     await startPractice(page, { surah: 112, from: 1, to: 1, readFirst: true });
     await by(page, 'read-word-1').click();
     await expect(by(page, 'word-meaning-missing')).toHaveText('Meanings need internet the first time.');
-    await expect(by(page, 'word-meaning-tip')).toHaveCount(0);
-    await by(page, 'meaning-switch').click();
-    await expect(by(page, 'meaning-switch-note')).toHaveText('Meanings need internet the first time.');
+    await expect(by(page, 'read-tip')).toHaveText('');
     await by(page, 'hide-more-btn').click();
     const blank = page.locator('[data-testid^="blank-"]').first();
     await blank.click();
@@ -274,7 +262,8 @@ test.describe('hidden words', () => {
     await expect(bubble(page)).toHaveCount(0);
     await by(page, 'show-all-btn').click();
     await context.setOffline(false); // they come by themselves
-    await expect(page.locator('.read-under')).toHaveCount(4);
+    await by(page, 'read-word-2').click();
+    await expect(by(page, 'word-meaning')).toHaveText('meaning 3');
   });
 });
 
