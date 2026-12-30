@@ -504,7 +504,7 @@ test('backup export and import round trip with broken file guard', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('makes zero requests to any foreign origin across all screens', async ({ page }) => {
+test('asks no foreign origin for anything but word meanings, across all screens', async ({ page }) => {
   const errors = attachErrorGuard(page);
   const foreignRequests: string[] = [];
   const allowedOrigin = new URL(
@@ -514,6 +514,8 @@ test('makes zero requests to any foreign origin across all screens', async ({ pa
   page.on('request', (req) => {
     const url = req.url();
     if (url.startsWith('data:') || url.startsWith('blob:')) return;
+    // The only one: the word meanings of the surah being practised, and nothing about the user.
+    if (url === 'https://api.quran.com/api/v4/verses/by_chapter/1?words=true&word_fields=text_qpc_hafs&language=en&per_page=50&page=1') return;
     if (!url.startsWith(allowedOrigin)) foreignRequests.push(url);
   });
 
@@ -609,6 +611,8 @@ test('cancelled model download can retry; real model checks a drawn page conserv
   page.on('request', (req) => {
     const url = req.url();
     if (url.startsWith('data:') || url.startsWith('blob:')) return;
+    // The word meanings of the surah being practised, and nothing about the user.
+    if (url === 'https://api.quran.com/api/v4/verses/by_chapter/112?words=true&word_fields=text_qpc_hafs&language=en&per_page=50&page=1') return;
     if (!url.startsWith(allowedOrigin)) foreignRequests.push(url);
   });
 

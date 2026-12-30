@@ -63,3 +63,16 @@ describe('the note about the small alif', () => {
     expect(restore({ ...DEFAULT_SETTINGS, hasSeenSmallAlifTip: true }).hasSeenSmallAlifTip).toBe(true);
   });
 });
+
+describe('the word meaning settings', () => {
+  it('start off for old saved data, and stay as chosen through a backup', () => {
+    const { hasSeenWordMeaningTip: _, wordMeanings: __, ...old } = DEFAULT_SETTINGS;
+    const restore = (settings: object) =>
+      parseBackup(exportBackup({ cards: [], attempts: [], settings: settings as JsonObject })).settings;
+    expect({ ...DEFAULT_SETTINGS, ...restore(old) }).toMatchObject({ wordMeanings: false, hasSeenWordMeaningTip: false });
+    expect(restore({ ...DEFAULT_SETTINGS, wordMeanings: true, hasSeenWordMeaningTip: true })).toMatchObject({
+      wordMeanings: true,
+      hasSeenWordMeaningTip: true,
+    });
+  });
+});

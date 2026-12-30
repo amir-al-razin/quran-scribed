@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/data/verify.test.mjs src/compare/compare.test.ts src/recognition/recognition.test.ts && vitest run src/audio/ src/compose/ src/learning/ src/ui/",
+    "test": "node --test scripts/data/verify.test.mjs src/compare/compare.test.ts src/recognition/recognition.test.ts && vitest run src/audio/ src/meanings/ src/compose/ src/learning/ src/ui/",
     "test:full": "vitest run src/compose/compose.full.test.ts",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

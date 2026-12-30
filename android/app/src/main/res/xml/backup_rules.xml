@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything is backed up but the short-lived copies of word meanings and recitations (docs/SOURCES.md). -->
+<full-backup-content>
+    <exclude domain="root" path="app_webview/Default/Service Worker/CacheStorage" />
+</full-backup-content>

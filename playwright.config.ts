@@ -27,6 +27,9 @@ const chromiumExecutable = findInstalledBrowser(
 );
 const webkitExecutable = findInstalledBrowser('webkit', 'pw_run.sh', 'PLAYWRIGHT_WEBKIT_EXECUTABLE');
 
+// Tests never ask the real server for word meanings. A test that wants some answers for it (fakeMeanings).
+const noMeaningServer = ['--host-resolver-rules=MAP api.quran.com ~NOTFOUND'];
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 45000,
@@ -50,7 +53,7 @@ export default defineConfig({
       use: {
         browserName: 'chromium',
         viewport: { width: 1280, height: 720 },
-        ...(chromiumExecutable ? { launchOptions: { executablePath: chromiumExecutable } } : {}),
+        launchOptions: { args: noMeaningServer, ...(chromiumExecutable ? { executablePath: chromiumExecutable } : {}) },
       },
     },
     {
@@ -64,7 +67,7 @@ export default defineConfig({
         deviceScaleFactor: 2.75,
         userAgent:
           'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-        ...(chromiumExecutable ? { launchOptions: { executablePath: chromiumExecutable } } : {}),
+        launchOptions: { args: noMeaningServer, ...(chromiumExecutable ? { executablePath: chromiumExecutable } : {}) },
       },
     },
     {

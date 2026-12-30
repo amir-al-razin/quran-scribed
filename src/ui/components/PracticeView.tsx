@@ -97,6 +97,7 @@ import {
 } from '../utils/recognition';
 import { isNativeAndroid } from '../utils/platform';
 import { pickPaperPhotoNative } from '../utils/media';
+import { askForMeanings, useMeanings, withoutMeaning } from '../../meanings/store';
 import { AyahPlayer } from './AyahPlayer';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmSheet } from './ConfirmSheet';
@@ -106,6 +107,7 @@ import { LettersPractice } from './LettersPractice';
 import { PaperCropEditor } from './PaperCropEditor';
 import { ReadingAyah } from './ReadingAyah';
 import { SmallAlifTip } from './SmallAlifTip';
+import { WordMeaningTip } from './WordMeaningTip';
 import { WordOrder } from './WordOrder';
 
 function wordHafs(w: WordUnit): string {
@@ -209,7 +211,8 @@ function resolveHintTarget(
   if (activeInput !== 'letters') {
     const hinted = effectiveHintedWords(item, words.length);
     for (let i = 0; i < words.length; i += 1) {
-      if (!hinted.includes(i)) return i;
+      // A word of which only the meaning was shown comes again, for the word itself.
+      if (!hinted.includes(i) || item.meaningHints?.includes(i)) return i;
     }
     return null;
   }
@@ -366,6 +369,8 @@ export function PracticeView({
   const [marksJustEnabled, setMarksJustEnabled] = useState(false);
   /** The ayah where the note about the small alif was closed. Another note waits for the next ayah. */
   const [smallAlifTipClosedAt, setSmallAlifTipClosedAt] = useState<number | null>(null);
+  /** The ayah where the note about word meanings stays, although a word was tapped, so nothing moves. */
+  const [wordTipKeptAt, setWordTipKeptAt] = useState<number | null>(null);
   const [checking, setChecking] = useState(false);
   const [autoSheetOpen, setAutoSheetOpen] = useState(false);
   const [autoPhase, setAutoPhase] = useState<'offer' | 'downloading' | 'ready' | 'cancelled' | 'error'>('offer');
@@ -440,6 +445,7 @@ export function PracticeView({
   const currentAyahNum = currentItem.ayah;
   const currentBundle = bundles.get(currentAyahNum);
   const activeInput: PracticeInputMode = currentItem.inputType ?? 'letters';
+  const meanings = useMeanings(range.surah, currentAyahNum, settings.cueLang);
 
   useEffect(() => {
     let active = true;
@@ -654,6 +660,12 @@ export function PracticeView({
       hintedWords: nextHinted,
       hintsUsed: nextHinted.length,
     };
+    // The meaning first, the word itself with the next press. Both are one hinted word.
+    const meaningOnly = currentItem.meaningHints ?? [];
+    patch.meaningHints =
+      !alreadyHinted && meanings.of(target)
+        ? [...meaningOnly, target]
+        : meaningOnly.filter((i) => i !== target);
 
     if (activeInput === 'letters') {
       const curTyped = currentItem.typedWords && currentItem.typedWords.length > 0
@@ -1377,7 +1389,14 @@ export function PracticeView({
     settings.feedbackStyle,
     activeInput
   );
+  /** Of these only the meaning was shown so far. */
+  const meaningHints = currentItem.meaningHints ?? [];
+  const nextHintIsWord =
+    currentHintTarget !== null &&
+    (currentHintedIndices.includes(currentHintTarget) || !meanings.of(currentHintTarget));
+  const hintedMeaning = meaningHints.map((i) => meanings.of(i)?.text).find((text) => text !== undefined);
   const hintedWords = currentHintedIndices
+    .filter((idx) => !meaningHints.includes(idx))
     .map((idx) => currentBundle.words[idx])
     .filter((w): w is WordUnit => !!w);
   const ayahHasAutoSigns = currentBundle.words.some((w) => hasAutoAttachedSigns(wordHafs(w)));
@@ -1458,6 +1477,23 @@ export function PracticeView({
     correctCount === currentBundle.words.length;
   const nonCorrectResults = currentItem.results.filter((r) => r.mark !== 'correct');
   const renderedSwapPairs = new Set<string>();
+
+  const meaningLine = (index: number) => {
+    const meaning = meanings.of(index);
+    return meaning ? (
+      <span className="check-meaning" lang={settings.cueLang} dir="auto" translate="no" data-testid={`check-meaning-${index}`}>
+        {meaning.text}
+      </span>
+    ) : null;
+  };
+  // Handwriting and photos: a tap on a word changes its mark, so the meanings have a place of their own.
+  const missedWithMeaning = currentItem.results.filter(
+    (r) => (r.mark === 'wrong' || r.mark === 'close') && meanings.of(r.index)
+  );
+  const showWordTip =
+    !currentItem.looks &&
+    (!settings.hasSeenWordMeaningTip || wordTipKeptAt === currentIndex) &&
+    (meanings.list !== null || meanings.status === 'loading');
 
   const nextItem = items[nextIndex];
   const nextButton = (
@@ -1602,9 +1638,7 @@ export function PracticeView({
               aria-label={
                 currentHintTarget === null
                   ? `No hint words left (${currentHintCount} used)`
-                  : activeInput === 'letters' && currentHintedIndices.includes(currentHintTarget)
-                    ? `Show hint for word ${currentHintTarget + 1} (${currentHintCount} used)`
-                    : `Reveal hint for word ${currentHintTarget + 1} (${currentHintCount} used)`
+                  : `${nextHintIsWord ? 'Show' : 'Show the meaning of'} word ${currentHintTarget + 1} (${currentHintCount} used)`
               }
               data-testid="hint-btn"
             >
@@ -1792,9 +1826,29 @@ export function PracticeView({
       {stage === 'read' && (
         <section className="read-stage" aria-label="Read the ayah" data-testid="read-stage">
           <div className="read-scroll">
+            {(hideStep === 0 || parts.length === 1) && (
+              <div className={`meaning-switch ${hideStep > 0 ? 'is-away' : ''}`} data-testid="meaning-switch-row">
+                <label>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="qs-switch"
+                    checked={settings.wordMeanings}
+                    onChange={(e) => void onUpdateSettings({ wordMeanings: e.target.checked })}
+                    data-testid="meaning-switch"
+                  />
+                  <span>Word meanings</span>
+                </label>
+                {settings.wordMeanings && !meanings.list && (
+                  <span className="meaning-switch-note" role="status" data-testid="meaning-switch-note">
+                    {meanings.status === 'ready' ? 'There are none for this ayah.' : withoutMeaning(meanings.status)}
+                  </span>
+                )}
+              </div>
+            )}
             {hideStep > 0 || hidePart > 0 ? (
               <p className="read-tip">
-                Tap a blank to see it.
+                {meanings.list ? 'Tap a blank for a clue.' : 'Tap a blank to see it.'}
                 <button
                   type="button"
                   className="text-btn"
@@ -1804,6 +1858,13 @@ export function PracticeView({
                   Show all
                 </button>
               </p>
+            ) : showWordTip ? (
+              <WordMeaningTip
+                onDismiss={() => {
+                  setWordTipKeptAt(null);
+                  void onUpdateSettings({ hasSeenWordMeaningTip: true });
+                }}
+              />
             ) : (
               <p className="read-tip">
                 {currentItem.looks ? 'Looking counts as a hint.' : 'Read it until you can say it without looking.'}
@@ -1821,6 +1882,15 @@ export function PracticeView({
               step={hideStep}
               part={hidePart}
               onPart={(part) => showPart(part, 0)}
+              meanings={meanings}
+              lang={settings.cueLang}
+              showMeanings={settings.wordMeanings}
+              onWordTap={() => {
+                if (settings.hasSeenWordMeaningTip) return;
+                setWordTipKeptAt(currentIndex);
+                void onUpdateSettings({ hasSeenWordMeaningTip: true });
+              }}
+              onRetryMeanings={() => void askForMeanings({ surah: range.surah, ayah: currentItem.ayah }, settings.cueLang)}
             />
             {(parts.length === 1 || hideStep + hidePart === 0) && (settings.cueLang === 'bn' ? bnDisplay : enDisplay) && (
               <p className="read-translation" lang={settings.cueLang}>
@@ -1883,6 +1953,8 @@ export function PracticeView({
           feedbackStyle={settings.feedbackStyle}
           haptics={settings.haptics}
           hintedWords={currentHintedIndices}
+          meaningHints={meaningHints}
+          meaningOf={(index) => meanings.of(index)?.text}
           hintOpenTick={hintOpenTick}
           typedWords={currentItem.typedWords ?? [{ keys: [] }]}
           activeWord={currentItem.activeWord ?? 0}
@@ -1947,7 +2019,7 @@ export function PracticeView({
               <p className="muted" style={{ margin: 0, fontSize: '0.8125rem' }}>{joiningNote}</p>
             )}
 
-            {hintedWords.length > 0 && (
+            {(hintedWords.length > 0 || hintedMeaning !== undefined) && (
               <div
                 className="compose-hint-strip is-inline"
                 role="status"
@@ -1955,9 +2027,19 @@ export function PracticeView({
                 data-testid="nonletters-hint-strip"
               >
                 <span className="compose-hint-label">Hint</span>
-                <span className="compose-hint-text" dir="rtl" lang="ar">
-                  {hintedWords.map((w) => wordHafs(w)).join(' ')}
-                </span>
+                {hintedWords.length > 0 && (
+                  <span className="compose-hint-text" dir="rtl" lang="ar">
+                    {hintedWords.map((w) => wordHafs(w)).join(' ')}
+                  </span>
+                )}
+                {hintedMeaning !== undefined && (
+                  <span className="compose-hint-meaning">
+                    <span lang={settings.cueLang} dir="auto" translate="no" data-testid="hint-meaning">
+                      {hintedMeaning}
+                    </span>
+                    <span className="compose-hint-more">Press Hint again for the word</span>
+                  </span>
+                )}
               </div>
             )}
 
@@ -2247,6 +2329,7 @@ export function PracticeView({
                             <span className="check-error-label">
                               Correct: <span className="check-error-ar-inline">{wordA ? wordHafs(wordA) : '-'}</span>
                             </span>
+                            {meaningLine(a)}
                           </div>
                           <div className="check-error-col">
                             <span className="check-error-label">Word {b + 1}: you wrote</span>
@@ -2256,6 +2339,7 @@ export function PracticeView({
                             <span className="check-error-label">
                               Correct: <span className="check-error-ar-inline">{wordB ? wordHafs(wordB) : '-'}</span>
                             </span>
+                            {meaningLine(b)}
                           </div>
                         </div>
                       </div>
@@ -2333,6 +2417,7 @@ export function PracticeView({
                                 )
                               : correctDisplay}
                           </span>
+                          {meaningLine(res.index)}
                         </div>
                       </div>
                     </div>
@@ -2538,6 +2623,17 @@ export function PracticeView({
                 })}
               </div>
 
+              {missedWithMeaning.length > 0 && (
+                <ul className="missed-words" aria-label="Missed words and their meanings" data-testid="missed-words">
+                  {missedWithMeaning.map(({ index }) => (
+                    <li key={index}>
+                      <span className="check-error-ar" dir="rtl" lang="ar">{wordHafs(currentBundle.words[index]!)}</span>
+                      {meaningLine(index)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
               {player('result')}
 
               {closing}
@@ -2563,6 +2659,9 @@ export function PracticeView({
             <div className="mark-sheet-word" dir="rtl" lang="ar">
               {wordHafs(currentBundle.words[markTarget])}
             </div>
+            <p className="mark-sheet-meaning" data-testid="mark-sheet-meaning">
+              {meaningLine(markTarget) ?? <span className="word-bubble-note">{withoutMeaning(meanings.status)}</span>}
+            </p>
             <div className="sheet-option-list" role="radiogroup" aria-label="Word mark">
               {([
                 { id: 'correct', label: 'Correct', desc: 'Letters and marks are right' },

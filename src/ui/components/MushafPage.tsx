@@ -19,6 +19,12 @@ const V1_LINE_HEIGHT_RATIO = 1.52;
 /** After this long without the page's own font, the same words are shown in the plain Hafs font. */
 const FONT_PATIENCE = 8000;
 
+/** A word of the page: its place in the ayah, and how the page writes it. */
+export interface TappedWord {
+  index: number;
+  text: string;
+}
+
 /** The space a page may use. */
 export interface PageRoom {
   width: number;
@@ -106,7 +112,9 @@ interface MushafPageProps {
   covered: boolean;
   /** "2:255", the ayah that is chosen or heard. */
   marked: string | null;
-  onWord: (ayah: AyahRef) => void;
+  /** "2:255:3", the word that was tapped. */
+  markedWord: string | null;
+  onWord: (ayah: AyahRef, word: TappedWord | null) => void;
   onLoaded: (page: number) => void;
 }
 
@@ -118,6 +126,7 @@ export const MushafPage = memo(function MushafPage({
   surahs,
   covered,
   marked,
+  markedWord,
   onWord,
   onLoaded,
 }: MushafPageProps) {
@@ -304,9 +313,11 @@ export const MushafPage = memo(function MushafPage({
                     <button
                       key={`${ref}:${idx}`}
                       type="button"
-                      className={`mushaf-word ${glyph.t === 'e' ? 'is-ayah-end' : ''} ${status === 'weak' ? 'is-weak' : status === 'close' ? 'is-close' : ''} ${marked === ref ? 'is-marked' : ''}`}
+                      className={`mushaf-word ${glyph.t === 'e' ? 'is-ayah-end' : ''} ${status === 'weak' ? 'is-weak' : status === 'close' ? 'is-close' : ''} ${marked === ref ? 'is-marked' : ''} ${glyph.t === 'w' && markedWord === `${ref}:${glyph.w}` ? 'is-tapped' : ''}`}
                       data-ayah={ref}
-                      onClick={() => onWord({ surah: glyph.s, ayah: glyph.a })}
+                      onClick={() =>
+                        onWord({ surah: glyph.s, ayah: glyph.a }, glyph.t === 'w' ? { index: glyph.w, text: glyph.h } : null)
+                      }
                       aria-label={accessibleName}
                       title={portionName(surahs, { surah: glyph.s, from: glyph.a, to: glyph.a })}
                     >

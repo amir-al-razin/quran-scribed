@@ -2311,7 +2311,7 @@ a:hover {
 
 .check-error-pair {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: var(--s-4) var(--s-5);
   direction: ltr;
@@ -4929,10 +4929,12 @@ input[type='range'] {
   padding: var(--s-6) var(--s-4);
 }
 
-.read-scroll::before,
-.read-scroll::after {
-  content: '';
-  margin: auto;
+.read-scroll > :first-child {
+  margin-top: auto;
+}
+
+.read-scroll > :last-child {
+  margin-bottom: auto;
 }
 
 .read-tip,
@@ -5645,4 +5647,317 @@ body:has(.mushaf-selected-banner .player-message) :is(.update-banner, .offline-r
 .closing-line .text-btn {
   flex-shrink: 0;
   font-size: var(--text-sm);
+}
+
+/* ---------------- Word meanings ---------------- */
+
+/* Looks like the plain word it always was. Only the colour behind it changes. */
+button.read-word {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Short words get a wider place to tap: half of the space at each side. */
+button.read-word::after {
+  content: '';
+  position: absolute;
+  inset: 0 -0.12em;
+}
+
+button.read-word:not(.is-blank)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 16% -0.1em 12%;
+  border-radius: 6px;
+  transition: background-color var(--t-fast) var(--ease);
+}
+
+button.read-word.is-open:not(.is-blank)::before {
+  background: var(--accent-tint);
+  box-shadow: 0 0 0 1px var(--accent-tint-border);
+}
+
+button.read-word.is-blank.is-open::before {
+  background: var(--accent-tint);
+  box-shadow: 0 0 0 1px var(--accent-tint-border);
+}
+
+.read-area {
+  position: relative;
+  /* Its own layer, so the colour behind a word stays above the page. */
+  isolation: isolate;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+/* Room for the finger areas of the outer words, or the ayah would count as too wide to grow. */
+.read-area .read-ayah {
+  flex: none;
+  box-sizing: border-box;
+  width: calc(100% + 8px);
+  max-width: 768px;
+  padding-inline: 4px;
+}
+
+.word-bubble {
+  position: absolute;
+  z-index: 5;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-float);
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.word-bubble::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--point, 50%) - 6px);
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  border: solid var(--border-strong);
+  border-width: 0 1px 1px 0;
+  background: var(--surface-elevated);
+  transform: rotate(45deg);
+}
+
+.word-bubble.is-below::after {
+  top: -6px;
+  bottom: auto;
+  border-width: 1px 0 0 1px;
+}
+
+.word-bubble .text-btn {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 -8px;
+  font-size: var(--text-sm);
+}
+
+.word-bubble [lang='bn'],
+.read-under[lang='bn'],
+.check-meaning[lang='bn'],
+.compose-hint-meaning [lang='bn'],
+.mushaf-banner-meaning[lang='bn'] {
+  font-family: var(--font-bn);
+}
+
+.word-bubble-note {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.word-meaning-tip {
+  max-width: 420px;
+  padding-block: 0;
+  font-size: var(--text-sm);
+}
+
+.word-meaning-tip > span {
+  padding-block: var(--s-2);
+}
+
+.word-meaning-tip .btn {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.meaning-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 var(--s-3);
+  margin-block: calc(-1 * var(--s-3));
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* The row is a finger high, which is room enough above it. */
+.read-scroll:has(> .meaning-switch:first-child) {
+  padding-top: var(--s-3);
+}
+
+/* While words are hidden it would give them away. Its place stays, so no line moves. */
+.meaning-switch.is-away {
+  visibility: hidden;
+}
+
+.meaning-switch label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.meaning-switch-note {
+  color: var(--text-muted);
+}
+
+input[type='checkbox'].qs-switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 36px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--text-muted);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease);
+}
+
+input[type='checkbox'].qs-switch::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform var(--t-fast) var(--ease);
+}
+
+input[type='checkbox'].qs-switch:checked {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+}
+
+input[type='checkbox'].qs-switch:checked::before {
+  background: var(--on-accent);
+  transform: translateX(14px);
+}
+
+/* A meaning under every word. Each word and its meaning stay together at the end of a line. */
+.read-ayah.has-meanings {
+  line-height: 1.7;
+}
+
+.read-unit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: top;
+  padding: 0 3px 10px;
+}
+
+.read-under {
+  max-width: 7rem;
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* The hint may need a second line for a long meaning. It then grows upwards, over the cue. */
+.compose-hint-slot:has(.compose-hint-meaning) {
+  align-items: flex-end;
+}
+
+.compose-hint-strip:has(.compose-hint-meaning) {
+  height: auto;
+  min-height: 48px;
+  border-radius: 24px;
+}
+
+.compose-hint-meaning {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--accent-deep);
+  overflow-wrap: anywhere;
+}
+
+.compose-hint-more {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.check-meaning {
+  max-width: 220px;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.mark-sheet-meaning {
+  margin: calc(-1 * var(--s-2)) 0 0;
+  text-align: center;
+}
+
+.missed-words {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.missed-words li {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  border-top: 1px solid var(--hairline);
+}
+
+.mushaf-banner-word {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 40px;
+  margin: 0;
+}
+
+.mushaf-banner-arabic {
+  flex-shrink: 0;
+  font-family: var(--font-ar-hafs);
+  font-size: 1.5rem;
+  line-height: 1.6;
+}
+
+.mushaf-banner-meaning {
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mushaf-word.is-marked.is-tapped {
+  background: var(--accent-tint-border);
+  box-shadow: 0 0 0 2px var(--accent-tint-border);
 }

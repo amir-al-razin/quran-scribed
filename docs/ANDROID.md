@@ -1,6 +1,6 @@
 # Android app
 
-Quran Scribe ships as an offline-first Android app built with Capacitor 9 from the same web codebase (`src/`). All Quran text, translations, all 604 Madani mushaf page fonts, and the on-device PP-OCRv5 Arabic handwriting recogniser (ONNX model + ONNX Runtime Web WASM) are packaged inside the APK so the app works in airplane mode from the first launch with no downloads. Only listening to a recitation needs internet: it is streamed from Quran Foundation's servers over HTTPS when Play is pressed. No service worker runs inside the Android app.
+Quran Scribe ships as an offline-first Android app built with Capacitor 9 from the same web codebase (`src/`). All Quran text, translations, all 604 Madani mushaf page fonts, and the on-device PP-OCRv5 Arabic handwriting recogniser (ONNX model + ONNX Runtime Web WASM) are packaged inside the APK so the app works in airplane mode from the first launch with no downloads. Only two things need internet, both from Quran Foundation's servers over HTTPS: a recitation, when Play is pressed, and the meanings of single words, which stay on the phone for less than a week. No service worker runs inside the Android app.
 
 ## Install the APK on a phone
 
@@ -61,7 +61,7 @@ At runtime, status bar and navigation bar colours are read directly from the `--
 
 ## Permissions used
 
-- `INTERNET`: fetches a recitation when the user presses Play (and an optional remote model download, if ever invoked); nothing written leaves the device.
+- `INTERNET`: fetches a recitation when the user presses Play, and word meanings when an ayah is opened to practise or a word is tapped in the mushaf (and an optional remote model download, if ever invoked); nothing written leaves the device.
 - `POST_NOTIFICATIONS`: asked at runtime (Android 13+) only when the user turns daily reminders on.
 - `RECEIVE_BOOT_COMPLETED`: keeps scheduled daily reminders after a device restart.
 - `VIBRATE`: optional light tap vibration controlled in Settings.

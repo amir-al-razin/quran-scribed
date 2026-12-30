@@ -37,6 +37,9 @@ interface LettersPracticeProps {
   feedbackStyle: FeedbackStyle;
   haptics: boolean;
   hintedWords: number[];
+  /** Hinted words of which only the meaning is shown so far. */
+  meaningHints?: number[];
+  meaningOf?: (word: number) => string | undefined;
   hintOpenTick?: number;
   typedWords: TypedWord[];
   activeWord: number;
@@ -86,6 +89,8 @@ export function LettersPractice({
   feedbackStyle,
   haptics,
   hintedWords,
+  meaningHints = [],
+  meaningOf,
   hintOpenTick = 0,
   typedWords,
   activeWord,
@@ -316,8 +321,12 @@ export function LettersPractice({
   const activeWordExpected = safeActiveIdx < words.length ? words[safeActiveIdx] : undefined;
   const isActiveInCurrentPart =
     safeActiveIdx >= currentPart.fromWord && safeActiveIdx < currentPart.toWord;
+  const onlyMeaning = meaningHints.includes(safeActiveIdx);
+  const activeMeaning = onlyMeaning ? meaningOf?.(safeActiveIdx) : undefined;
   const isActiveHintVisible =
     !!activeWordExpected &&
+    // A meaning that is not on the device any more is not replaced by the word before it is asked for.
+    (!onlyMeaning || activeMeaning !== undefined) &&
     isActiveInCurrentPart &&
     hintedWords.includes(safeActiveIdx) &&
     dismissedHintWord !== safeActiveIdx;
@@ -419,9 +428,18 @@ export function LettersPractice({
                   Hint
                   <span className="compose-hint-word-num tabular">Word {safeActiveIdx + 1}</span>
                 </span>
-                <span className="compose-hint-text" dir="rtl" lang="ar" data-testid="compose-hint-text">
-                  {wordHafs(activeWordExpected)}
-                </span>
+                {onlyMeaning ? (
+                  <span className="compose-hint-meaning">
+                    <span lang={cueLang} dir="auto" translate="no" data-testid="hint-meaning">
+                      {activeMeaning}
+                    </span>
+                    <span className="compose-hint-more">Press Hint again for the word</span>
+                  </span>
+                ) : (
+                  <span className="compose-hint-text" dir="rtl" lang="ar" data-testid="compose-hint-text">
+                    {wordHafs(activeWordExpected)}
+                  </span>
+                )}
                 <button
                   type="button"
                   className="compose-hint-close"

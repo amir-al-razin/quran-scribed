@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { noMeanings } from './helpers';
 
 test('first load is usable within about 3 seconds on 4x CPU and slow 4G; only first-screen data loads first', async ({ page, context }) => {
   test.setTimeout(60_000);
+  await noMeanings(page);
   const requests: string[] = [];
   page.on('request', (req) => requests.push(req.url()));
 

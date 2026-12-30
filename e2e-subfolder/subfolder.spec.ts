@@ -13,6 +13,9 @@ test('subfolder production build: manifest, fonts, data, model, service worker a
     if (m.type() === 'error') errors.push(m.text());
   });
 
+  await context.route(/api\.quran\.com/, (route) =>
+    route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, json: { verses: [] } })
+  );
   await page.goto('/quran-scribed/?sub=1#skip-onboarding');
   await expect(page.getByTestId('choose-surah')).toBeVisible();
 

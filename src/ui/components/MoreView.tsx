@@ -104,6 +104,15 @@ const RECITATION_CREDIT = {
   attribution: `Quran Foundation (Quran.com). Reciters: ${joinNames(RECITERS.map((r) => (r.note ? `${r.name} (${r.note})` : r.name)))}.`,
 };
 
+const WORD_MEANING_CREDIT = {
+  id: 'quran-foundation-words',
+  name: 'Word meanings',
+  version: 'fetched when needed, not included in the app',
+  licence: 'Quran Foundation developer terms',
+  url: 'https://quran.com',
+  attribution: 'Quran.com (Quran Foundation), in English and Bangla. Shown as received, and kept for less than a week.',
+};
+
 /** The number is saved when it is finished, so typing 90 does not turn the 9 into something else. */
 function LongestWait({ value, onChange }: { value: number; onChange: (days: number) => void }) {
   const [text, setText] = useState(String(value));
@@ -325,8 +334,9 @@ export function MoreView({
             ...(file.settings as Partial<AppSettings>),
             cueLang: normalizeCueLanguage((file.settings as { cueLang?: unknown }).cueLang),
             palette: normalizePalette((file.settings as { palette?: unknown }).palette),
-            // A backup from before this note existed does not bring it back.
+            // A backup from before these notes existed does not bring them back.
             hasSeenSmallAlifTip: settings.hasSeenSmallAlifTip || file.settings.hasSeenSmallAlifTip === true,
+            hasSeenWordMeaningTip: settings.hasSeenWordMeaningTip || file.settings.hasSeenWordMeaningTip === true,
             id: 'app' as const,
           }
         : null;
@@ -368,6 +378,7 @@ export function MoreView({
     : [QURAN_COM_CREDIT, ...visibleSources];
   const allSources = [
     ...baseSources,
+    WORD_MEANING_CREDIT,
     RECITATION_CREDIT,
     RECOGNITION_MODEL_CREDIT,
     ONNX_RUNTIME_CREDIT,
@@ -376,13 +387,13 @@ export function MoreView({
   const everyPage = mushafStatus !== null && mushafStatus.cached >= mushafStatus.total;
   const allOffline = isNativeApp() || (everyPage && offlineData.state === 'ready');
   const offlineText = isNativeApp()
-    ? 'The whole app works. Only listening needs internet.'
+    ? 'The whole app works. Only listening and word meanings need internet.'
     : mushafProgress
       ? `Saving, ${Math.round((mushafProgress.done / mushafProgress.total) * 100)}%. You can go on using the app.`
       : mushafStatus && !mushafStatus.supported
         ? 'This browser cannot save the app for use without internet.'
         : allOffline
-          ? 'Everything is saved. Only listening needs internet.'
+          ? 'Everything is saved. Only listening and word meanings need internet.'
           : offlineData.state === 'ready'
             ? 'Practice already does. Save the mushaf too, about 46 MB.'
             : 'Save practice and the whole mushaf on this device, about 46 MB.';
@@ -741,7 +752,7 @@ export function MoreView({
         <p className="secondary" style={{ margin: 0, fontSize: '0.875rem', lineHeight: 1.55 }}>
           Mushaf fonts, layout and design from Quran.com and the King Fahd Complex.
           Quran text from Tanzil. Translations
-          from QuranEnc. Recitations from Quran Foundation (Quran.com), by {joinNames(RECITERS.map((r) => r.name))}.
+          from QuranEnc. Word meanings from Quran Foundation (Quran.com). Recitations from Quran Foundation (Quran.com), by {joinNames(RECITERS.map((r) => r.name))}.
         </p>
         <details className="credits-details">
           <summary>All sources and licences</summary>

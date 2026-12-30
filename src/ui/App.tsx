@@ -62,6 +62,7 @@ import { recall, remember, useRemembered } from './utils/viewState';
 import { isNativeAndroid, isNativeApp } from './utils/platform';
 import { syncDailyReminder } from './utils/reminders';
 import { keepRecitationsShort } from '../audio/store';
+import { keepMeaningsShort } from '../meanings/store';
 
 type TabId = 'home' | 'surahs' | 'practice' | 'mushaf' | 'progress' | 'settings' | 'more' | 'surah';
 
@@ -191,6 +192,7 @@ export function App() {
   }, []);
 
   useEffect(() => keepRecitationsShort(), []);
+  useEffect(() => keepMeaningsShort(), []);
 
   useEffect(() => subscribeOfflineDataStatus(setOfflineData), []);
 
@@ -846,6 +848,7 @@ export function App() {
                 onPracticeRange={(range) => handleStartPractice(range, 'practice')}
                 audio={settings}
                 onAudioChange={(patch) => void handleUpdateSettings(patch)}
+                meaningLang={settings.cueLang}
               />
             )}
 

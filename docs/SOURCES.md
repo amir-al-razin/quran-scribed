@@ -89,6 +89,14 @@ Recordings come from Quran Foundation's audio servers, straight to the user's de
 - **Credit** is shown in the Listening sheet and in Settings.
 - **Check**: `node scripts/check-audio.mjs` asks (headers only) for the first and last ayah of every surah for each reciter.
 
+## Word meanings (fetched when needed, never bundled)
+
+- **Source**: Quran.com API v4 (Quran Foundation), `https://api.quran.com/api/v4/verses/by_chapter/{surah}?words=true&word_fields=text_qpc_hafs&language={en|bn}&per_page=50&page={n}`. None is in this repository, the app package or the website. Tests use invented meanings.
+- **Terms**: [Quran Foundation Developer Terms](https://api-docs.quran.foundation/legal/developer-terms/) (updated 2026-12-28), sections 2.2 and 3.1: shown unchanged and in context, credited, not redistributed in a repository or package, and no copy kept longer than one week. The same section says that a lasting offline copy of word by word translations may only come from their Content Sync service, so the app makes none.
+- **How the app follows them** (`src/meanings/store.ts`): the meanings of a surah are requested when an ayah of it is practised or tapped. They stay in Cache Storage (`quran-scribe-word-meanings`), are asked for again when used after five days, and are deleted before seven, checked at every start and hourly while open, also without internet. Requests use `cache: 'no-store'`. Meanings are left out of backup files, and the Android rules leave Cache Storage out of the phone's own backup.
+- **Matching** (`src/meanings/align.ts`): by position, and by the letters of every word. An ayah that does not line up gets no word meanings. Checked on 2026-12-30 for both languages: 6,236 of 6,236 ayahs line up, 77,429 words each, none empty and none in another language. The four `wordUnitSplits` have one meaning for two words. If Bangla is ever missing and English comes instead, that word shows no meaning.
+- **To do**: Quran Foundation marked `api.quran.com` as deprecated on 2026-12-01, with [no shutdown date](https://api-docs.quran.foundation/docs/quickstart/migration/). Its successor needs credentials kept on a server. If the old address stops, the app works as it does without internet.
+
 ## Look-alike ayahs (mutashabihat)
 
 - **Source**: `Waqar144/Quran_Mutashabihat_Data`

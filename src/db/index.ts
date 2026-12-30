@@ -30,11 +30,14 @@ export interface AppSettings {
   hasSeenAutoSignsTip: boolean;
   hasSeenFullAutoMarksTip: boolean;
   hasSeenSmallAlifTip: boolean;
+  hasSeenWordMeaningTip: boolean;
   lineHeight: number;
   maxIntervalDays: number;
   reminderTime: string;
   notificationsEnabled: boolean;
   includeInkInBackup: boolean;
+  /** A small meaning under every word while an ayah is read. */
+  wordMeanings: boolean;
   /** Show an ayah never practised before, to read it, before it has to be written. */
   readFirst: boolean;
   hasSeenPersistencePrompt: boolean;
@@ -62,11 +65,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hasSeenAutoSignsTip: false,
   hasSeenFullAutoMarksTip: false,
   hasSeenSmallAlifTip: false,
+  hasSeenWordMeaningTip: false,
   lineHeight: 84,
   maxIntervalDays: 30,
   reminderTime: '07:00',
   notificationsEnabled: false,
   includeInkInBackup: false,
+  wordMeanings: false,
   readFirst: true,
   hasSeenPersistencePrompt: false,
   reciter: DEFAULT_RECITER,
@@ -98,6 +103,8 @@ export interface DraftAyahItem {
   ayah: number;
   hintsUsed: number;
   hintedWords?: number[];
+  /** Hinted words of which only the meaning was shown so far. They are in `hintedWords` too, once. */
+  meaningHints?: number[];
   inputType: 'letters' | 'canvas' | 'paper';
   ink: Ink | null;
   paperImageDataUrl?: string | null;

@@ -18,7 +18,8 @@ import { remember, useRemembered } from '../utils/viewState';
 import { adjust, play, stop, usePlayer } from '../../audio/player';
 import { getReciter } from '../../audio/reciters';
 import { ayahTitle, PlayButton, PlayerMessage, ReciterSheet, type AudioSettings } from './AyahPlayer';
-import { ayahsOfPage, loadedPage, MushafPage, preparePage, type PageRoom } from './MushafPage';
+import { askForMeanings, useMeanings, withoutMeaning } from '../../meanings/store';
+import { ayahsOfPage, loadedPage, MushafPage, preparePage, type PageRoom, type TappedWord } from './MushafPage';
 import { SurahPickerSheet } from './SurahPickerSheet';
 
 interface MushafViewProps {
@@ -26,6 +27,7 @@ interface MushafViewProps {
   onPracticeRange: (range: AyahRange) => void;
   audio: AudioSettings;
   onAudioChange: (patch: Partial<AudioSettings>) => void;
+  meaningLang: 'en' | 'bn';
 }
 
 const LAST_PAGE_KEY = 'quran-scribe-mushaf-page';
@@ -51,6 +53,7 @@ export function showInMushaf(ayah: AyahRef, page: number): void {
     // Without storage it opens where it was.
   }
   remember('mushaf.selected', ayah);
+  remember('mushaf.word', null);
   remember('mushaf.covered', false);
 }
 
@@ -67,13 +70,15 @@ const sameAyah = (a: AyahRef | null, b: AyahRef | null) => a?.surah === b?.surah
 const onPage = (page: number, ayah: AyahRef) => ayahsOfPage(loadedPage(page)).some((a) => sameAyah(a, ayah));
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: MushafViewProps) {
+export function MushafView({ surahs, onPracticeRange, audio, onAudioChange, meaningLang }: MushafViewProps) {
   const [pageNum, setPageNum] = useState(lastPage);
   const around = useDeferredValue(pageNum);
   /** Goes up when a page has loaded, because its surah names and ayahs are then known. */
   const [, setLoaded] = useState(0);
   const [covered, setCovered] = useRemembered('mushaf.covered', false);
   const [selected, setSelected] = useRemembered<AyahRef | null>('mushaf.selected', null);
+  /** The word of the selected ayah that was tapped. */
+  const [word, setWord] = useRemembered<TappedWord | null>('mushaf.word', null);
   const [hidden, setHidden] = useState(false);
   const [tips, setTips] = useState(knownTips);
   const [goToOpen, setGoToOpen] = useState(false);
@@ -414,10 +419,37 @@ export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: Mu
 
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
+  const wordRef = useRef(word);
+  wordRef.current = word;
+  // The same word again closes the bar. Another word of the same ayah shows its own meaning.
   const onWord = useCallback(
-    (ayah: AyahRef) => setSelected(sameAyah(selectedRef.current, ayah) ? null : ayah),
-    [setSelected]
+    (ayah: AyahRef, tapped: TappedWord | null) => {
+      const same = sameAyah(selectedRef.current, ayah);
+      const close = same && (!tapped || wordRef.current?.index === tapped.index);
+      setSelected(close ? null : ayah);
+      setWord(close ? null : tapped);
+    },
+    [setSelected, setWord]
   );
+  const tapped = selected ? word : null;
+  const meanings = useMeanings(tapped ? selected!.surah : null, tapped ? selected!.ayah : null, meaningLang);
+  const meaning = tapped ? meanings.of(tapped.index) : null;
+  const markedWord = selected && tapped ? `${selected.surah}:${selected.ayah}:${tapped.index}` : null;
+
+  // A tap also tries again what could not be loaded before.
+  useEffect(() => {
+    if (markedWord && selectedRef.current) void askForMeanings(selectedRef.current, meaningLang);
+  }, [markedWord, meaningLang]);
+
+  // The bar never lies on the word it speaks of.
+  useEffect(() => {
+    if (!markedWord) return;
+    const at = trackRef.current?.querySelector('.is-current .is-tapped')?.getBoundingClientRect();
+    const bar = shellRef.current?.querySelector('.mushaf-selected-banner')?.getBoundingClientRect();
+    if (at && bar && at.bottom > bar.top - 8 && at.top < bar.bottom) {
+      window.scrollBy({ top: at.bottom - bar.top + 8, behavior: calm() ? 'instant' : 'smooth' });
+    }
+  }, [markedWord, meaning?.text]);
 
   const tip = hidden
     ? tips.includes('t')
@@ -535,6 +567,7 @@ export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: Mu
                     surahs={surahs}
                     covered={covered}
                     marked={marked}
+                    markedWord={markedWord}
                     onWord={onWord}
                     onLoaded={onLoaded}
                   />
@@ -552,6 +585,25 @@ export function MushafView({ surahs, onPracticeRange, audio, onAudioChange }: Mu
 
       {selected ? (
         <div className="mushaf-selected-banner" data-testid="mushaf-selected">
+          {tapped && (
+            <p className="mushaf-banner-word" role="status" data-testid="mushaf-word">
+              {/* On a covered page the word itself stays hidden; its meaning is the clue. */}
+              {!covered && (
+                <bdi className="mushaf-banner-arabic" dir="rtl" lang="ar">
+                  {tapped.text}
+                </bdi>
+              )}
+              {meaning ? (
+                <span className="mushaf-banner-meaning" lang={meaningLang} dir="auto" translate="no" data-testid="mushaf-meaning">
+                  {meaning.text}
+                </span>
+              ) : (
+                <span className="word-bubble-note" data-testid="mushaf-meaning-missing">
+                  {withoutMeaning(meanings.status)}
+                </span>
+              )}
+            </p>
+          )}
           {nameOf(selected)}
           <span className="mushaf-banner-actions">
             <button type="button" className="btn btn-sm" data-testid="mushaf-listen-ayah" onClick={() => listenFrom(selected)}>

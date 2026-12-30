@@ -4,7 +4,64 @@ import { expect, type Page, type Request } from '@playwright/test';
 import { partsFor, solution } from '../src/compose/index';
 import type { ComposeLevel, WordUnit } from '../src/types';
 
+export interface FakeMeanings {
+  /** Requests as "language surah page", such as "en 112 1". */
+  asked: string[];
+  /** Invented meanings, by "surah:ayah:word" with the word counted from 1. The rest are "meaning 1" and so on. */
+  texts: Record<string, string>;
+  /** Ayahs, such as "112:1", that come back with a word missing. */
+  broken: string[];
+  fail: boolean;
+}
+
+const answered = new WeakSet<object>();
+/** One word of the source covers two of the app's words here (manifest.json, wordUnitSplits). */
+const JOINED: Record<string, number> = { '2:181': 2, '8:6': 3, '13:37': 7, '37:130': 2 };
+
+/** Answer the server of the word meanings inside the test, in its own form and with invented meanings. */
+export async function fakeMeanings(page: Page, start: Partial<FakeMeanings> = {}): Promise<FakeMeanings> {
+  const state: FakeMeanings = { asked: [], texts: {}, broken: [], fail: false, ...start };
+  answered.add(page.context());
+  await page.context().route(/api\.quran\.com/, async (route) => {
+    const url = new URL(route.request().url());
+    const surah = Number(url.pathname.split('/').pop());
+    const size = Number(url.searchParams.get('per_page'));
+    const at = Number(url.searchParams.get('page'));
+    const lang = url.searchParams.get('language')!;
+    state.asked.push(`${lang} ${surah} ${at}`);
+    const file = resolve(process.cwd(), `public/data/ayahs/${String(surah).padStart(3, '0')}.json`);
+    const ayahs = state.fail ? [] : (JSON.parse(readFileSync(file, 'utf8')) as WordUnit[][]);
+    const verses = ayahs.slice((at - 1) * size, at * size).map((units, i) => {
+      const key = `${surah}:${(at - 1) * size + i + 1}`;
+      const texts = units.map((u) => u.h ?? u.u);
+      if (key in JOINED) texts.splice(JOINED[key]!, 2, texts.slice(JOINED[key]!, JOINED[key]! + 2).join(' '));
+      if (state.broken.includes(key)) texts.pop();
+      const words = texts.map((text, w) => ({
+        position: w + 1,
+        char_type_name: 'word',
+        text_qpc_hafs: text,
+        translation: {
+          text: state.texts[`${key}:${w + 1}`] ?? `${lang === 'bn' ? 'অর্থ' : 'meaning'} ${w + 1}`,
+          language_name: lang === 'bn' ? 'bengali' : 'english',
+        },
+      }));
+      const end = { position: texts.length + 1, char_type_name: 'end', text_qpc_hafs: '1', translation: { text: '(1)', language_name: 'english' } };
+      return { verse_key: key, words: [...words, end] };
+    });
+    await route
+      .fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ verses }) })
+      .catch(() => {});
+  });
+  return state;
+}
+
+/** Word meanings that cannot be loaded, as for most tests. Everything must work without them. */
+export async function noMeanings(page: Page): Promise<void> {
+  if (!answered.has(page.context())) await fakeMeanings(page, { fail: true });
+}
+
 export async function openHome(page: Page): Promise<void> {
+  await noMeanings(page);
   const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   await page.goto(`/?e2e=${nonce}#skip-onboarding`);
   await expect(page.getByTestId('choose-surah')).toBeVisible();
