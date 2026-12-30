@@ -338,6 +338,8 @@ test.describe('only the missed words', () => {
     await by(page, 'missed-skip').click();
     await expect(by(page, 'check-status')).toBeVisible();
     await by(page, 'practise-missed').click();
+    // It opens once the earlier misses are read. Back before that leaves the finished practice.
+    await expect(by(page, 'missed-stage')).toBeVisible();
     await page.goBack();
     await expect(by(page, 'check-status')).toBeVisible();
     await by(page, 'check-next-btn').click();
