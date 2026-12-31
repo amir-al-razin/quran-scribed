@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, X } from 'lucide-react';
 import type { ComposeKey, ComposeLevel, Mark, TypedWord, WordUnit } from '../../types';
 import type { CueLanguage, FeedbackStyle } from '../../db';
@@ -314,23 +314,6 @@ export function LettersPractice({
     onEnter: canCheck ? onCheck : undefined,
   });
 
-  // The word being written never slips behind the keys or the top bar.
-  const heroRef = useRef<HTMLDivElement | null>(null);
-  const lengthHere = safeTyped[safeActiveIdx]?.keys.length ?? 0;
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      const word = heroRef.current?.querySelector('.compose-word.is-active')?.getBoundingClientRect();
-      const dock = heroRef.current?.parentElement?.querySelector('.kb-dock')?.getBoundingClientRect();
-      if (!word || !dock || dock.left >= word.right) return;
-      const top = (document.querySelector('.practice-topbar')?.getBoundingClientRect().bottom ?? 0) + 8;
-      // Room for the line with the parts below it.
-      const under = word.bottom + 44 - dock.top;
-      const by = under > 0 ? under : word.top < top ? word.top - top : 0;
-      if (by !== 0) window.scrollBy({ top: by, behavior: 'instant' });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [safeActiveIdx, lengthHere, safeTyped.length]);
-
   const displayCount = safeTyped.length;
   const activeWordExpected = words[dueIdx];
   const isActiveInCurrentPart = dueIdx >= currentPart.fromWord && dueIdx < currentPart.toWord;
@@ -343,6 +326,74 @@ export function LettersPractice({
     isActiveInCurrentPart &&
     hintedWords.includes(dueIdx) &&
     dismissedHintWord !== safeActiveIdx;
+
+  const heroRef = useRef<HTMLDivElement | null>(null);
+  const cueRef = useRef<HTMLButtonElement | null>(null);
+  const wordsRef = useRef<HTMLDivElement | null>(null);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const spacedRef = useRef<HTMLElement | null>(null);
+
+  /**
+   * On the first line the hint has its place above the writing. Further down, room opens above the
+   * line being written: the lines before it move up, the word and the keys stay where they are.
+   */
+  const placeHint = useCallback(() => {
+    const box = wordsRef.current;
+    const word = box?.querySelector<HTMLElement>('.compose-word.is-active');
+    const first = box?.firstElementChild as HTMLElement | null | undefined;
+    if (!word || !first) return;
+    const strip = stripRef.current;
+    const before = word.getBoundingClientRect().top;
+    const below = word.offsetTop > first.offsetTop + first.offsetHeight / 2;
+    if (spacedRef.current !== word) spacedRef.current?.style.removeProperty('margin-top');
+    spacedRef.current = word;
+    if (strip && below) {
+      strip.classList.add('is-beside');
+      word.style.marginTop = `${strip.offsetHeight + 4}px`;
+      const slot = strip.parentElement!.getBoundingClientRect();
+      const at = word.getBoundingClientRect();
+      const left = at.left + at.width / 2 - slot.left - strip.offsetWidth / 2;
+      strip.style.top = `${at.top - slot.top - strip.offsetHeight - 4}px`;
+      strip.style.left = `${Math.max(0, Math.min(slot.width - strip.offsetWidth, left))}px`;
+    } else {
+      word.style.removeProperty('margin-top');
+      strip?.classList.remove('is-beside');
+      strip?.removeAttribute('style');
+    }
+    const moved = word.getBoundingClientRect().top - before;
+    if (moved !== 0) window.scrollBy({ top: moved, behavior: 'instant' });
+  }, []);
+
+  useLayoutEffect(placeHint, [placeHint, isActiveHintVisible, onlyMeaning, activeMeaning, safeActiveIdx, safeTyped]);
+
+  useEffect(() => {
+    const box = wordsRef.current;
+    if (!isActiveHintVisible || !box) return;
+    const watch = new ResizeObserver(placeHint);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [isActiveHintVisible, placeHint]);
+
+  // The word being written, and its hint, never slip behind the keys or the top bar.
+  const lengthHere = safeTyped[safeActiveIdx]?.keys.length ?? 0;
+  const cueStays = !!together?.cueOpen;
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const hero = heroRef.current;
+      const word = hero?.querySelector('.compose-word.is-active')?.getBoundingClientRect();
+      const dock = hero?.parentElement?.querySelector('.kb-dock')?.getBoundingClientRect();
+      if (!hero || !word || !dock) return;
+      const beside = dock.left >= hero.getBoundingClientRect().right - 1;
+      const bar = document.querySelector('.practice-topbar')?.getBoundingClientRect().bottom ?? 0;
+      const top = bar + (cueStays && !beside ? (cueRef.current?.offsetHeight ?? 0) : 0) + 8;
+      // Room for the line with the parts below it.
+      const under = word.bottom + 44 - (beside ? window.innerHeight : dock.top);
+      const from = Math.min(word.top, stripRef.current?.getBoundingClientRect().top ?? word.top);
+      const by = under > 0 ? under : from < top ? Math.max(from - top, under) : 0;
+      if (by !== 0) window.scrollBy({ top: by, behavior: 'instant' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [safeActiveIdx, lengthHere, safeTyped.length, hintOpenTick, cueStays]);
 
   const hasSettledWord = useMemo(() => {
     if (feedbackStyle !== 'guided') return false;
@@ -374,13 +425,25 @@ export function LettersPractice({
   const showFullAutoMarksTip =
     level === 'full' && !hasSeenFullAutoMarksTip && hasSettledAutoSignWord;
 
-  const cueIsLong = ((enCue?.length ?? 0) + (bnCue?.length ?? 0)) > 160;
+  const cueText = (cueLang === 'bn' ? bnCue : enCue) ?? '';
+  const [cueIsLong, setCueIsLong] = useState(false);
+  const cueShown = !together || together.cueOpen;
+  useLayoutEffect(() => {
+    const line = cueRef.current?.querySelector('.cue-line-en, .cue-line-bn');
+    if (!line) return;
+    const measure = () =>
+      setCueIsLong(line.scrollHeight > parseFloat(getComputedStyle(line).lineHeight) * (together ? 4 : 2) + 2);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(line);
+    return () => watch.disconnect();
+  }, [cueText, cueShown, !together]);
   const partPct = parts.length > 0 ? Math.round(((safePartIdx + 1) / parts.length) * 100) : 100;
 
   return (
     <div className="letters-stage" data-testid="letters-stage">
       {/* Cue near the top, answer line close to the keys */}
-      <div className="compose-hero" ref={heroRef}>
+      <div className={`compose-hero ${together ? 'is-together' : ''}`} ref={heroRef}>
         <div className="compose-cue-top">
           {together && (
             <div className="together-head" data-testid="together-head">
@@ -393,7 +456,8 @@ export function LettersPractice({
               </button>
             </div>
           )}
-          {(!together || together.cueOpen) && <button
+          {cueShown && <button
+            ref={cueRef}
             type="button"
             className={`cue-group ${cueExpanded ? '' : 'is-collapsed'}`}
             onClick={() => cueIsLong && setCueExpanded((v) => !v)}
@@ -438,8 +502,9 @@ export function LettersPractice({
         </div>
 
         <div className="compose-answer-bottom">
-          {/* Dedicated quiet hint area above the writing line. Always reserves its height
-              so the keyboard and writing line never jump when a hint opens or closes. */}
+          {/* Dedicated quiet hint area above the first writing line. Always reserves its height
+              so the keyboard and writing line never jump when a hint opens or closes.
+              Further down the hint moves to the line being written (placeHint). */}
           <div
             className="compose-hint-slot"
             aria-live="polite"
@@ -447,7 +512,7 @@ export function LettersPractice({
             data-testid="compose-hint-slot"
           >
             {isActiveHintVisible && activeWordExpected && (
-              <div className="compose-hint-strip" data-testid="compose-hint-strip">
+              <div className="compose-hint-strip" ref={stripRef} data-testid="compose-hint-strip">
                 <span className="compose-hint-label">Hint</span>
                 {onlyMeaning ? (
                   <span className="compose-hint-meaning">
@@ -475,6 +540,7 @@ export function LettersPractice({
           </div>
 
           <div
+            ref={wordsRef}
             className={`compose-words ${sizeClass} ${!hasTyped ? 'is-start' : ''}`}
             data-testid="compose-words"
             dir="rtl"

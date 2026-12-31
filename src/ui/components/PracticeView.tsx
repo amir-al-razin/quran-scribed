@@ -871,21 +871,13 @@ export function PracticeView({
         while (nextTyped.length <= target) {
           nextTyped.push({ keys: [] });
         }
-        const parts = partsFor(words, settings.composeLevel);
-        let nextPart = currentItem.activePart ?? 0;
-        for (let p = 0; p < parts.length; p += 1) {
-          if (target >= parts[p]!.fromWord && target < parts[p]!.toWord) {
-            nextPart = p;
-            break;
-          }
-        }
         patch.typedWords = nextTyped;
         patch.activeWord = target;
-        patch.activePart = nextPart;
       }
+      // The keys may have been turned to another part, where the hint and the word have no place.
+      const part = partsFor(words, settings.composeLevel).findIndex((p) => target >= p.fromWord && target < p.toWord);
+      if (part >= 0) patch.activePart = part;
       setHintOpenTick((n) => n + 1);
-    } else {
-      setCueExpanded(true);
     }
 
     updateCurrentItem(patch);
@@ -2356,6 +2348,26 @@ export function PracticeView({
               <p className="muted" style={{ margin: 0, fontSize: '0.8125rem' }}>{joiningNote}</p>
             )}
 
+            {prevTail && (
+              <div className="stack-xs" style={{ alignItems: 'center' }}>
+                <span className="muted" style={{ fontSize: '0.75rem' }}>{prevLabel}</span>
+                <div className="ar-text" style={{ fontSize: '1.5rem', opacity: 0.72 }}>{prevTail}</div>
+              </div>
+            )}
+
+            {activeInput === 'canvas' && !settings.hasSeenHandwritingTip && (
+              <p className="write-inline-tip" data-testid="handwriting-tip">
+                {settings.inputMode === 'stylus-only'
+                  ? 'Write with your stylus. Your finger scrolls.'
+                  : 'Write with your finger or a stylus. Two fingers scroll.'}
+              </p>
+            )}
+
+            {paperError && <div className="notice notice-warn" role="alert">{paperError}</div>}
+            {paperNotice && <div className="notice" role="status">{paperNotice}</div>}
+          </div>
+
+          <div className="write-main-col">
             {(hintedWords.length > 0 || hintedMeaning !== undefined) && (
               <div
                 className="compose-hint-strip is-inline"
@@ -2380,26 +2392,6 @@ export function PracticeView({
               </div>
             )}
 
-            {prevTail && (
-              <div className="stack-xs" style={{ alignItems: 'center' }}>
-                <span className="muted" style={{ fontSize: '0.75rem' }}>{prevLabel}</span>
-                <div className="ar-text" style={{ fontSize: '1.5rem', opacity: 0.72 }}>{prevTail}</div>
-              </div>
-            )}
-
-            {activeInput === 'canvas' && !settings.hasSeenHandwritingTip && (
-              <p className="write-inline-tip" data-testid="handwriting-tip">
-                {settings.inputMode === 'stylus-only'
-                  ? 'Write with your stylus. Your finger scrolls.'
-                  : 'Write with your finger or a stylus. Two fingers scroll.'}
-              </p>
-            )}
-
-            {paperError && <div className="notice notice-warn" role="alert">{paperError}</div>}
-            {paperNotice && <div className="notice" role="status">{paperNotice}</div>}
-          </div>
-
-          <div className="write-main-col">
             {activeInput === 'paper' && pendingCrop ? (
               <PaperCropEditor
                 source={pendingCrop}
