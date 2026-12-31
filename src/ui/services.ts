@@ -126,8 +126,14 @@ export const {
   MAX_MINUTES,
   normalizeMinutes,
   WritingClock,
+  PracticeClock,
+  mergePracticeTimes,
+  parsePracticeTimes,
+  practiceTotals,
+  weekStartMs,
 } = realLearning;
 
+export type { PracticeTime, Totals } from '../learning/practice-time';
 export type { PlanDay, PlanKind, StudyPlan } from '../learning/plan';
 export type { AyahState, SurahMap } from '../learning/quran-map';
 export type { AyahFacts } from '../learning/ayahs';

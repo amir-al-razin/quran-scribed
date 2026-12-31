@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { Attempt, AyahRange, ComposeLevel, Ink, TypedWord, WordResult } from '../types';
-import { newCard, parsePlan, portionsWithin, withoutUnwritten, wroteAyah, type LearningCard, type StudyPlan } from '../ui/services';
+import { newCard, parsePlan, portionsWithin, withoutUnwritten, wroteAyah, type LearningCard, type PracticeTime, type StudyPlan } from '../ui/services';
 import type { PlaySpeed, RepeatCount } from '../audio/player';
 import { DEFAULT_RECITER, normalizeReciter, type ReciterId } from '../audio/reciters';
 
@@ -268,6 +268,7 @@ class QuranScribedDB extends Dexie {
   drafts!: Table<PracticeDraft, DraftSlot>;
   inkSnapshots!: Table<InkSnapshot, string>;
   plans!: Table<StudyPlan, 'active'>;
+  practiceTimes!: Table<PracticeTime, string>;
 
   constructor() {
     // Keep database name "quran-scribed" so existing users never lose practice history or drafts.
@@ -332,6 +333,9 @@ class QuranScribedDB extends Dexie {
     this.version(5)
       .stores({ plans: 'id' })
       .upgrade((tx) => scheduleOnlyWritten(tx.table('cards'), tx.table('attempts')));
+
+    // Version 6: active practice time by local day. Only a new table; nothing is worked out for the past.
+    this.version(6).stores({ practiceTimes: 'id' });
   }
 }
 
@@ -363,6 +367,33 @@ export async function getPlan(): Promise<StudyPlan | null> {
 export async function savePlan(plan: StudyPlan | null): Promise<void> {
   if (plan) await db.plans.put(plan);
   else await db.plans.delete('active');
+}
+
+const DEVICE_KEY = 'quran-scribe-time-device';
+let device: string | null = null;
+
+/** A random name for this device. It only keeps its practice time apart from that of a restored backup. */
+function deviceId(): string {
+  if (device) return device;
+  const fresh = Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+  try {
+    device = window.localStorage.getItem(DEVICE_KEY) ?? fresh;
+    window.localStorage.setItem(DEVICE_KEY, device);
+  } catch {
+    device = fresh;
+  }
+  return device;
+}
+
+/** Add practice time to the days it belongs to. */
+export async function addPracticeTime(times: ReadonlyMap<string, number>): Promise<void> {
+  await db.transaction('rw', db.practiceTimes, async () => {
+    for (const [day, ms] of times) {
+      const id = `${deviceId()}:${day}`;
+      const old = await db.practiceTimes.get(id);
+      await db.practiceTimes.put({ id, day, ms: (old?.ms ?? 0) + Math.round(ms) });
+    }
+  });
 }
 
 /** Settings that are gone. They are still found on devices and in backups, and simply left out. */

@@ -46,5 +46,7 @@ export { MAX_MINUTES, newBeside, normalizeMinutes, pickRevision, portionsOf, set
 export type { DaySet, LoadChoice } from './day-load';
 export { paceOf, rangeMs, START_MS_PER_LETTER, WritingClock } from './pace';
 export type { Pace } from './pace';
+export { mergePracticeTimes, parsePracticeTimes, PracticeClock, practiceTotals, weekStartMs } from './practice-time';
+export type { PracticeTime, Totals } from './practice-time';
 export { lookAhead, lookAheadSteps } from './look-ahead';
 export type { PlanDay, PlanKind, StudyPlan } from './plan';

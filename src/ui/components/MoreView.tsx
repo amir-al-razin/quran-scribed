@@ -22,10 +22,13 @@ import {
 } from '../../db';
 import {
   exportBackup,
+  mergePracticeTimes,
   parseBackup,
+  parsePracticeTimes,
   parsePlan,
   SOURCES,
   type BackupFile,
+  type PracticeTime,
   type JsonObject,
   type StudyPlan,
 } from '../services';
@@ -60,6 +63,7 @@ interface PendingImport {
   incomingWordStats: WordStat[];
   incomingInk: InkSnapshot[];
   incomingPlan: StudyPlan | null;
+  incomingTimes: PracticeTime[];
 }
 
 /** Pages opened in the mushaf are kept as well. Only a real download is worth offering to remove. */
@@ -245,6 +249,8 @@ export function MoreView({
       };
       const savedPlan = await getPlan();
       if (savedPlan) extras.plan = savedPlan as unknown as JsonObject;
+      const practiceTimes = await db.practiceTimes.toArray();
+      if (practiceTimes.length > 0) extras.practiceTimes = practiceTimes as unknown as JsonObject[];
       if (settings.includeInkInBackup) {
         const inkSnapshots = await db.inkSnapshots.toArray();
         extras.inkSnapshots = inkSnapshots as unknown as JsonObject[];
@@ -295,6 +301,7 @@ export function MoreView({
         incomingWordStats,
         incomingInk,
         incomingPlan: parsePlan(rawExtras.plan),
+        incomingTimes: parsePracticeTimes(rawExtras.practiceTimes),
       });
     } catch (err) {
       setBackupError(err instanceof Error ? err.message : 'This is not a backup of Quran Scribe. Nothing was changed.');
@@ -327,7 +334,7 @@ export function MoreView({
 
   const handleConfirmImport = async (mode: 'merge' | 'replace') => {
     if (!pendingImport) return;
-    const { file, incomingWordStats, incomingInk, incomingPlan } = pendingImport;
+    const { file, incomingWordStats, incomingInk, incomingPlan, incomingTimes } = pendingImport;
     const nextSettings =
       file.settings && Object.keys(file.settings).length > 0
         ? {
@@ -346,7 +353,7 @@ export function MoreView({
 
     await db.transaction(
       'rw',
-      [db.settings, db.cards, db.attempts, db.wordStats, db.inkSnapshots, db.plans],
+      [db.settings, db.cards, db.attempts, db.wordStats, db.inkSnapshots, db.plans, db.practiceTimes],
       async () => {
         if (mode === 'replace') {
           await Promise.all([
@@ -355,6 +362,7 @@ export function MoreView({
             db.wordStats.clear(),
             db.inkSnapshots.clear(),
             db.plans.clear(),
+            db.practiceTimes.clear(),
           ]);
         }
         // Merging never replaces a plan the user is following here.
@@ -364,6 +372,7 @@ export function MoreView({
         if (file.attempts.length > 0) await db.attempts.bulkPut(file.attempts);
         if (incomingWordStats.length > 0) await db.wordStats.bulkPut(incomingWordStats);
         if (incomingInk.length > 0) await db.inkSnapshots.bulkPut(incomingInk);
+        await db.practiceTimes.bulkPut(mergePracticeTimes(await db.practiceTimes.toArray(), incomingTimes));
         // A backup of an older version may also schedule ayahs that were never written.
         await scheduleOnlyWritten(db.cards, db.attempts);
       }

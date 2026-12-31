@@ -115,6 +115,7 @@ import {
 import { isNativeAndroid } from '../utils/platform';
 import { pickPaperPhotoNative } from '../utils/media';
 import { askForMeanings, meaningsNow, useMeanings, withoutMeaning } from '../../meanings/store';
+import { usePracticeTime } from '../utils/practiceTime';
 import { AyahPlayer } from './AyahPlayer';
 import { BottomSheet } from './BottomSheet';
 import { ConfirmSheet } from './ConfirmSheet';
@@ -576,6 +577,7 @@ export function PracticeView({
     activeInput !== 'paper' &&
     !(currentItem.ordering && activeInput === 'letters') &&
     !currentItem.firstResults;
+  usePracticeTime();
   useEffect(() => {
     if (!isWriting) return;
     const touch = () => clock.touch(atHandRef.current, performance.now());

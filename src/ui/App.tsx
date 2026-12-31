@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { BarChart3, BookOpen, Home, Keyboard, Settings } from 'lucide-react';
-import type { Attempt, AyahRange, SurahMeta } from '../types';
+import type { Attempt, AyahRange, AyahRef, SurahMeta } from '../types';
 import {
   atWhatIsLeft,
   clearDraft,
@@ -363,6 +363,12 @@ export function App() {
     if (PARENT[tab] === id) leaveSub(() => setTab(id));
     else leaveSub(() => setTab(recall<TabId | null>(`sub.${id}`, null) ?? id));
   };
+
+  const openInMushaf = (ayah: AyahRef, page: number) =>
+    leaveSub(() => {
+      showInMushaf(ayah, page);
+      setTab('mushaf');
+    });
 
   useEffect(() => {
     if (settings.theme !== 'system') return;
@@ -907,6 +913,8 @@ export function App() {
                   setSurahShown(n);
                   setTab('surah');
                 }}
+                translation={settings.cueLang}
+                onOpenMushaf={openInMushaf}
               />
             )}
 
@@ -923,12 +931,7 @@ export function App() {
                 audio={settings}
                 onBack={() => leaveSub(() => setTab('progress'))}
                 onPractise={(range) => leaveSub(() => practiseHere(range))}
-                onOpenMushaf={(ayah, page) =>
-                  leaveSub(() => {
-                    showInMushaf(ayah, page);
-                    setTab('mushaf');
-                  })
-                }
+                onOpenMushaf={openInMushaf}
                 onRemovePortion={(card) => void handleRemovePortion(card)}
               />
             )}

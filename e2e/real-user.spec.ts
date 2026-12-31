@@ -127,5 +127,5 @@ test('settings show plain credits, privacy and a way to report a problem', async
   await page.getByRole('link', { name: 'Read: Privacy' }).click();
   await expect(page.getByRole('heading', { name: 'Privacy', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Back to Quran Scribe' }).click();
-  await expect(page.locator('.app-shell, .onboarding').first()).toBeVisible();
+  await expect(page.locator('.app-shell, .onb-screen').first()).toBeVisible();
 });

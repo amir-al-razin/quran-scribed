@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
-import type { Attempt, SurahMeta } from '../../types';
+import type { Attempt, AyahRef, SurahMeta } from '../../types';
+import type { CueLanguage } from '../../db';
 import { ENOUGH_AYAHS, quranMap, remembered, STRONG_DAYS, type LearningCard, type SurahMap } from '../services';
 import { countOf, surahName } from '../utils/planText';
 import { recall, remember } from '../utils/viewState';
+import { PracticeTotals } from './PracticeTotals';
 
 interface ProgressViewProps {
   surahs: SurahMeta[];
@@ -17,6 +19,8 @@ interface ProgressViewProps {
   startLabel: string;
   onStart: () => void;
   onOpenSurah: (surah: number) => void;
+  translation: CueLanguage;
+  onOpenMushaf: (ayah: AyahRef, page: number) => void;
 }
 
 const SHOWN = 4;
@@ -97,7 +101,7 @@ function describe(s: SurahMap, name: string): string {
   return `${name}: ${parts.join(', ')}`;
 }
 
-export function ProgressView({ surahs, attempts, cards, begun, waiting, longestWait, startLabel, onStart, onOpenSurah }: ProgressViewProps) {
+export function ProgressView({ surahs, attempts, cards, begun, waiting, longestWait, startLabel, onStart, onOpenSurah, translation, onOpenMushaf }: ProgressViewProps) {
   // Counting again every minute is enough for what becomes due.
   const minute = Math.floor(Date.now() / 60_000);
   const map = useMemo(
@@ -227,6 +231,8 @@ export function ProgressView({ surahs, attempts, cards, begun, waiting, longestW
           )}
         </section>
       )}
+
+      <PracticeTotals attempts={attempts} surahs={surahs} lang={translation} onOpenMushaf={onOpenMushaf} />
     </div>
   );
 }

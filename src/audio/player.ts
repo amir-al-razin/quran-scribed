@@ -239,6 +239,14 @@ export function adjust(patch: Partial<Pick<PlayOptions, 'reciter' | 'speed' | 'r
   else void start(state.turn);
 }
 
+/** Tell when a recitation begins and stops to sound, whoever started it. Returns how to stop asking. */
+export function onSound(tell: (on: boolean) => void): () => void {
+  const listener = () => tell(state.status === 'playing');
+  listener();
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 export function usePlayer(owner: string): PlayerState {
   const current = useSyncExternalStore(
     (l) => {
