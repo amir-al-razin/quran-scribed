@@ -1,9 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Delete, Keyboard } from 'lucide-react';
 import type { ComposeKey } from '../../types';
 import type { CueLanguage } from '../../db';
 import { hapticTick } from '../utils/haptics';
+import {
+  chooseCols,
+  computeKeyboardLayout,
+  useDesktopShortcuts,
+  useViewportWidth,
+  type PositionalKeyMap,
+} from '../utils/letterKeys';
 import { MARK_SHAPES, YA_DOTS } from './markShapes';
+
+export { chooseCols };
 
 interface LetterKeyboardProps {
   keys: ComposeKey[];
@@ -19,6 +28,10 @@ interface LetterKeyboardProps {
   checkLabel?: string;
   highlightKeyId?: string | null;
   highlightCheck?: boolean;
+  /** Desktop-only shortcut corner badges (shown via CSS media query). */
+  shortcutMap?: PositionalKeyMap;
+  /** Brief pressed feedback triggered by a physical key press. */
+  physicalPress?: { id: string; tick: number } | null;
 }
 
 const MARK_SCALE = 56 / 2048;
@@ -57,17 +70,6 @@ function YaDots() {
   );
 }
 
-export function chooseCols(count: number, containerWidth = 360): number {
-  if (count <= 6) return Math.max(1, count);
-  if (count <= 8) return 4;
-  if (count <= 10) return 5;
-  if (count <= 12) return 6;
-  // 13 or 14 keys: avoid a lone orphan key in a third row.
-  // At >= 352px wide, 7 columns with 4px gap keeps every key >= 44px in 2 balanced rows (7+6, 7+7).
-  // On very narrow screens (e.g. 320px), 5 columns yields balanced 5+5+3 or 5+5+4 rows >= 52px wide.
-  return containerWidth >= 352 ? 7 : 5;
-}
-
 export function LetterKeyboard({
   keys,
   cueLang,
@@ -82,8 +84,11 @@ export function LetterKeyboard({
   checkLabel = 'Check',
   highlightKeyId = null,
   highlightCheck = false,
+  shortcutMap,
+  physicalPress = null,
 }: LetterKeyboardProps) {
   const [pressedId, setPressedId] = useState<string | null>(null);
+  const pressTimerRef = useRef<number | null>(null);
   const lastPointerDownAt = useRef<Record<string, number>>({});
   const repeatDelayRef = useRef<number | null>(null);
   const repeatIntervalRef = useRef<number | null>(null);
@@ -93,6 +98,32 @@ export function LetterKeyboard({
   onBackspaceRepeatRef.current = onBackspaceRepeat;
   const canBackspaceRef = useRef(canBackspace);
   canBackspaceRef.current = canBackspace;
+
+  const flashPressed = (id: string, ms = 100) => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    setPressedId(id);
+    pressTimerRef.current = window.setTimeout(() => {
+      pressTimerRef.current = null;
+      setPressedId((cur) => (cur === id ? null : cur));
+    }, ms);
+  };
+
+  useEffect(() => {
+    if (!physicalPress) return;
+    flashPressed(physicalPress.id, 100);
+  }, [physicalPress]);
+
+  useEffect(() => {
+    return () => {
+      if (pressTimerRef.current !== null) {
+        window.clearTimeout(pressTimerRef.current);
+        pressTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const stopBackspaceRepeat = () => {
     if (repeatDelayRef.current !== null) {
@@ -134,22 +165,12 @@ export function LetterKeyboard({
     }
     return false;
   };
-  const [viewportW, setViewportW] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 360
+  const viewportW = useViewportWidth();
+  const desktopShortcuts = useDesktopShortcuts();
+  const { letters, marks, letterCols, markCols } = useMemo(
+    () => computeKeyboardLayout(keys, viewportW),
+    [keys, viewportW]
   );
-
-  useEffect(() => {
-    const onResize = () => setViewportW(window.innerWidth);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  const letters = keys.filter((k) => k.kind === 'letter');
-  const marks = keys.filter((k) => k.kind === 'mark');
-  const letterCols = chooseCols(letters.length, viewportW);
-  const oneRowMarks = viewportW >= 352 ? 7 : 6;
-  const markCols =
-    marks.length <= oneRowMarks ? Math.max(1, marks.length) : chooseCols(marks.length, viewportW);
 
   const keyAriaName = (k: ComposeKey): string => {
     if (cueLang === 'bn') return k.name.bn;
@@ -158,8 +179,7 @@ export function LetterKeyboard({
 
   const triggerKey = (k: ComposeKey) => {
     hapticTick(haptics, 'tap');
-    setPressedId(k.id);
-    window.setTimeout(() => setPressedId((cur) => (cur === k.id ? null : cur)), 80);
+    flashPressed(k.id, 80);
     onKey(k);
   };
 
@@ -175,6 +195,7 @@ export function LetterKeyboard({
               const isPressed = pressedId === k.id;
               const isGuided = highlightKeyId === k.id;
               const isYa = k.id === 'L:ي';
+              const shortcut = desktopShortcuts ? shortcutMap?.idToShortcut.get(k.id) : undefined;
               return (
                 <button
                   key={k.id}
@@ -189,6 +210,7 @@ export function LetterKeyboard({
                   aria-label={keyAriaName(k)}
                   data-key-id={k.id}
                   data-key-kind="letter"
+                  data-shortcut={shortcut}
                   data-guided-next={isGuided ? 'true' : undefined}
                   onPointerDown={(e) => {
                     e.preventDefault();
@@ -200,6 +222,11 @@ export function LetterKeyboard({
                     if (e.detail === 0) triggerKey(k);
                   }}
                 >
+                  {shortcut && (
+                    <span className="kb-key-badge" aria-hidden="true">
+                      {shortcut.toUpperCase()}
+                    </span>
+                  )}
                   <span className="kb-letter-glyph-wrap" aria-hidden="true">
                     {isYa && <YaDots />}
                     <span className="kb-letter-glyph">{k.label}</span>
@@ -212,11 +239,12 @@ export function LetterKeyboard({
 
         {marks.length > 0 && (
           <div
-            className="kb-grid"
+            className={`kb-grid is-marks${markCols > 7 ? ' is-wide-marks' : ''}`}
             style={{ gridTemplateColumns: `repeat(${markCols}, minmax(0, 1fr))` }}
           >
             {marks.map((k) => {
               const isPressed = pressedId === k.id;
+              const shortcut = desktopShortcuts ? shortcutMap?.idToShortcut.get(k.id) : undefined;
               return (
                 <button
                   key={k.id}
@@ -225,6 +253,7 @@ export function LetterKeyboard({
                   aria-label={keyAriaName(k)}
                   data-key-id={k.id}
                   data-key-kind="mark"
+                  data-shortcut={shortcut}
                   onPointerDown={(e) => {
                     e.preventDefault();
                     markPointerDown(k.id);
@@ -235,6 +264,11 @@ export function LetterKeyboard({
                     if (e.detail === 0) triggerKey(k);
                   }}
                 >
+                  {shortcut && (
+                    <span className="kb-key-badge" aria-hidden="true">
+                      {shortcut.toUpperCase()}
+                    </span>
+                  )}
                   <MarkSign id={k.id} />
                 </button>
               );
@@ -314,8 +348,8 @@ export function LetterKeyboard({
 
         <div className="kb-check-row">
           <span className="kb-desktop-hint">
-            <Keyboard size={15} strokeWidth={1.6} aria-hidden="true" />
-            <span>Type with your Arabic keyboard</span>
+            <Keyboard size={14} strokeWidth={1.6} aria-hidden="true" />
+            <span>Shown keys or Arabic · / hint · Enter check</span>
           </span>
           <button
             type="button"

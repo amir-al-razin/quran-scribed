@@ -1,10 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { ComposeKey, ComposeLevel, WordUnit } from '../../types';
 import type { CueLanguage, MissedDraft } from '../../db';
 import { checkWord, displayWordUnchecked, getAyah, hideParts, partsFor, wordText } from '../services';
 import { hapticTick } from '../utils/haptics';
-import { useLetterKeys } from '../utils/letterKeys';
+import {
+  computeKeyboardLayout,
+  isDesktopShortcutsActive,
+  isModalOpen,
+  isTextInputFocused,
+  useLetterKeys,
+  useViewportWidth,
+} from '../utils/letterKeys';
 import { AyahEnd, AyahEndText } from './AyahMark';
 import { LetterKeyboard } from './LetterKeyboard';
 
@@ -70,6 +77,8 @@ export function MissedWords({ surah, draft, lastAyah, several, wordsOf, level, c
   const ayah = at?.ayah ?? lastAyah;
   const words = wordsOf(ayah) as WordUnit[];
   const [before, setBefore] = useState<{ ayah: number; words: string[] } | null>(null);
+  const [physicalPress, setPhysicalPress] = useState<{ id: string; tick: number } | null>(null);
+  const viewportW = useViewportWidth();
 
   useEffect(() => {
     if (ayah < 2) return;
@@ -87,6 +96,10 @@ export function MissedWords({ surah, draft, lastAyah, several, wordsOf, level, c
     () => partsFor(words, level).find((p) => at && at.word >= p.fromWord && at.word < p.toWord)?.keys ?? [],
     [words, level, at?.word]
   );
+  const { positionalMap } = useMemo(
+    () => computeKeyboardLayout(keys, viewportW),
+    [keys, viewportW]
+  );
   // Of a very long ayah only the part around the word.
   const span = useMemo(
     () => hideParts(words).find((p) => at && at.word >= p.from && at.word < p.to) ?? { from: 0, to: words.length },
@@ -94,13 +107,42 @@ export function MissedWords({ surah, draft, lastAyah, several, wordsOf, level, c
   );
 
   const onKey = (key: ComposeKey) => onChange((now) => (now.shown ? now : { ...now, keys: [...now.keys, key.id] }));
+  const onPhysicalKey = useCallback((key: ComposeKey) => {
+    setPhysicalPress((prev) => ({ id: key.id, tick: (prev?.tick ?? 0) + 1 }));
+  }, []);
   const onBackspace = () => onChange((now) => (now.shown ? now : { ...now, keys: now.keys.slice(0, -1) }));
   const finish = () => {
     if (at && draft.keys.length > 0 && finishMissed(draft, words, level).shown) hapticTick(haptics, 'error');
     onChange((now) => finishMissed(now, wordsOf(now.queue[0]?.ayah ?? ayah), level));
   };
   const writing = !!at && !draft.shown;
-  useLetterKeys({ keys, haptics, onKey, onSpace: finish, onBackspace, onEnter: finish, off: !writing });
+  useLetterKeys({
+    keys,
+    positionalMap,
+    haptics,
+    onKey,
+    onPhysicalKey,
+    onSpace: finish,
+    onBackspace,
+    onEnter: draft.keys.length > 0 ? finish : undefined,
+    off: !writing,
+  });
+
+  // Enter continues past the revealed word or finishes the drill on desktop.
+  useEffect(() => {
+    if (writing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter') return;
+      if (!isDesktopShortcutsActive() || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTextInputFocused(e.target) || isModalOpen()) return;
+      if (e.target instanceof Element && e.target.closest('button, a, [role="button"]')) return;
+      e.preventDefault();
+      if (at) onChange(nextMissed);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [writing, at, onChange, onClose]);
 
   const blanks = new Set(draft.queue.filter((q) => q.ayah === ayah).map((q) => q.word));
   const wrote = draft.keys.length > 0 ? displayWordUnchecked(draft.keys) : '';
@@ -182,6 +224,8 @@ export function MissedWords({ surah, draft, lastAyah, several, wordsOf, level, c
           onCheck={finish}
           canBackspace={draft.keys.length > 0}
           canCheck={draft.keys.length > 0}
+          shortcutMap={positionalMap}
+          physicalPress={physicalPress}
         />
       ) : (
         <div className="read-bar">

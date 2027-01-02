@@ -12,7 +12,7 @@ import {
 } from '../services';
 import { endsMidSentence } from '../utils/format';
 import { hapticTick } from '../utils/haptics';
-import { useLetterKeys } from '../utils/letterKeys';
+import { computeKeyboardLayout, useLetterKeys, useViewportWidth } from '../utils/letterKeys';
 import { AyahMark } from './AyahMark';
 import { LetterKeyboard } from './LetterKeyboard';
 import { SmallAlifTip } from './SmallAlifTip';
@@ -74,6 +74,8 @@ interface LettersPracticeProps {
         })
   ) => void;
   onCheck: () => void;
+  /** Hint shortcut (`/` or `?`) on desktop. Missing when no hints remain. */
+  onHint?: () => void;
   /** Put the words in order instead. Missing where that makes no sense. */
   onOrder?: () => void;
   /** Nothing was ever written with letters, so say how it goes. */
@@ -118,6 +120,7 @@ export function LettersPractice({
   onDismissSmallAlifTip,
   onChange,
   onCheck,
+  onHint,
   onOrder,
   firstTime = false,
   expectedAt = (_, index) => index,
@@ -128,10 +131,16 @@ export function LettersPractice({
 }: LettersPracticeProps) {
   const [cueExpanded, setCueExpanded] = useState(false);
   const [dismissedHintWord, setDismissedHintWord] = useState<number | null>(null);
+  const [physicalPress, setPhysicalPress] = useState<{ id: string; tick: number } | null>(null);
+  const viewportW = useViewportWidth();
 
   const parts = useMemo(() => partsFor(words, level), [words, level]);
   const safePartIdx = Math.max(0, Math.min(parts.length - 1, activePart));
   const currentPart = parts[safePartIdx] ?? { fromWord: 0, toWord: words.length, keys: [] };
+  const { positionalMap } = useMemo(
+    () => computeKeyboardLayout(currentPart.keys, viewportW),
+    [currentPart.keys, viewportW]
+  );
 
   const safeTyped: TypedWord[] = typedWords.length > 0 ? typedWords : [{ keys: [] }];
   const safeActiveIdx = Math.max(0, Math.min(safeTyped.length - 1, activeWord));
@@ -305,13 +314,30 @@ export function LettersPractice({
     onChange({ activeWord: idx, activePart: partForWord(expectedAt(safeTyped, idx)) });
   };
 
+  const handlePhysicalKey = useCallback((key: ComposeKey) => {
+    setPhysicalPress((prev) => ({ id: key.id, tick: (prev?.tick ?? 0) + 1 }));
+  }, []);
+
+  const handlePrevPart = useCallback(() => {
+    if (safePartIdx > 0) showPart(safePartIdx - 1);
+  }, [safePartIdx, showPart]);
+
+  const handleNextPart = useCallback(() => {
+    if (safePartIdx < parts.length - 1) showPart(safePartIdx + 1);
+  }, [safePartIdx, parts.length, showPart]);
+
   useLetterKeys({
     keys: currentPart.keys,
+    positionalMap,
     haptics,
     onKey: handleKeyPress,
+    onPhysicalKey: handlePhysicalKey,
     onSpace: handleSpace,
     onBackspace: handleBackspace,
     onEnter: canCheck ? onCheck : undefined,
+    onHint,
+    onPrevPart: parts.length > 1 ? handlePrevPart : undefined,
+    onNextPart: parts.length > 1 ? handleNextPart : undefined,
   });
 
   const displayCount = safeTyped.length;
@@ -717,6 +743,8 @@ export function LettersPractice({
         onCheck={onCheck}
         canBackspace={canBackspace}
         canCheck={canCheck}
+        shortcutMap={positionalMap}
+        physicalPress={physicalPress}
       />
     </div>
   );

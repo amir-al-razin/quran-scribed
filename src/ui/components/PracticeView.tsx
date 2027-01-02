@@ -117,6 +117,7 @@ import {
 import { isNativeAndroid } from '../utils/platform';
 import { pickPaperPhotoNative } from '../utils/media';
 import { askForMeanings, meaningsNow, useMeanings, withoutMeaning } from '../../meanings/store';
+import { isDesktopShortcutsActive, isModalOpen, isTextInputFocused } from '../utils/letterKeys';
 import { usePracticeTime } from '../utils/practiceTime';
 import { AyahPlayer } from './AyahPlayer';
 import { BottomSheet } from './BottomSheet';
@@ -1553,6 +1554,26 @@ export function PracticeView({
     setCueExpanded(false);
   };
 
+  // Desktop Enter advances from the Reading step or the Result screen without touching buttons.
+  const canEnterRead = stage === 'read' && !loading;
+  const canEnterCheck =
+    stage === 'check' && !missed && !loading && currentItem.results.length > 0 && undecidedCount === 0;
+  useEffect(() => {
+    if (!canEnterRead && !canEnterCheck) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter') return;
+      if (!isDesktopShortcutsActive() || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTextInputFocused(e.target) || isModalOpen()) return;
+      if (e.target instanceof Element && e.target.closest('button, a, [role="button"]')) return;
+      if (canEnterRead && document.querySelector('.word-bubble')) return;
+      e.preventDefault();
+      if (canEnterRead) setStage('write');
+      else if (canEnterCheck) handleAdvanceFromCheck();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   const handleDiscard = async () => {
     if (leavingRef.current) return;
     leavingRef.current = true;
@@ -2329,6 +2350,7 @@ export function PracticeView({
             }
           }}
           onCheck={handleCheckLetters}
+          onHint={currentHintTarget !== null ? handleRevealHint : undefined}
           onOrder={isNewAyah && !runBundles && canOrder(currentItem, currentBundle.words) ? () => handleOrdering(true) : undefined}
           firstTime={!!before && !before.attempts.some((a) => a.input === 'letters') && !items.some((i) => i.attemptId)}
           expectedAt={runBundles ? expectedAt : undefined}
