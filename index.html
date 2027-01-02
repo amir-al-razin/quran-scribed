@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Write Quran ayahs from memory, check them honestly word by word, and return on a calm spaced schedule." />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        try {
+          // Storage keys stay "quran-scribed-*" so existing saved settings are not lost.
+          var p = localStorage.getItem('quran-scribed-palette');
+          var t = localStorage.getItem('quran-scribed-theme');
+          document.documentElement.dataset.palette = (p === 'lapis' || p === 'plum') ? p : 'ink';
+          var resolved = (t === 'light' || t === 'dark')
+            ? t
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.dataset.theme = resolved;
+        } catch (e) {
+          document.documentElement.dataset.palette = 'ink';
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+    </script>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Quran Scribe" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/quran-scribed/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/quran-scribed/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/quran-scribed/icons/icon-192.png" />
+    <title>Quran Scribe</title>
+    <script type="module" crossorigin src="/quran-scribed/assets/main-hg_MJQNl.js"></script>
+    <link rel="modulepreload" crossorigin href="/quran-scribed/assets/modulepreload-polyfill-BnyTyFZV.js">
+    <link rel="stylesheet" crossorigin href="/quran-scribed/assets/main-DY7Y2Pt0.css">
+  <link rel="manifest" href="/quran-scribed/manifest.webmanifest"></head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
