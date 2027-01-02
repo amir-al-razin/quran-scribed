@@ -93,7 +93,15 @@ export const {
   dueCards,
   dueNowCards,
   splitWeakAyahs,
+  GROWING_DAYS,
+  STAGE_LABEL,
+  STAGE_RANK,
+  STEADY_DAYS,
   STRONG_DAYS,
+  cardWaitDays,
+  isLearnedState,
+  stageForWait,
+  stageThresholds,
   ayahRuns,
   nextInSurah,
   quranMap,
@@ -135,7 +143,7 @@ export const {
 
 export type { PracticeTime, Totals } from '../learning/practice-time';
 export type { PlanDay, PlanKind, StudyPlan } from '../learning/plan';
-export type { AyahState, SurahMap } from '../learning/quran-map';
+export type { AyahState, LearnedStage, SurahMap } from '../learning/quran-map';
 export type { AyahFacts } from '../learning/ayahs';
 export type { PracticeReturn, ReturnChoice, WrittenAyah } from '../learning/written';
 

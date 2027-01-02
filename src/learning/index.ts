@@ -14,8 +14,21 @@ export {
   surahProgress,
   weakWords,
 } from './progress';
-export { STRONG_DAYS, ayahRuns, nextInSurah, quranMap } from './quran-map';
-export type { AyahState, SurahMap } from './quran-map';
+export {
+  GROWING_DAYS,
+  STAGE_LABEL,
+  STAGE_RANK,
+  STEADY_DAYS,
+  STRONG_DAYS,
+  ayahRuns,
+  cardWaitDays,
+  isLearnedState,
+  nextInSurah,
+  quranMap,
+  stageForWait,
+  stageThresholds,
+} from './quran-map';
+export type { AyahState, LearnedStage, SurahMap } from './quran-map';
 export { buildIcs } from './ics';
 export { exportBackup, parseBackup } from './backup';
 export { similarAyahs } from './mutashabihat';

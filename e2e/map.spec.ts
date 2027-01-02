@@ -60,7 +60,7 @@ async function seed(page: Page, portions: Portion[]) {
   await expect(page.getByTestId('quran-map')).toBeVisible();
 }
 
-const share = (page: Page, surah: number, part: 'learned' | 'strong') =>
+const share = (page: Page, surah: number, part: 'fresh' | 'growing' | 'steady' | 'strong') =>
   square(page, surah).evaluate((el, name) => {
     const fill = el.querySelector(`.map-${name}`);
     const all = el.querySelector<HTMLElement>('.map-square')!;
@@ -73,7 +73,8 @@ test('a new user sees an empty map, one kind line and one button, without zeros'
   await expect(page.getByTestId('progress-line')).toContainText('one square for each surah');
   const map = page.getByTestId('quran-map');
   await expect(map.getByRole('button')).toHaveCount(114);
-  await expect(map.locator('.map-learned, .map-strong')).toHaveCount(0);
+  await expect(map.locator('.map-fresh, .map-growing, .map-steady, .map-strong')).toHaveCount(0);
+  await expect(page.getByTestId('map-key')).toHaveCount(0);
   await expect(square(page, 112)).toHaveAttribute('aria-label', 'Al-Ikhlas: not started');
   await expect(page.getByRole('region', { name: 'Surahs you started' })).toHaveCount(0);
   const text = await page.locator('main').innerText();
@@ -86,12 +87,12 @@ test('the first ayah learned shows on the map, even in the longest surah', async
   await seed(page, [{ surah: 2, from: 255, to: 255, wait: 2 }]);
   await expect(page.getByTestId('progress-line')).toHaveText('1 ayah learned, 1 surah started');
   await expect(square(page, 2)).toHaveAttribute('aria-label', 'Al-Baqarah: 1 of 286 ayahs learned');
-  expect(await share(page, 2, 'learned')).toBeGreaterThanOrEqual(9);
-  await expect(square(page, 2).locator('.map-learned')).toBeInViewport({ ratio: 1 });
-  await expect(square(page, 3).locator('.map-learned')).toHaveCount(0);
+  expect(await share(page, 2, 'fresh')).toBeGreaterThanOrEqual(9);
+  await expect(square(page, 2).locator('.map-fresh')).toBeInViewport({ ratio: 1 });
+  await expect(square(page, 3).locator('.map-fresh')).toHaveCount(0);
 });
 
-test('squares fill by the real share of ayahs, and strong differs from learned without colour', async ({ page }) => {
+test('squares fill by the real share of ayahs, and stages differ without colour', async ({ page }) => {
   await seed(page, [
     { surah: 114, from: 1, to: 6, wait: 30 },
     { surah: 113, from: 1, to: 5, wait: 4 },
@@ -101,17 +102,18 @@ test('squares fill by the real share of ayahs, and strong differs from learned w
   ]);
   await expect(page.getByTestId('progress-line')).toHaveText('317 ayahs learned, 4 surahs started');
   expect(await share(page, 114, 'strong')).toBe(100);
-  expect(await share(page, 113, 'learned')).toBe(100);
+  expect(await share(page, 113, 'fresh')).toBe(100);
+  expect(await share(page, 113, 'growing')).toBe(100);
   expect(await share(page, 113, 'strong')).toBe(0);
-  expect(Math.abs((await share(page, 67, 'learned')) - 70)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await share(page, 67, 'fresh')) - 70)).toBeLessThanOrEqual(2);
   expect(Math.abs((await share(page, 67, 'strong')) - 20)).toBeLessThanOrEqual(2);
   // One ayah is missing, so the square is not full.
-  expect(await share(page, 2, 'learned')).toBeLessThan(95);
-  await expect(square(page, 67)).toHaveAttribute('aria-label', 'Al-Mulk: 21 of 30 ayahs learned, 6 strong');
+  expect(await share(page, 2, 'fresh')).toBeLessThan(95);
+  await expect(square(page, 67)).toHaveAttribute('aria-label', 'Al-Mulk: 21 of 30 ayahs learned, 6 strong, 15 growing');
   const paint = (cls: string) => page.locator(cls).first().evaluate((e) => getComputedStyle(e).backgroundImage);
-  expect(await paint('.map-learned')).toContain('repeating-linear-gradient');
+  expect(await paint('.map-fresh')).toContain('repeating-linear-gradient');
   expect(await paint('.map-strong')).toBe('none');
-  await expect(page.getByRole('list', { name: 'What the squares mean' })).toContainText('Strong: rests 2 weeks or more');
+  await expect(page.getByTestId('map-key')).toContainText('Strong (2 weeks+)');
 });
 
 test('the map begins where the person began', async ({ page }) => {
@@ -131,11 +133,12 @@ test('a surah shows its learned and due ayahs, one button to practise, and its p
   await square(page, 67).tap();
   await expect(page.getByRole('heading', { name: 'Al-Mulk' })).toBeVisible();
   await expect(page.getByTestId('surah-progress-line')).toHaveText('7 of 30 ayahs learned · 3 due now');
-  await expect(page.getByTestId('surah-ayahs-text')).toHaveText(/Learned: ayahs 1-6 and 8\.\s*Strong: ayahs 1-3\.\s*Due now: ayahs 4-6\./);
+  await expect(page.getByTestId('surah-ayahs-text')).toHaveText(/Learned: ayahs 1-6 and 8\.\s*Fresh: ayah 8\.\s*Growing: ayahs 4-6\.\s*Strong: ayahs 1-3\.\s*Due now: ayahs 4-6\./);
   const cells = page.locator('[data-ayah-cell]');
   await expect(cells).toHaveCount(30);
   await expect(page.locator('.ayah-cell.is-strong')).toHaveText(['1', '2', '3']);
-  await expect(page.locator('.ayah-cell.is-learned')).toHaveText(['4', '5', '6', '8']);
+  await expect(page.locator('.ayah-cell.is-growing')).toHaveText(['4', '5', '6']);
+  await expect(page.locator('.ayah-cell.is-fresh')).toHaveText(['8']);
   await expect(page.locator('.ayah-cell.is-due')).toHaveText(['4', '5', '6']);
   await expect(page.getByRole('region', { name: 'Your portions' }).getByRole('listitem')).toHaveCount(2);
 

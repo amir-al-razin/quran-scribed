@@ -90,7 +90,7 @@ describe('a day of the plan', () => {
     expect(day.fresh.map(label)).toEqual(['67:3-3']);
     expect(day.learned).toBe(2);
     expect(day.today.map((a) => [a.ayah, a.state, a.written])).toEqual([
-      [1, 'learned', true], [2, 'learned', true], [3, 'started', false],
+      [1, 'fresh', true], [2, 'fresh', true], [3, 'started', false],
     ]);
     // The next three never come before it, also on another day.
     day = planDay(plan, learner.cards, learner.attempts, at(2, 11));

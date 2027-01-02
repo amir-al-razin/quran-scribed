@@ -53,6 +53,7 @@ import {
 import {
   ayahFacts,
   ayahKey,
+  cardWaitDays,
   checkTogether,
   checkWord,
   describeWordDifference,
@@ -75,6 +76,7 @@ import {
   similarAyahs,
   splitDisplayWordClusters,
   splitWeakAyahs,
+  stageForWait,
   type LearningCard,
   type ReturnChoice,
   type SimilarAyah,
@@ -94,7 +96,7 @@ import {
   uid,
   whenInWords,
 } from '../utils/format';
-import { achievedText, ayahList, ayahsText, joinNames, portionName, surahName, upperFirst } from '../utils/planText';
+import { ayahList, ayahsText, closingLineText, joinNames, portionName, surahName, upperFirst } from '../utils/planText';
 import {
   applyCheck,
   breakAll,
@@ -1832,12 +1834,35 @@ export function PracticeView({
 
   const closingText = () => {
     if (!before || !comeBack) return '';
-    const went = items.map((i) => ({
-      ayah: i.ayah,
-      went: comeBack.ratings.get(i.ayah) === 'again' ? ('again' as const) : before.learned.has(i.ayah) ? ('kept' as const) : ('new' as const),
-    }));
-    const when = `Comes back ${whenInWords(comeBack.use.due, comeBack.at)}`;
-    return `${achievedText(went)}. ${when}${comeBack.within ? `, with ${ayahsText(comeBack.within)}` : ''}`;
+    const weakestWait = (list: readonly LearningCard[], ayah: number): number | null => {
+      let min: number | null = null;
+      for (const c of list) {
+        if (c.range.surah === range.surah && c.range.from <= ayah && ayah <= c.range.to) {
+          const w = cardWaitDays(c);
+          min = min === null ? w : Math.min(min, w);
+        }
+      }
+      return min;
+    };
+    const nextCards = before.cards.map((c) => comeBack.use.cards.find((u) => u.id === c.id) ?? c);
+    for (const u of comeBack.use.cards) {
+      if (!nextCards.some((c) => c.id === u.id)) nextCards.push(u);
+    }
+    const changes = items.map((i) => {
+      const isAgain = comeBack.ratings.get(i.ayah) === 'again';
+      const wasLearned = before.learned.has(i.ayah);
+      const prevDays = wasLearned ? weakestWait(before.cards, i.ayah) : null;
+      const nextDays = wasLearned ? weakestWait(nextCards, i.ayah) : null;
+      return {
+        ayah: i.ayah,
+        went: isAgain ? ('again' as const) : wasLearned ? ('kept' as const) : ('new' as const),
+        prevStage: prevDays !== null ? stageForWait(prevDays, settings.maxIntervalDays) : null,
+        nextStage: nextDays !== null ? stageForWait(nextDays, settings.maxIntervalDays) : null,
+        prevDays,
+        nextDays,
+      };
+    });
+    return closingLineText(changes, whenInWords(comeBack.use.due, comeBack.at), comeBack.within);
   };
   const surahTotal = surahs.find((x) => x.n === range.surah)?.ayahs ?? 0;
   /** This practice made the last ayah of the surah learned. */

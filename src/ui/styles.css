@@ -89,6 +89,11 @@
   --correct-fg: #1d6b42;
   --correct-bg: #ecf6f0;
   --correct-border: #9fd0b4;
+  --stage-growing-bg: #d2ebdc;
+  --stage-growing-pip: #3d8b62;
+  --stage-steady-bg: #9fd0b4;
+  --stage-steady-fg: #161616;
+  --stage-steady-pip: #236843;
 
   --close-fg: #8c4d07;
   --close-bg: #fef5e2;
@@ -178,6 +183,11 @@
   --correct-fg: #6fd39b;
   --correct-bg: #1a2d24;
   --correct-border: #2d5d43;
+  --stage-growing-bg: #1e3f2f;
+  --stage-growing-pip: #6fd39b;
+  --stage-steady-bg: #328056;
+  --stage-steady-fg: #ffffff;
+  --stage-steady-pip: #d4f5e2;
 
   --close-fg: #f3c168;
   --close-bg: #312718;
@@ -3242,29 +3252,45 @@ a:hover {
 .map-key {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-1) var(--s-4);
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
   margin: 0;
   padding: 0;
-  list-style: none;
   font-size: 0.8125rem;
   color: var(--text-secondary);
 }
 
-.map-key li {
-  display: flex;
+.map-key-strip,
+.map-key-chip {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
+.map-key-arrow {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.map-key-end {
+  white-space: nowrap;
+}
+
 .map-swatch {
+  position: relative;
+  display: inline-block;
   width: 16px;
   height: 16px;
   border-radius: 4px;
   border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+  overflow: hidden;
 }
 
-/* Started has a dashed edge and no filling, learned is striped and strong is solid, so colour is
-   never the only difference. */
+/* Started has a dashed edge and no filling. Learned stages progress Fresh (stripes) ->
+   Growing (soft tint + 2 pips) -> Steady (medium tint + 3 pips) -> Strong (solid deep green),
+   so colour is never the only difference. */
 .map-swatch.is-started,
 .ayah-cell.is-started,
 .map-cell.is-begun .map-square {
@@ -3272,21 +3298,66 @@ a:hover {
   background: var(--bg);
 }
 
-.map-swatch.is-learned,
-.map-learned,
-.ayah-cell.is-learned {
+.map-swatch.is-fresh,
+.map-fresh,
+.ayah-cell.is-fresh,
+.strength-seg.is-fresh {
   background: repeating-linear-gradient(135deg, var(--correct-border) 0 2px, var(--correct-bg) 2px 5px);
+}
+
+.map-swatch.is-growing,
+.map-growing,
+.ayah-cell.is-growing,
+.strength-seg.is-growing {
+  background: var(--stage-growing-bg);
+}
+
+.map-swatch.is-steady,
+.map-steady,
+.ayah-cell.is-steady,
+.strength-seg.is-steady {
+  background: var(--stage-steady-bg);
+  color: var(--stage-steady-fg);
 }
 
 .map-swatch.is-strong,
 .map-strong,
-.ayah-cell.is-strong {
+.ayah-cell.is-strong,
+.strength-seg.is-strong {
   background: var(--correct-fg);
   color: var(--bg);
 }
 
 .map-swatch.is-due {
   border: 2px solid var(--text);
+}
+
+.map-key.has-pips .map-swatch.is-growing::after,
+.map-key.has-pips .map-swatch.is-steady::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 2px;
+  border-radius: 1px;
+}
+
+.map-key.has-pips .map-swatch.is-growing::after {
+  width: 8px;
+  background: linear-gradient(to right, var(--stage-growing-pip) 0 3px, transparent 3px 5px, var(--stage-growing-pip) 5px 8px);
+}
+
+.map-key.has-pips .map-swatch.is-steady::after {
+  width: 10px;
+  background: linear-gradient(
+    to right,
+    var(--stage-steady-pip) 0 2px,
+    transparent 2px 4px,
+    var(--stage-steady-pip) 4px 6px,
+    transparent 6px 8px,
+    var(--stage-steady-pip) 8px 10px
+  );
 }
 
 /* Eight in a row: on a 360 px phone each surah is then a full 44 px to tap. */
@@ -3360,15 +3431,25 @@ a:hover {
   color: var(--bg);
 }
 
-.map-learned,
+.map-fresh,
+.map-growing,
+.map-steady,
 .map-strong {
   position: absolute;
   inset-inline: 0;
   bottom: 0;
 }
 
-.map-learned {
+.map-fresh {
   height: var(--learned);
+}
+
+.map-growing {
+  height: var(--growing);
+}
+
+.map-steady {
+  height: var(--steady);
 }
 
 .map-strong {
@@ -3406,6 +3487,26 @@ a:hover {
     line-height: 1.5;
     color: var(--text-secondary);
   }
+}
+
+.surah-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.surah-strength-bar {
+  display: flex;
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-quiet);
+}
+
+.strength-seg {
+  display: block;
+  height: 100%;
 }
 
 .surah-go {
@@ -3460,6 +3561,44 @@ a:hover {
   border-color: transparent;
   background: var(--surface-quiet);
   color: var(--text-secondary);
+}
+
+.ayah-cell.is-growing,
+.ayah-cell.is-steady {
+  padding-bottom: 6px;
+}
+
+.ayah-cell.is-growing::after,
+.ayah-cell.is-steady::after {
+  content: '';
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 2.5px;
+  border-radius: 1px;
+}
+
+.ayah-cell.is-growing::after {
+  width: 14px;
+  background: linear-gradient(
+    to right,
+    var(--stage-growing-pip) 0 6px,
+    transparent 6px 8px,
+    var(--stage-growing-pip) 8px 14px
+  );
+}
+
+.ayah-cell.is-steady::after {
+  width: 22px;
+  background: linear-gradient(
+    to right,
+    var(--stage-steady-pip) 0 6px,
+    transparent 6px 8px,
+    var(--stage-steady-pip) 8px 14px,
+    transparent 14px 16px,
+    var(--stage-steady-pip) 16px 22px
+  );
 }
 
 .ayah-cell.is-due {
@@ -3530,6 +3669,29 @@ a:hover {
 .ayah-sheet-facts dd {
   margin: 0;
   font-weight: 500;
+}
+
+.ayah-sheet-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.stage-step {
+  width: 10px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-active);
+}
+
+.stage-step.is-filled {
+  background: var(--correct-fg);
 }
 
 .ayah-sheet-extras {

@@ -3,7 +3,7 @@ import { ArrowRight, BookOpen } from 'lucide-react';
 import type { AyahRange, AyahRef, SurahMeta, WordUnit } from '../../types';
 import { play, stop, usePlayer } from '../../audio/player';
 import { getAyah, pageOf } from '../../data';
-import { wordText, type AyahState, type LearningCard } from '../services';
+import { isLearnedState, STAGE_LABEL, STAGE_RANK, wordText, type AyahState, type LearningCard } from '../services';
 import { whenInWords } from '../utils/format';
 import { ayahsText, countOf, portionName } from '../utils/planText';
 import { ayahTitle, PlayButton, PlayerMessage, type AudioSettings } from './AyahPlayer';
@@ -30,8 +30,7 @@ export interface AyahInfo {
 }
 
 function stateText({ state, written, toWrite }: AyahInfo): string {
-  if (state === 'strong') return 'Strong';
-  if (state === 'learned') return 'Learned';
+  if (isLearnedState(state)) return STAGE_LABEL[state];
   if (state === 'new') return 'Not started';
   if (written > 0) return 'Started, needs another try';
   return toWrite ? 'Started, left to write' : 'Started';
@@ -109,7 +108,26 @@ export function AyahSheet({
       <dl className="ayah-sheet-facts tabular">
         <div>
           <dt>Now</dt>
-          <dd data-testid="ayah-sheet-state">{stateText(info)}</dd>
+          <dd className="ayah-sheet-stage" data-testid="ayah-sheet-state">
+            <span>{stateText(info)}</span>
+            {isLearnedState(info.state) && (
+              <span
+                className="stage-steps"
+                role="img"
+                aria-label={`${STAGE_LABEL[info.state]}, step ${STAGE_RANK[info.state]} of 4`}
+                data-testid="ayah-sheet-steps"
+                data-step={STAGE_RANK[info.state]}
+              >
+                {[1, 2, 3, 4].map((step) => (
+                  <span
+                    key={step}
+                    className={`stage-step ${step <= STAGE_RANK[info.state as keyof typeof STAGE_RANK] ? 'is-filled' : ''}`}
+                    aria-hidden="true"
+                  />
+                ))}
+              </span>
+            )}
+          </dd>
         </div>
         {(info.written > 0 || info.state === 'new' || info.state === 'started') && (
           <div>

@@ -71,7 +71,7 @@ test.describe('a due revision', () => {
     await expect(by(page, 'letter-keyboard')).toBeInViewport({ ratio: 1 });
     await by(page, 'kb-check').click();
     await expect(by(page, 'check-status')).toHaveText('Every word right');
-    await expect(by(page, 'closing-line')).toContainText('Ayahs 1-4 revised. Comes back');
+    await expect(by(page, 'closing-line')).toContainText(/Comes back in 2 days \(was 1\)|Ayahs 1-4 revised\. Comes back/);
     await expect(by(page, 'write-together')).toHaveCount(0);
 
     // One writing for each ayah, and the portion is still one card.
@@ -141,7 +141,7 @@ test.describe('a due revision', () => {
     await expect(by(page, 'letters-stage')).toContainText('End of ayah 2');
     await completeLettersAyah(page, words(3, 4));
     await by(page, 'kb-check').click();
-    await expect(by(page, 'closing-line')).toContainText('Ayahs 1-4 revised');
+    await expect(by(page, 'closing-line')).toContainText(/Comes back in 2 days \(was 1\)|Ayahs 1-4 revised/);
     expect(await attempts(page)).toHaveLength(4);
   });
 

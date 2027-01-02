@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { Attempt, AyahRange } from '../types';
-import { ayahRuns, nextInSurah, quranMap, STRONG_DAYS, type LearningCard } from './index';
+import {
+  applyRating,
+  ayahRuns,
+  cardWaitDays,
+  GROWING_DAYS,
+  newCard,
+  nextInSurah,
+  quranMap,
+  stageForWait,
+  stageThresholds,
+  STEADY_DAYS,
+  STRONG_DAYS,
+  type LearningCard,
+} from './index';
 
 const NOW = new Date(2026, 5, 10, 12).getTime();
 const DAY = 86_400_000;
@@ -54,23 +67,86 @@ describe('quranMap', () => {
   });
 
   it('keeps an ayah learned after its portion was removed from revision', () => {
-    expect(quranMap([], [attempt(at(113, 2))], NOW, 90)[112]!.ayahs).toEqual(['new', 'learned', 'new', 'new', 'new']);
+    expect(quranMap([], [attempt(at(113, 2))], NOW, 90)[112]!.ayahs).toEqual(['new', 'fresh', 'new', 'new', 'new']);
   });
 
-  it('calls an ayah strong when it rests two weeks or more', () => {
-    const map = quranMap([card(at(1, 1), STRONG_DAYS - 1), card(at(1, 2), STRONG_DAYS)], [], NOW, 90);
-    expect(map[0]!.ayahs.slice(0, 3)).toEqual(['learned', 'strong', 'new']);
-    expect(map[0]).toMatchObject({ learned: 2, strong: 1 });
+  it('maps learned ayahs through fresh, growing, steady, and strong by rest days', () => {
+    const map = quranMap(
+      [
+        card(at(1, 1), 1),
+        card(at(1, 2), GROWING_DAYS),
+        card(at(1, 3), STEADY_DAYS),
+        card(at(1, 4), STRONG_DAYS - 1),
+        card(at(1, 5), STRONG_DAYS),
+      ],
+      [],
+      NOW,
+      90
+    );
+    expect(map[0]!.ayahs.slice(0, 6)).toEqual(['fresh', 'growing', 'steady', 'steady', 'strong', 'new']);
+    expect(map[0]).toMatchObject({ learned: 5, fresh: 1, growing: 1, steady: 2, strong: 1 });
   });
 
   it('is as strong as the weakest portion that holds the ayah', () => {
-    const map = quranMap([card(at(114, 1, 3), 30), card(at(114, 3, 4), 2)], [], NOW, 90);
-    expect(map[113]!.ayahs).toEqual(['strong', 'strong', 'learned', 'learned', 'new', 'new']);
+    const map = quranMap([card(at(114, 1, 3), 30), card(at(114, 3, 4), 2), card(at(114, 2, 2), 8)], [], NOW, 90);
+    expect(map[113]!.ayahs).toEqual(['strong', 'steady', 'fresh', 'fresh', 'new', 'new']);
   });
 
   it('asks for no longer rest than the longest wait the user allows', () => {
     expect(quranMap([card(at(114, 1), 7)], [], NOW, 7)[113]!.strong).toBe(1);
     expect(quranMap([card(at(114, 1), 7)], [], NOW, 90)[113]!.strong).toBe(0);
+    expect(quranMap([card(at(114, 1), 7)], [], NOW, 90)[113]!.steady).toBe(1);
+  });
+
+  it('scales thresholds monotonically for short maxInterval settings', () => {
+    for (const max of [1, 2, 3, 5, 7, 10, 14, 30]) {
+      const { growing, steady, strong } = stageThresholds(max);
+      expect(growing).toBeGreaterThan(0);
+      expect(growing).toBeLessThan(steady);
+      expect(steady).toBeLessThan(strong);
+      expect(strong).toBeLessThanOrEqual(Math.max(1, max));
+      expect(stageForWait(0, max)).toBe('fresh');
+      expect(stageForWait(growing, max)).toBe('growing');
+      expect(stageForWait(steady, max)).toBe('steady');
+      expect(stageForWait(strong, max)).toBe('strong');
+    }
+  });
+
+  it('walks fresh -> growing -> steady -> strong on real spaced FSRS reviews', () => {
+    let t = NOW;
+    let c = newCard(at(112, 1), t);
+    const stages: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      if (i > 0) t = c.due;
+      c = applyRating(c, 'good', t);
+      stages.push(stageForWait(cardWaitDays(c), 30));
+    }
+    expect(stages).toEqual(['fresh', 'growing', 'steady', 'strong']);
+  });
+
+  it('does not falsely jump stages on rapid same-day repeats', () => {
+    let t = NOW;
+    let c = newCard(at(112, 1), t);
+    const stages: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      if (i > 0) t += 10 * 60_000;
+      c = applyRating(c, 'good', t);
+      stages.push(stageForWait(cardWaitDays(c), 30));
+    }
+    expect(stages).toEqual(['fresh', 'fresh', 'fresh', 'fresh']);
+  });
+
+  it('steps back down to fresh when forgotten on revision', () => {
+    let t = NOW;
+    let c = newCard(at(112, 1), t);
+    for (let i = 0; i < 4; i += 1) {
+      if (i > 0) t = c.due;
+      c = applyRating(c, 'good', t);
+    }
+    expect(stageForWait(cardWaitDays(c), 30)).toBe('strong');
+    t = c.due;
+    c = applyRating(c, 'again', t);
+    expect(stageForWait(cardWaitDays(c), 30)).toBe('fresh');
   });
 
   it('marks what is due and remembers the last practice', () => {
@@ -92,7 +168,7 @@ describe('started', () => {
 
   it('putting words in order starts an ayah and never makes it learned', () => {
     const s = quranMap([], [words(at(114, 3)), attempt(at(114, 1, 2))], NOW, 90)[113]!;
-    expect(s.ayahs.slice(0, 4)).toEqual(['learned', 'learned', 'started', 'new']);
+    expect(s.ayahs.slice(0, 4)).toEqual(['fresh', 'fresh', 'started', 'new']);
     expect(s).toMatchObject({ learned: 2, started: 1 });
     expect(s.written.slice(0, 4)).toEqual([true, true, false, false]);
   });
@@ -100,12 +176,12 @@ describe('started', () => {
   it('a writing with too many mistakes is started, and a later bad one takes nothing back', () => {
     const bad = { ...attempt(at(112, 1), NOW - 5), id: 'bad', rating: 'again' as const };
     expect(quranMap([card(at(112, 1), 1)], [bad], NOW, 90)[111]!.ayahs[0]).toBe('started');
-    expect(quranMap([], [attempt(at(112, 1), NOW - 9), bad], NOW, 90)[111]!.ayahs[0]).toBe('learned');
+    expect(quranMap([], [attempt(at(112, 1), NOW - 9), bad], NOW, 90)[111]!.ayahs[0]).toBe('fresh');
   });
 
   it('reads how each ayah of an older practice was answered', () => {
     const mixed: Attempt = { ...attempt(at(112, 1, 3)), how: ['letters', 'words', 'paper'] };
-    expect(quranMap([], [mixed], NOW, 90)[111]!.ayahs).toEqual(['learned', 'started', 'learned', 'new']);
+    expect(quranMap([], [mixed], NOW, 90)[111]!.ayahs).toEqual(['fresh', 'started', 'fresh', 'new']);
   });
 
   it('unfinished work is started', () => {

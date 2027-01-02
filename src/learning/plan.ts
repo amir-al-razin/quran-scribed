@@ -374,7 +374,7 @@ export function planDay(
         const k = key(a.surah, a.ayah);
         const written = writtenNow.includes(a);
         const begunNow = written || facts.has(k) || begun.has(k);
-        return { ...a, state: isLearned(a) ? ('learned' as const) : begunNow ? ('started' as const) : ('new' as const), written };
+        return { ...a, state: isLearned(a) ? ('fresh' as const) : begunNow ? ('started' as const) : ('new' as const), written };
       }),
     revisedToday,
     revisionOnly,

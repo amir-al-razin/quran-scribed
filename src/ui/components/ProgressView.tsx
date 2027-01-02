@@ -41,47 +41,54 @@ function startsAtFatihah(cards: LearningCard[], attempts: Attempt[]): boolean {
   return surah <= 57;
 }
 
-/** What the squares mean, for those on the screen. The same words stand on the map and in one surah. */
+/** Compact visual progression strip for learned stages, plus optional Started / Due chips when present. */
 export function MapKey({
   longestWait,
   learned = true,
   started = false,
   due = false,
+  pips = false,
 }: {
   longestWait: number;
   learned?: boolean;
   started?: boolean;
   due?: boolean;
+  /** Show bottom pips on Growing and Steady swatches (used on Surah ayah squares, omitted on the stacked Quran map). */
+  pips?: boolean;
 }) {
   const days = Math.min(STRONG_DAYS, longestWait);
   if (!learned && !started && !due) return null;
+  const strongNote = days === 14 ? '2 weeks+' : `${days}d+`;
   return (
-    <ul className="map-key" aria-label="What the squares mean">
+    <div className={`map-key${pips ? ' has-pips' : ''}`} role="note" aria-label="What the squares mean" data-testid="map-key">
+      {learned && (
+        <span className="map-key-strip">
+          <span className="map-swatch is-fresh" aria-hidden="true" />
+          <span className="map-key-end">Fresh</span>
+          <span className="map-key-arrow" aria-hidden="true">→</span>
+          <span className="map-swatch is-growing" aria-hidden="true" />
+          <span className="sr-only">Growing,</span>
+          <span className="map-key-arrow" aria-hidden="true">→</span>
+          <span className="map-swatch is-steady" aria-hidden="true" />
+          <span className="sr-only">Steady,</span>
+          <span className="map-key-arrow" aria-hidden="true">→</span>
+          <span className="map-swatch is-strong" aria-hidden="true" />
+          <span className="map-key-end">Strong ({strongNote})</span>
+        </span>
+      )}
       {started && (
-        <li>
+        <span className="map-key-chip">
           <span className="map-swatch is-started" aria-hidden="true" />
           Started
-        </li>
-      )}
-      {learned && (
-        <>
-          <li>
-            <span className="map-swatch is-learned" aria-hidden="true" />
-            Learned: written well
-          </li>
-          <li>
-            <span className="map-swatch is-strong" aria-hidden="true" />
-            Strong: rests {days === 14 ? '2 weeks' : countOf(days, 'day')} or more
-          </li>
-        </>
+        </span>
       )}
       {due && (
-        <li>
+        <span className="map-key-chip">
           <span className="map-swatch is-due" aria-hidden="true" />
           Due now
-        </li>
+        </span>
       )}
-    </ul>
+    </div>
   );
 }
 
@@ -97,6 +104,8 @@ function describe(s: SurahMap, name: string): string {
     s.learned > 0 ? [`${s.learned} of ${countOf(s.total, 'ayah')} learned`] : s.started > 0 ? [] : ['not started'];
   if (s.started > 0) parts.push(`${s.started} started`);
   if (s.strong > 0) parts.push(`${s.strong} strong`);
+  if (s.steady > 0) parts.push(`${s.steady} steady`);
+  if (s.growing > 0) parts.push(`${s.growing} growing`);
   if (s.dueCount > 0) parts.push(`${s.dueCount} due now`);
   return `${name}: ${parts.join(', ')}`;
 }
@@ -184,11 +193,18 @@ export function ProgressView({ surahs, attempts, cards, begun, waiting, longestW
               onClick={() => onOpenSurah(s.surah)}
               onFocus={() => setFocusable(s.surah)}
               style={
-                { '--learned': filled(s.learned, s.total), '--strong': filled(s.strong, s.total) } as CSSProperties
+                {
+                  '--learned': filled(s.learned, s.total),
+                  '--growing': filled(s.growing + s.steady + s.strong, s.total),
+                  '--steady': filled(s.steady + s.strong, s.total),
+                  '--strong': filled(s.strong, s.total),
+                } as CSSProperties
               }
             >
               <span className="map-square" aria-hidden="true">
-                {s.learned > 0 && <span className="map-learned" />}
+                {s.learned > 0 && <span className="map-fresh" />}
+                {s.growing + s.steady + s.strong > 0 && <span className="map-growing" />}
+                {s.steady + s.strong > 0 && <span className="map-steady" />}
                 {s.strong > 0 && <span className="map-strong" />}
                 <span className="map-number tabular">{s.surah}</span>
               </span>

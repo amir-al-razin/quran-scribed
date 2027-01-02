@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { atWhatIsLeft, isUnfinished, leftToWrite, settleDraft, type DraftAyahItem, type PracticeDraft } from '../db';
 import type { Attempt, SurahMeta } from '../types';
-import { achievedText, ayahList, leftText, portionName, portionNames, reminderText } from './utils/planText';
+import { achievedText, ayahList, closingLineText, leftText, portionName, portionNames, reminderText } from './utils/planText';
 
 const surahs = [
   { n: 74, nameEn: 'Al-Muddaththir', ayahs: 56 },
@@ -94,5 +94,82 @@ describe('a portion written in part', () => {
     expect(achievedText([{ ayah: 1, went: 'new' }, { ayah: 2, went: 'new' }, { ayah: 3, went: 'again' }])).toBe(
       'Ayahs 1-2 learned, ayah 3 needs another try'
     );
+  });
+
+  it('keeps first learning calm and notes stage-ups or wait growth on revision', () => {
+    expect(
+      closingLineText(
+        [{ ayah: 1, went: 'new', prevStage: null, nextStage: null, prevDays: null, nextDays: null }],
+        'later today'
+      )
+    ).toBe('Ayah 1 learned. Comes back later today');
+
+    expect(
+      closingLineText(
+        [{ ayah: 1, went: 'kept', prevStage: 'fresh', nextStage: 'growing', prevDays: 0.3, nextDays: 3.3 }],
+        'in 3 days'
+      )
+    ).toBe('Now Growing · comes back in 3 days');
+
+    expect(
+      closingLineText(
+        [
+          { ayah: 1, went: 'kept', prevStage: 'fresh', nextStage: 'growing', prevDays: 0.3, nextDays: 4 },
+          { ayah: 2, went: 'kept', prevStage: 'fresh', nextStage: 'growing', prevDays: 0.3, nextDays: 4 },
+          { ayah: 3, went: 'kept', prevStage: 'fresh', nextStage: 'growing', prevDays: 0.3, nextDays: 4 },
+        ],
+        'in 4 days'
+      )
+    ).toBe('Ayahs 1-3 now Growing · come back in 4 days');
+
+    expect(
+      closingLineText(
+        [{ ayah: 1, went: 'kept', prevStage: 'steady', nextStage: 'steady', prevDays: 7.2, nextDays: 11.4 }],
+        'in 11 days'
+      )
+    ).toBe('Comes back in 11 days (was 7)');
+
+    expect(
+      closingLineText(
+        [{ ayah: 1, went: 'again', prevStage: 'steady', nextStage: 'fresh', prevDays: 9, nextDays: 0 }],
+        'right away'
+      )
+    ).toBe('Ayah 1 needs another try. Comes back right away');
+
+    expect(
+      closingLineText(
+        [{ ayah: 1, went: 'kept', prevStage: 'strong', nextStage: 'strong', prevDays: 30, nextDays: 30 }],
+        'in 30 days'
+      )
+    ).toBe('Ayah 1 revised. Comes back in 30 days');
+
+    // Sub-day previous waits must never print "(was 0)" or "(was 1)".
+    expect(
+      closingLineText(
+        [{ ayah: 1, went: 'kept', prevStage: 'fresh', nextStage: 'fresh', prevDays: 0.29, nextDays: 1.71 }],
+        'in 2 days'
+      )
+    ).toBe('Ayah 1 revised. Comes back in 2 days');
+
+    expect(
+      closingLineText(
+        [{ ayah: 1, went: 'kept', prevStage: 'fresh', nextStage: 'fresh', prevDays: 0.29, nextDays: 2.19 }],
+        'in 2 days'
+      )
+    ).toBe('Ayah 1 revised. Comes back in 2 days');
+
+    expect(
+      closingLineText(
+        [{ ayah: 1, went: 'kept', prevStage: 'fresh', nextStage: 'fresh', prevDays: 0.6, nextDays: 2.19 }],
+        'in 2 days'
+      )
+    ).toBe('Ayah 1 revised. Comes back in 2 days');
+
+    expect(
+      closingLineText(
+        [{ ayah: 1, went: 'kept', prevStage: 'fresh', nextStage: 'growing', prevDays: 0.29, nextDays: 3.29 }],
+        'in 3 days'
+      )
+    ).toBe('Now Growing · comes back in 3 days');
   });
 });

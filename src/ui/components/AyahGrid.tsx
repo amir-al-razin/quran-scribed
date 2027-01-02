@@ -2,7 +2,14 @@ import { memo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'rea
 import type { AyahState } from '../services';
 import { recall, remember } from '../utils/viewState';
 
-const SAID: Record<AyahState, string> = { new: 'not started', started: 'started', learned: 'learned', strong: 'strong' };
+const SAID: Record<AyahState, string> = {
+  new: 'not started',
+  started: 'started',
+  fresh: 'fresh',
+  growing: 'growing',
+  steady: 'steady',
+  strong: 'strong',
+};
 
 export function ayahLabel(ayah: number, state: AyahState, due = false): string {
   return `Ayah ${ayah}, ${SAID[state]}${due ? ', due now' : ''}`;

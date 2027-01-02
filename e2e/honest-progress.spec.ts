@@ -109,7 +109,7 @@ test.describe('only writing counts', () => {
     await expect(today).toContainText('2 of 564 ayahs learned');
     await expect(by(page, 'today-left')).toHaveText('Ayah 3 is left to write.');
     await expect(by(page, 'today-marks').locator('[data-mark]')).toHaveCount(3);
-    await expect(by(page, 'today-marks').locator('[data-mark="learned"]')).toHaveCount(2);
+    await expect(by(page, 'today-marks').locator('[data-mark="fresh"]')).toHaveCount(2);
     await expect(by(page, 'today-marks').locator('[data-mark="started"]')).toHaveCount(1);
     await expect.poll(() => ranges(page)).toEqual(['114:1-2']);
 
@@ -176,7 +176,7 @@ test.describe('only writing counts', () => {
     await expect(today).toContainText('comes back soon to try again');
     await openSurah(page, 114);
     await expect(cell(page, 1)).toHaveClass(/is-started/);
-    await expect(cell(page, 2)).toHaveClass(/is-learned/);
+    await expect(cell(page, 2)).toHaveClass(/is-fresh/);
     expect((await cards(page)).every((c) => c.due <= MORNING + 2 * DAY)).toBe(true);
   });
 
@@ -210,7 +210,7 @@ test.describe('saved data of older versions', () => {
   };
   const expectHonest = async (page: Page) => {
     await openSurah(page, 114);
-    await expect(cell(page, 2)).toHaveClass(/is-learned/);
+    await expect(cell(page, 2)).toHaveClass(/is-growing/);
     await expect(cell(page, 3)).toHaveClass(/is-started/);
     await go(page, 'Progress');
     await expect(by(page, 'progress-line')).toHaveText('5 ayahs learned, 3 surahs started');
@@ -302,7 +302,7 @@ test.describe('saved data of older versions', () => {
       await expect(by(page, 'backup-status')).toBeVisible();
       if (how === 'restore-add') {
         await openSurah(page, 113);
-        await expect(cell(page, 1)).toHaveClass(/is-learned/);
+        await expect(cell(page, 1)).toHaveClass(/is-fresh/);
         await openSurah(page, 114);
         await expect(cell(page, 3)).toHaveClass(/is-started/);
         expect((await ranges(page)).sort()).toEqual(['108:1-3', '114:1-2']);
@@ -325,7 +325,8 @@ test.describe('one ayah from the surah screen', () => {
     await tap(page, 2).click();
     const sheet = by(page, 'ayah-sheet');
     await expect(sheet.getByRole('heading')).toHaveText('Al-Ikhlas, ayah 2');
-    await expect(by(page, 'ayah-sheet-state')).toHaveText('Learned');
+    await expect(by(page, 'ayah-sheet-state')).toHaveText('Growing');
+    await expect(by(page, 'ayah-sheet-steps')).toHaveAttribute('aria-label', 'Growing, step 2 of 4');
     await expect(by(page, 'ayah-sheet-written')).toHaveText('1 time');
     await expect(by(page, 'ayah-sheet-due')).toHaveText('In 5 days, with ayahs 1-3');
     await expect(by(page, 'ayah-sheet-words')).not.toBeEmpty();
@@ -362,7 +363,7 @@ test.describe('one ayah from the surah screen', () => {
     expect(saved).toHaveLength(1);
     expect(new Date(saved[0]!.due).toDateString()).toBe(new Date(MORNING + DAY).toDateString());
     // Learned once stays learned.
-    await expect(cell(page, 1)).toHaveClass(/is-learned/);
+    await expect(cell(page, 1)).toHaveClass(/is-fresh/);
   });
 
   test('a new ayah and an ordered one: Learn, then Write it, and Back returns to the square', async ({ page }) => {
@@ -396,7 +397,7 @@ test.describe('one ayah from the surah screen', () => {
     await completeLettersAyah(page, ayahWords(114, 6));
     await checkLetters(page);
     await by(page, 'check-next-btn').click();
-    await expect(cell(page, 6)).toHaveClass(/is-learned/);
+    await expect(cell(page, 6)).toHaveClass(/is-fresh/);
     expect(await ranges(page)).toEqual(['114:6-6']);
   });
 
@@ -411,7 +412,7 @@ test.describe('one ayah from the surah screen', () => {
     await tap(page, 4).click();
     await by(page, 'ayah-sheet-go').click();
     await answerAyah(page, 112, 4);
-    await expect(cell(page, 4)).toHaveClass(/is-learned/);
+    await expect(cell(page, 4)).toHaveClass(/is-fresh/);
     await go(page, 'Home');
     await expect(by(page, 'today-start')).toHaveText('Continue An-Nas, ayahs 2-3');
     await by(page, 'today-start').click();
@@ -506,7 +507,7 @@ test.describe('the way through', () => {
     await go(page, 'Home');
     await expect(by(page, 'choose-surah')).toBeVisible();
     await go(page, 'Progress');
-    await expect(cell(page, 3)).toHaveClass(/is-learned/);
+    await expect(cell(page, 3)).toHaveClass(/is-fresh/);
     expect(await fills()).toEqual(['3']);
   });
 

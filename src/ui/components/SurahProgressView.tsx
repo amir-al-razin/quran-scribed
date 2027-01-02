@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowRight, Trash2 } from 'lucide-react';
 import type { Attempt, AyahRange, AyahRef, SurahMeta } from '../../types';
-import { ayahFacts, ayahKey, ayahRuns, dueNowCards, nextInSurah, quranMap, type LearningCard } from '../services';
+import { ayahFacts, ayahKey, ayahRuns, dueNowCards, isLearnedState, nextInSurah, quranMap, type LearningCard } from '../services';
 import { formatWhen } from '../utils/format';
 import { ayahsText, countOf, portionName, surahName } from '../utils/planText';
 import type { AudioSettings } from './AyahPlayer';
@@ -92,25 +92,58 @@ export function SurahProgressView({
   const next = nextInSurah(s, portions, now, waiting);
   const dueIds = new Set(dueNowCards(portions, now).map((c) => c.id).filter((id) => !waiting.has(id)));
   const dueRuns = ayahRuns(surah, (i) => s.due[i]!, s.total);
-  const learnedRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'learned' || s.ayahs[i] === 'strong', s.total);
+  const learnedRuns = ayahRuns(surah, (i) => isLearnedState(s.ayahs[i]!), s.total);
   const startedRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'started', s.total);
+  const freshRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'fresh', s.total);
+  const growingRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'growing', s.total);
+  const steadyRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'steady', s.total);
   const strongRuns = ayahRuns(surah, (i) => s.ayahs[i] === 'strong', s.total);
+  const strengthParts = [
+    s.strong > 0 ? `${s.strong} strong` : '',
+    s.steady > 0 ? `${s.steady} steady` : '',
+    s.growing > 0 ? `${s.growing} growing` : '',
+    s.fresh > 0 ? `${s.fresh} fresh` : '',
+  ].filter(Boolean);
   const verb = { due: 'Revise', new: 'Learn', again: 'Practise' }[next.kind];
 
   return (
     <div className="progress-screen">
       <ScreenHeader title={surahName(surahs, surah)} backLabel="Back to Progress" onBack={onBack} />
 
-      <p className="progress-line tabular" data-testid="surah-progress-line">
-        {s.learned === 0
-          ? s.started > 0
-            ? `${countOf(s.started, 'ayah')} started, none learned yet`
-            : `Not started yet · ${countOf(s.total, 'ayah')}`
-          : s.learned === s.total
-            ? `All ${s.total} ayahs learned`
-            : `${s.learned} of ${countOf(s.total, 'ayah')} learned`}
-        {s.dueCount > 0 && ` · ${s.dueCount} due now`}
-      </p>
+      <div className="surah-summary">
+        <p className="progress-line tabular" data-testid="surah-progress-line">
+          {s.learned === 0
+            ? s.started > 0
+              ? `${countOf(s.started, 'ayah')} started, none learned yet`
+              : `Not started yet · ${countOf(s.total, 'ayah')}`
+            : s.learned === s.total
+              ? `All ${s.total} ayahs learned`
+              : `${s.learned} of ${countOf(s.total, 'ayah')} learned`}
+          {s.dueCount > 0 && ` · ${s.dueCount} due now`}
+        </p>
+
+        {s.learned > 0 && (
+          <div
+            className="surah-strength-bar"
+            role="img"
+            aria-label={`${strengthParts.join(', ')} out of ${countOf(s.total, 'ayah')}`}
+            data-testid="surah-strength-bar"
+          >
+            {s.strong > 0 && (
+              <span className="strength-seg is-strong" style={{ width: `${(s.strong / s.total) * 100}%` }} />
+            )}
+            {s.steady > 0 && (
+              <span className="strength-seg is-steady" style={{ width: `${(s.steady / s.total) * 100}%` }} />
+            )}
+            {s.growing > 0 && (
+              <span className="strength-seg is-growing" style={{ width: `${(s.growing / s.total) * 100}%` }} />
+            )}
+            {s.fresh > 0 && (
+              <span className="strength-seg is-fresh" style={{ width: `${(s.fresh / s.total) * 100}%` }} />
+            )}
+          </div>
+        )}
+      </div>
 
       <button type="button" className="btn btn-primary surah-go" onClick={() => onPractise(next.range)} data-testid="surah-practise">
         <span>
@@ -123,10 +156,13 @@ export function SurahProgressView({
       <div className="sr-only" data-testid="surah-ayahs-text">
         {learnedRuns.length > 0 && <p>Learned: {runsText(learnedRuns)}.</p>}
         {startedRuns.length > 0 && <p>Started: {runsText(startedRuns)}.</p>}
+        {freshRuns.length > 0 && <p>Fresh: {runsText(freshRuns)}.</p>}
+        {growingRuns.length > 0 && <p>Growing: {runsText(growingRuns)}.</p>}
+        {steadyRuns.length > 0 && <p>Steady: {runsText(steadyRuns)}.</p>}
         {strongRuns.length > 0 && <p>Strong: {runsText(strongRuns)}.</p>}
         {dueRuns.length > 0 && <p>Due now: {runsText(dueRuns)}.</p>}
       </div>
-      <MapKey longestWait={longestWait} learned={s.learned > 0} started={s.started > 0} due={s.dueCount > 0} />
+      <MapKey longestWait={longestWait} learned={s.learned > 0} started={s.started > 0} due={s.dueCount > 0} pips />
       <AyahGrid key={surah} surah={surah} ayahs={s.ayahs} due={s.due} just={just} onOpen={openOne} />
 
       {portions.length > 0 && (

@@ -1,5 +1,5 @@
 import type { AyahRange, SurahMeta } from '../../types';
-import type { PlanDay, StudyPlan } from '../services';
+import { STAGE_LABEL, STAGE_RANK, type LearnedStage, type PlanDay, type StudyPlan } from '../services';
 
 export function surahName(surahs: SurahMeta[], n: number): string {
   return surahs.find((s) => s.n === n)?.nameEn ?? `Surah ${n}`;
@@ -74,6 +74,64 @@ export function achievedText(ayahs: ReadonlyArray<{ ayah: number; went: 'new' | 
       .filter(Boolean)
       .join(', ')
   );
+}
+
+export interface RevisionAyahChange {
+  ayah: number;
+  went: 'new' | 'kept' | 'again';
+  prevStage: LearnedStage | null;
+  nextStage: LearnedStage | null;
+  prevDays: number | null;
+  nextDays: number | null;
+}
+
+/**
+ * Calm single-line closing text after writing.
+ * Brand-new learning keeps the plain wording with no stage names.
+ * Revision calmly notes a stage step-up or noticeable wait growth.
+ */
+export function closingLineText(
+  ayahs: readonly RevisionAyahChange[],
+  whenWords: string,
+  within?: AyahRange | null,
+): string {
+  const suffix = within ? `, with ${ayahsText(within)}` : '';
+  const fallback = `${achievedText(ayahs)}. Comes back ${whenWords}${suffix}`;
+
+  // Only announce stages / wait growth for pure revision with no new ayahs and no missed ayah.
+  if (ayahs.length === 0 || ayahs.some((a) => a.went !== 'kept' || a.prevStage === null || a.nextStage === null)) {
+    return fallback;
+  }
+
+  const movedUp = ayahs.filter((a) => STAGE_RANK[a.nextStage!] > STAGE_RANK[a.prevStage!]);
+  if (movedUp.length > 0) {
+    const stages = new Set(movedUp.map((a) => a.nextStage!));
+    if (ayahs.length === 1) {
+      return `Now ${STAGE_LABEL[movedUp[0]!.nextStage!]} · comes back ${whenWords}${suffix}`;
+    }
+    if (stages.size === 1) {
+      const stageName = STAGE_LABEL[[...stages][0]!];
+      const who = upperFirst(ayahList(movedUp.map((a) => a.ayah)));
+      const verb = movedUp.length === 1 ? 'comes' : 'come';
+      return `${who} now ${stageName} · ${verb} back ${whenWords}${suffix}`;
+    }
+    const who = upperFirst(ayahList(movedUp.map((a) => a.ayah)));
+    return `${who} moved up · come back ${whenWords}${suffix}`;
+  }
+
+  // Same stage: quietly note noticeable rest growth (only when previous wait was at least a full day).
+  const prevValues = ayahs.map((a) => a.prevDays).filter((d): d is number => d !== null && Number.isFinite(d));
+  const nextValues = ayahs.map((a) => a.nextDays).filter((d): d is number => d !== null && Number.isFinite(d));
+  if (prevValues.length === ayahs.length && nextValues.length === ayahs.length) {
+    const prevMin = Math.min(...prevValues);
+    const prevRound = Math.round(prevMin);
+    const nextRound = Math.round(Math.min(...nextValues));
+    if (prevMin >= 1 && nextRound >= 2 && nextRound > prevRound) {
+      return `Comes back in ${countOf(nextRound, 'day')} (was ${prevRound})${suffix}`;
+    }
+  }
+
+  return fallback;
 }
 
 /** What was done today, in one or two sentences. */
